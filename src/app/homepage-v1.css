@@ -153,6 +153,11 @@ html:has(.rl-v1){scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 .rl-v1 .row-plan .badge-soon{display:flex;width:max-content;margin:8px auto 0}
 .rl-v1 .compare-note{margin-top:18px;color:#555;font-size:14px;line-height:1.6}
 
+/* Generous gap after #planuri (comparison + final note) before the CTA band and footer */
+.rl-v1 #planuri{padding-bottom:206px}
+@media (max-width:760px){.rl-v1 #planuri{padding-bottom:136px}}
+
+
 /* Footer */
 .rl-v1 .site-footer{border-top:1px solid #e6e6e6;padding:64px 0 28px;background:#fff}
 .rl-v1 .footer-inner{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:36px}
