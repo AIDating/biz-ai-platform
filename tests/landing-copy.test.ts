@@ -147,20 +147,30 @@ describe("homepage copy", () => {
     }
   });
 
-  it("renders what it is, what it does, how it works, then pricing", () => {
+  it("renders variant 1: hero, capability guide, eight bilingual steps, then pricing", () => {
     const page = readFileSync(path.join(process.cwd(), "src/app/page.tsx"), "utf8");
-    const order = ["what", "does", "how", "pricing"].map((id) => page.indexOf(`data-section="${id}"`));
+    const homepage = readFileSync(path.join(process.cwd(), "src/components/homepage-v1/homepage-v1.tsx"), "utf8");
+    expect(page).toContain("HomepageV1");
+    const order = ["<h1>", 'id="ce-face"', 'id="cum"', 'id="preturi"', 'id="planuri"'].map((id) => homepage.indexOf(id));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    const featuresAt = page.indexOf("dict.landing.featuresTitle");
-    const stepsAt = page.indexOf("dict.landing.stepsTitle");
-    const pricingAt = page.indexOf("dict.landing.pricingTitle");
-    expect(featuresAt).toBeGreaterThan(-1);
-    expect(featuresAt).toBeLessThan(stepsAt);
-    expect(stepsAt).toBeLessThan(pricingAt);
-    expect(page).toContain('from "lucide-react"');
+    expect(homepage).toContain("pentru toate afacerile.");
+    expect(homepage).toContain("hero-audience");
+    expect(homepage.match(/className="cap-group-title reveal"/g)).toHaveLength(4);
+    expect(homepage.match(/className="step-en"/g)).toHaveLength(8);
     expect(page).toContain("dict.meta.title");
-    expect(page).toContain("dict.landing.detail");
+  });
+
+  it("links the public homepage to the real routes and hides prototype and demo-account footer text", () => {
+    const homepage = readFileSync(path.join(process.cwd(), "src/components/homepage-v1/homepage-v1.tsx"), "utf8");
+    expect(homepage).toContain('href="/login"');
+    expect(homepage).toContain('href="/signup"');
+    expect(homepage).toContain("data-demo-open");
+    expect(homepage).toContain('id="demo-lightbox"');
+    expect(homepage).toContain('src="/dashboard-main.webp"');
+    expect(homepage).not.toContain('href="#"');
+    expect(homepage).not.toContain("Prototip de design");
+    expect(homepage).not.toContain("dict.landing.clinicPassword");
   });
 
   it("shows the website widget and all five platforms in the hero diagram", () => {
