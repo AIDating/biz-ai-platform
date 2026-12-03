@@ -21,6 +21,12 @@ import { quoteServices } from "@/lib/fx-rate";
 import { dictionaryFor } from "@/i18n";
 import { parseFxSettings, serializeServices, upsertServiceList } from "@/lib/services";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
+import {
+  isPremiumServicesOwnerTool,
+  planAllowsOwnerTool,
+  PLAN_NOT_INCLUDED,
+} from "@/lib/billing";
+import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
 import { formatWhen } from "@/lib/time";
 
@@ -317,11 +323,36 @@ export const OWNER_TOOL_DEFINITIONS = [
   },
 ];
 
+
+/** Tool definitions the owner co-pilot may see for this stored plan. */
+export function ownerToolDefinitionsForPlan(plan: string) {
+  return OWNER_TOOL_DEFINITIONS.filter((tool) => planAllowsOwnerTool(plan, tool.function.name));
+}
+
+/** Server-side refusal when a Business Store tenant tries a Premium Services-only owner tool. */
+export function premiumServicesRequiredToolResult(locale: "ro" | "en"): OwnerToolResult {
+  const dict = dictionaryFor(locale);
+  return {
+    ok: false,
+    error: PLAN_NOT_INCLUDED,
+    summary: dict.planGate.cta,
+    href: "/#pricing",
+    data: { message: dict.ownerChat.premiumServicesRequired },
+  };
+}
+
 export async function executeOwnerTool(
   tenantId: string,
   locale: "ro" | "en",
   call: { name: string; arguments: Record<string, unknown> },
 ): Promise<OwnerToolResult> {
+  if (isPremiumServicesOwnerTool(call.name)) {
+    const plan = await getTenantPlan(tenantId);
+    if (!planAllowsOwnerTool(plan, call.name)) {
+      return premiumServicesRequiredToolResult(locale);
+    }
+  }
+
   const db = tenantDb(tenantId);
   const agent = await db.agentProfile.findFirst();
   const timezone = agent?.timezone ?? "Europe/Bucharest";

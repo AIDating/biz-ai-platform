@@ -101,6 +101,57 @@ export function planAllowsDashboardPath(plan: string, pathname: string): boolean
   return hasPremiumPlan(plan) || !isPremiumServicesPath(pathname);
 }
 
+/** Owner-chat tools that exist only on Premium Services (appointments, conversations, customers, availability). */
+export const PREMIUM_SERVICES_OWNER_TOOLS = [
+  "list_conversations",
+  "get_conversation",
+  "set_conversation_status",
+  "list_appointments",
+  "create_appointment",
+  "set_appointment_status",
+  "reschedule_appointment",
+  "list_free_slots",
+  "list_customers",
+  "update_customer_note",
+] as const;
+
+/** Customer-facing booking tools used by the public widget and other inbound channels. */
+export const VISITOR_BOOKING_TOOLS = ["save_lead", "list_slots", "book_appointment"] as const;
+
+export const PLAN_NOT_INCLUDED = "plan_not_included";
+
+export type PremiumServicesOwnerTool = (typeof PREMIUM_SERVICES_OWNER_TOOLS)[number];
+export type VisitorBookingTool = (typeof VISITOR_BOOKING_TOOLS)[number];
+
+export function isPremiumServicesOwnerTool(name: string): name is PremiumServicesOwnerTool {
+  return (PREMIUM_SERVICES_OWNER_TOOLS as readonly string[]).includes(name);
+}
+
+export function isVisitorBookingTool(name: string): name is VisitorBookingTool {
+  return (VISITOR_BOOKING_TOOLS as readonly string[]).includes(name);
+}
+
+/** Business Store (and legacy Start) may use services, marketing and agent tools, but not booking/CRM tools. */
+export function planAllowsOwnerTool(plan: string, name: string): boolean {
+  return hasPremiumPlan(plan) || !isPremiumServicesOwnerTool(name);
+}
+
+/** Booking, slot listing and lead capture never run on Business Store, on any channel. */
+export function planAllowsVisitorBookingTool(plan: string, name: string): boolean {
+  return hasPremiumPlan(plan) || !isVisitorBookingTool(name);
+}
+
+/** The public website widget is a Premium Services channel. */
+export function planAllowsPublicWidget(plan: string): boolean {
+  return hasPremiumPlan(plan);
+}
+
+/** JSON body + status for a widget request on a plan that does not include the public chat. */
+export function publicWidgetPlanError(plan: string): { error: typeof PLAN_NOT_INCLUDED; status: 403 } | null {
+  if (planAllowsPublicWidget(plan)) return null;
+  return { error: PLAN_NOT_INCLUDED, status: 403 };
+}
+
 /**
  * Monthly recurring revenue from active paying subscriptions only.
  * Trial and suspended businesses are excluded.

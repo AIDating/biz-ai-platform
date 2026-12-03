@@ -18,6 +18,7 @@ export default defineConfig({
       "tests/landing-copy.test.ts",
       "tests/channel-modules-nav.test.ts",
       "tests/plans-business-store-premium-services.test.ts",
+      "tests/plan-feature-gates.test.ts",
     ],
   },
   resolve: {

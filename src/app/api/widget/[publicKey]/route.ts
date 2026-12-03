@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicWidgetPlanError } from "@/lib/billing";
 import { handleInbound } from "@/lib/chat";
 import { formatFxLine, formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
@@ -18,6 +19,8 @@ export async function GET(request: Request, context: RouteContext) {
 
   const tenant = await findTenantByPublicKey(publicKey);
   if (!tenant) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const denied = publicWidgetPlanError(tenant.subscriptionPlan);
+  if (denied) return NextResponse.json({ error: denied.error }, { status: denied.status });
   const db = tenantDb(tenant.id);
   const agent = await db.agentProfile.findFirst();
   if (!agent) return NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -84,6 +87,8 @@ export async function POST(request: Request, context: RouteContext) {
 
   const tenant = await findTenantByPublicKey(publicKey);
   if (!tenant) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const denied = publicWidgetPlanError(tenant.subscriptionPlan);
+  if (denied) return NextResponse.json({ error: denied.error }, { status: denied.status });
 
   let body: unknown;
   try {

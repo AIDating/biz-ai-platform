@@ -1,6 +1,13 @@
 import "server-only";
+import { dictionaryFor } from "@/i18n";
+import { hasPremiumPlan } from "@/lib/billing";
 import { buildOwnerSystemPrompt } from "@/lib/owner-prompt";
-import { executeOwnerTool, OWNER_TOOL_DEFINITIONS, type OwnerToolResult } from "@/lib/owner-tools";
+import {
+  executeOwnerTool,
+  ownerToolDefinitionsForPlan,
+  premiumServicesRequiredToolResult,
+  type OwnerToolResult,
+} from "@/lib/owner-tools";
 import type { AgentContext, ChatTurn } from "@/lib/llm/types";
 import { llmMode } from "@/lib/llm";
 
@@ -13,14 +20,19 @@ async function runOpenAiOwner(
   context: AgentContext,
   messages: ChatTurn[],
   tenantId: string,
+  plan: string,
 ): Promise<OwnerLlmResult> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new Error("missing_key");
   const base = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
   const actions: OwnerToolResult[] = [];
+  const tools = ownerToolDefinitionsForPlan(plan);
   const convo: Record<string, unknown>[] = [
-    { role: "system", content: buildOwnerSystemPrompt(context) },
+    {
+      role: "system",
+      content: buildOwnerSystemPrompt(context, { hasPremiumServices: hasPremiumPlan(plan) }),
+    },
     ...messages.map((message) => ({ role: message.role, content: message.content })),
   ];
 
@@ -35,7 +47,7 @@ async function runOpenAiOwner(
         model,
         temperature: 0.3,
         messages: convo,
-        tools: OWNER_TOOL_DEFINITIONS,
+        tools,
       }),
     });
     if (!response.ok) throw new Error(`model_${response.status}`);
@@ -86,14 +98,35 @@ function fallback(locale: "ro" | "en") {
     : "Am rulat acțiunile disponibile. Spuneți-mi ce mai aveți nevoie în panou.";
 }
 
+/** True when the owner is asking about Premium Services-only areas of the panel. */
+export function isPremiumServicesOwnerIntent(text: string): boolean {
+  return /programăr|appointment|calendar|slot|interval liber|free slot|conversa|clienț|client|customer|\blead\b|booking|rezerv/.test(
+    text.toLowerCase(),
+  );
+}
+
+function premiumServicesOwnerReply(locale: "ro" | "en"): OwnerLlmResult {
+  const dict = dictionaryFor(locale);
+  return {
+    text: dict.ownerChat.premiumServicesRequired,
+    actions: [premiumServicesRequiredToolResult(locale)],
+  };
+}
+
 /** Keyword fallback when no OpenAI key — still executes real tools. */
 async function runMockOwner(
   context: AgentContext,
   latest: string,
   tenantId: string,
+  plan: string,
 ): Promise<OwnerLlmResult> {
   const locale = context.locale;
   const text = latest.toLowerCase();
+  const premium = hasPremiumPlan(plan);
+  if (!premium && isPremiumServicesOwnerIntent(latest)) {
+    return premiumServicesOwnerReply(locale);
+  }
+
   const actions: OwnerToolResult[] = [];
   const run = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await executeOwnerTool(tenantId, locale, { name, arguments: args });
@@ -105,13 +138,13 @@ async function runMockOwner(
     await run("set_agent_enabled", { enabled: false });
   } else if (/reporn|pornește agent|resume|enable agent|activează agent/.test(text)) {
     await run("set_agent_enabled", { enabled: true });
-  } else if (/programăr|appointment|calendar/.test(text)) {
+  } else if (premium && /programăr|appointment|calendar/.test(text)) {
     await run("list_appointments", { scope: "upcoming", limit: 8 });
-  } else if (/slot|interval liber|free slot/.test(text)) {
+  } else if (premium && /slot|interval liber|free slot/.test(text)) {
     await run("list_free_slots", { limit: 4 });
-  } else if (/conversa|message|mesaj/.test(text)) {
+  } else if (premium && /conversa|message|mesaj/.test(text)) {
     await run("list_conversations", { limit: 8 });
-  } else if (/client|customer|lead/.test(text)) {
+  } else if (premium && /client|customer|lead/.test(text)) {
     await run("list_customers", { limit: 8 });
   } else if (/servici|service|preț|price/.test(text)) {
     await run("list_services");
@@ -121,7 +154,9 @@ async function runMockOwner(
     await run("get_agent_profile");
   } else {
     await run("get_agent_profile");
-    await run("list_appointments", { scope: "upcoming", limit: 5 });
+    if (premium) {
+      await run("list_appointments", { scope: "upcoming", limit: 5 });
+    }
   }
 
   const lines = actions.map((action) => `• ${action.summary}`).join("\n");
@@ -139,13 +174,14 @@ export async function completeOwnerTurn(input: {
   context: AgentContext;
   messages: ChatTurn[];
   latest: string;
+  plan: string;
 }): Promise<OwnerLlmResult> {
   if (llmMode().id === "openai") {
     try {
-      return await runOpenAiOwner(input.context, input.messages, input.tenantId);
+      return await runOpenAiOwner(input.context, input.messages, input.tenantId, input.plan);
     } catch {
-      return runMockOwner(input.context, input.latest, input.tenantId);
+      return runMockOwner(input.context, input.latest, input.tenantId, input.plan);
     }
   }
-  return runMockOwner(input.context, input.latest, input.tenantId);
+  return runMockOwner(input.context, input.latest, input.tenantId, input.plan);
 }

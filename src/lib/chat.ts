@@ -1,6 +1,8 @@
 import type { ChannelId } from "@/lib/channels";
 import { en } from "@/i18n/en";
 import { ro } from "@/i18n/ro";
+import { hasPremiumPlan } from "@/lib/billing";
+import { getTenantPlan } from "@/lib/plan-access";
 import { getLlm, llmMode } from "@/lib/llm";
 import { LlmError } from "@/lib/llm/types";
 import type { AgentContext } from "@/lib/llm/types";
@@ -31,6 +33,7 @@ export async function handleInbound(input: HandleInboundInput) {
   if (!agent) throw new Error("This business has no agent profile.");
   const openings = await db.availabilityRule.findMany();
   const text = input.text.replace(/\u0000/g, "").trim().slice(0, 2000);
+  const bookingEnabled = hasPremiumPlan(await getTenantPlan(input.tenantId));
 
   let visitor = await db.visitor.findFirst({ where: { anonKey: input.visitorKey } });
   if (!visitor) {
@@ -46,7 +49,7 @@ export async function handleInbound(input: HandleInboundInput) {
     });
   }
 
-  if (input.contact) {
+  if (input.contact && bookingEnabled) {
     await executeTool(input.tenantId, visitor.id, {
       name: "save_lead",
       arguments: {
@@ -83,7 +86,7 @@ export async function handleInbound(input: HandleInboundInput) {
         tenantId: input.tenantId,
       },
     });
-    if (visitor.name && (visitor.phone || visitor.email)) {
+    if (bookingEnabled && visitor.name && (visitor.phone || visitor.email)) {
       await saveLeadFromVisitor(db, visitor, text);
     }
   }
@@ -130,6 +133,10 @@ export async function handleInbound(input: HandleInboundInput) {
   if (!agent.enabled) {
     const reply = dict.chat.offlineReply.replaceAll("{business}", agent.businessName);
     return finish(reply, { offline: true });
+  }
+
+  if (input.slotStartsAt && !bookingEnabled) {
+    return finish(dict.chat.bookingUnavailable, { slots: [] });
   }
 
   if (input.slotStartsAt) {
@@ -185,6 +192,7 @@ export async function handleInbound(input: HandleInboundInput) {
     slotMinutes: agent.slotMinutes,
     timezone: agent.timezone,
     fx: { ronPerGbp: quoted.quote.ronPerGbp, source: quoted.quote.source },
+    bookingEnabled,
   };
   const history = await db.message.findMany({
     where: { conversationId: conversation.id },

@@ -1,5 +1,7 @@
-import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { isVisitorBookingTool, planAllowsVisitorBookingTool, PLAN_NOT_INCLUDED } from "@/lib/billing";
 import { bookAvailableSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { getTenantPlan } from "@/lib/plan-access";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
 import { extractEmail, extractPhone } from "@/lib/intent";
 
@@ -64,6 +66,13 @@ export async function executeTool(
   call: { name: string; arguments: Record<string, unknown> },
   locale: "ro" | "en",
 ) {
+  if (isVisitorBookingTool(call.name)) {
+    const plan = await getTenantPlan(tenantId);
+    if (!planAllowsVisitorBookingTool(plan, call.name)) {
+      return { ok: false, error: PLAN_NOT_INCLUDED };
+    }
+  }
+
   const db = tenantDb(tenantId);
   if (call.name === "save_lead") {
     const name = clean(call.arguments.name, 80);

@@ -205,6 +205,9 @@ export const en: Dictionary = {
     collapse: "Close",
     loading: "Loading conversation…",
     empty: "Ask about conversations, appointments, customers, services, marketing, or agent settings.",
+    emptyStore: "Ask about services, marketing, analytics, AI Studio, or agent settings.",
+    premiumServicesRequired:
+      "Appointments, conversations, customers, and bookings are available on RedLine Premium Services. You can upgrade here: /#pricing",
     you: "You",
     assistant: "RedLine agent",
     loadFailed: "Could not load the panel chat.",
@@ -676,6 +679,7 @@ export const en: Dictionary = {
     contactHint: "Phone or email, one is enough.",
     confirm: "Confirm the appointment",
     unavailable: "This chat is not available.",
+    bookingUnavailable: "Online booking is not available on this plan.",
     rate: "Too many messages. Try again in a minute.",
     sendFailed: "The message could not be sent. Try again.",
     offlineReply: "{business} is paused right now. We kept your message and will reply later.",

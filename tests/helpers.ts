@@ -1,13 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { basePrisma } from "@/lib/db";
 
-export async function createTenant(name: string, options?: { enabled?: boolean; slotMinutes?: number }) {
+export async function createTenant(
+  name: string,
+  options?: { enabled?: boolean; slotMinutes?: number; subscriptionPlan?: string },
+) {
   const suffix = randomBytes(4).toString("hex");
   const tenant = await basePrisma.tenant.create({
     data: {
       name,
       slug: `${name}-${suffix}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       publicKey: `pk_${suffix}${randomBytes(3).toString("hex")}`,
+      ...(options?.subscriptionPlan ? { subscriptionPlan: options.subscriptionPlan } : {}),
     },
   });
   await basePrisma.agentProfile.create({

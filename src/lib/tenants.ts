@@ -4,7 +4,7 @@ export async function findTenantByPublicKey(publicKey: string) {
   if (!/^pk_[A-Za-z0-9_-]{6,70}$/.test(publicKey)) return null;
   return basePrisma.tenant.findUnique({
     where: { publicKey },
-    select: { id: true, name: true, publicKey: true, slug: true },
+    select: { id: true, name: true, publicKey: true, slug: true, subscriptionPlan: true },
   });
 }
 

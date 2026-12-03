@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
+import { hasPremiumPlan } from "@/lib/billing";
 import { basePrisma } from "@/lib/db";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
@@ -85,7 +86,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           )}
           {children}
         </div>
-        <DashboardOwnerChat copy={dict.ownerChat} locale={locale} />
+        <DashboardOwnerChat copy={dict.ownerChat} locale={locale} hasPremiumServices={hasPremiumPlan(tenant?.subscriptionPlan ?? "")} />
       </div>
     </div>
   );

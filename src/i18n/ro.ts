@@ -203,6 +203,9 @@ export const ro = {
     collapse: "Închide",
     loading: "Se încarcă conversația…",
     empty: "Întrebați despre conversații, programări, clienți, servicii, marketing sau setările agentului.",
+    emptyStore: "Întrebați despre servicii, marketing, analitică, AI Studio sau setările agentului.",
+    premiumServicesRequired:
+      "Programările, conversațiile, clienții și rezervările sunt disponibile pe RedLine Premium Services. Puteți face upgrade aici: /#pricing",
     you: "Dumneavoastră",
     assistant: "Agent RedLine",
     loadFailed: "Nu am putut încărca chatul din panou.",
@@ -675,6 +678,7 @@ export const ro = {
     contactHint: "Telefon sau email, unul este suficient.",
     confirm: "Confirmă programarea",
     unavailable: "Acest chat nu este disponibil.",
+    bookingUnavailable: "Rezervările online nu sunt disponibile pe acest plan.",
     rate: "Prea multe mesaje. Încercați din nou într-un minut.",
     sendFailed: "Mesajul nu a putut fi trimis. Încercați din nou.",
     offlineReply: "{business} este momentan oprit. Am păstrat mesajul și vă răspundem mai târziu.",

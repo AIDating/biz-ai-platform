@@ -104,8 +104,12 @@ export const mockProvider: LlmProvider = {
       return {
         text: text(
           context,
-          `Programul la ${context.businessName}:\n${context.hoursText}\nDacă vreți, vă rezerv un loc.`,
-          `Hours at ${context.businessName}:\n${context.hoursText}\nI can book a time if you'd like.`,
+          context.bookingEnabled === false
+            ? `Programul la ${context.businessName}:\n${context.hoursText}`
+            : `Programul la ${context.businessName}:\n${context.hoursText}\nDacă vreți, vă rezerv un loc.`,
+          context.bookingEnabled === false
+            ? `Hours at ${context.businessName}:\n${context.hoursText}`
+            : `Hours at ${context.businessName}:\n${context.hoursText}\nI can book a time if you'd like.`,
         ),
       };
     }
@@ -124,6 +128,15 @@ export const mockProvider: LlmProvider = {
       };
     }
     if (kind === "book" || kind === "contact") {
+      if (context.bookingEnabled === false) {
+        return {
+          text: text(
+            context,
+            `La ${context.businessName} rezervările online nu sunt disponibile pe acest plan. Pot să vă spun despre servicii sau să transmit un mesaj echipei.`,
+            `At ${context.businessName} online booking is not available on this plan. I can tell you about our services or pass a message to the team.`,
+          ),
+        };
+      }
       return { text: await listAndMaybeBook(context, transcript, latest, execute) };
     }
 
@@ -132,8 +145,12 @@ export const mockProvider: LlmProvider = {
     return {
       text: text(
         context,
-        `${lead}Sunt recepția ${context.businessName}. Vă pot spune programul, serviciile sau vă pot face o programare.`,
-        `${lead}This is the desk at ${context.businessName}. I can share our hours, our services, or book you in.`,
+        context.bookingEnabled === false
+          ? `${lead}Sunt recepția ${context.businessName}. Vă pot spune programul sau serviciile.`
+          : `${lead}Sunt recepția ${context.businessName}. Vă pot spune programul, serviciile sau vă pot face o programare.`,
+        context.bookingEnabled === false
+          ? `${lead}This is the desk at ${context.businessName}. I can share our hours or our services.`
+          : `${lead}This is the desk at ${context.businessName}. I can share our hours, our services, or book you in.`,
       ),
     };
   },

@@ -76,7 +76,7 @@ export const openaiProvider: LlmProvider = {
           model,
           temperature: 0.4,
           messages: convo,
-          tools: TOOLS,
+          ...(context.bookingEnabled === false ? {} : { tools: TOOLS }),
         }),
       });
       if (!response.ok) {
