@@ -573,6 +573,17 @@ html:has(.rl-v1){scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 .rl-v1 .hv-cycle.playing .step{animation-duration:var(--loop);animation-timing-function:linear;animation-iteration-count:infinite}
 
 
+
+/* Mobile header: eyebrow clear of sticky bar; 44px tap targets */
+.rl-v1 .site-header .logo{min-height:44px;align-items:center}
+.rl-v1 .site-header .nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 0}
+.rl-v1 .site-header .btn{min-height:44px}
+.rl-v1 .sec,
+.rl-v1 .hero{scroll-margin-top:88px}
+@media (max-width:640px){
+  .rl-v1 .hero{padding:100px 0 60px}
+}
+
 /* Hero mockup: chat area and "Programări fără suprapuneri" badge removed; panel shrinks to its content */
 .rl-v1 .hero-visual{min-height:0;padding:58px 0 10px}
 .rl-v1 .hv-frame{position:relative;inset:auto;margin:0 40px 0 30px}
@@ -752,7 +763,7 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 @media (max-width:640px){
   .rl-v1 .header-cta .btn-ghost{display:none}
   .rl-v1 .nav{display:none}
-  .rl-v1 .hero{padding:40px 0 60px}
+  .rl-v1 .hero{padding:100px 0 60px}
   .rl-v1 .hero-visual{min-height:440px}
 
   .rl-v1 .hv-f1{left:0}.rl-v1 .hv-f2{right:0}
@@ -816,6 +827,6 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 
 /* Locale switch (RO/EN) in the variant header */
 .rl-v1 .rl-locale{display:flex;align-items:center;margin-right:8px}
-.rl-v1 .rl-locale button{font:inherit;font-size:11px;font-weight:500;letter-spacing:.16em;background:none;border:0;padding:0 0 2px;cursor:pointer}
+.rl-v1 .rl-locale button{font:inherit;font-size:11px;font-weight:500;letter-spacing:.16em;background:none;border:0;padding:0 2px;cursor:pointer;min-height:44px}
 @media (max-width:900px){.rl-v1 .rl-locale{display:none}}
 body:has(.rl-v1)::before{display:none}
