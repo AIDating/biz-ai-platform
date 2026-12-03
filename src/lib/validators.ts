@@ -1,3 +1,4 @@
+import { BUSINESS_TYPES } from "@/lib/billing";
 import { z } from "zod";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
 import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS } from "@/lib/services";
@@ -19,12 +20,14 @@ export const signupSchema = z.object({
     .refine((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "email"),
   password: z.string().min(8).max(200),
   businessName: z.string().trim().min(2).max(80),
+  /// products → RedLine Business Store, services → RedLine Premium Services.
+  businessType: z.enum(BUSINESS_TYPES),
 });
 
 export const adminSubscriptionSchema = z.object({
   tenantId: z.string().trim().min(1).max(80),
   status: z.enum(["active", "trial", "suspended"]),
-  plan: z.enum(["start", "business", "premium"]),
+  plan: z.enum(["business", "premium"]),
 });
 
 export const loginSchema = z.object({

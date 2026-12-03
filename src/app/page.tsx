@@ -131,7 +131,7 @@ async function Home() {
           {dict.landing.pricingTitle}
         </h2>
         <p className="mt-3 max-w-2xl text-muted-foreground">{dict.landing.pricingSubtitle}</p>
-        <div className="mt-10 grid items-stretch gap-6 lg:grid-cols-3">
+        <div className="mx-auto mt-10 grid max-w-5xl items-stretch gap-6 md:grid-cols-2">
           {dict.landing.pricing.map((plan) => (
             <article
               key={plan.name}

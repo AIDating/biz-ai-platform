@@ -35,7 +35,8 @@ model Tenant {
   payments      SubscriptionPayment[]
   aiVideoJobs   AiVideoJob[]
 
-  /// Platform plan: start (£49), business (£99), premium (£199).
+  /// Platform plan: business = RedLine Business Store (£99), premium = RedLine Premium Services (£199).
+  /// Legacy "start" (£49) rows are treated as Business Store in code (see normalizePlan).
   subscriptionPlan   String @default("start")
   /// active | trial | suspended. Only active subscriptions count toward MRR.
   subscriptionStatus String @default("trial")

@@ -13,6 +13,7 @@ import {
   formatGbp,
   parseBusinessFilter,
   parsePaymentFilter,
+  normalizePlan,
 } from "@/lib/billing";
 
 export const instant = false;
@@ -220,7 +221,7 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint: strin
 
 function BusinessForm({ business, dict }: { business: BusinessRow; dict: Dictionary }) {
   const status = business.status === "active" || business.status === "suspended" ? business.status : "trial";
-  const plan = business.plan === "business" || business.plan === "premium" ? business.plan : "start";
+  const plan = normalizePlan(business.plan);
   return (
     <form action={updateBusinessSubscriptionAction} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="tenantId" value={business.id} />
@@ -230,7 +231,6 @@ function BusinessForm({ business, dict }: { business: BusinessRow; dict: Diction
         <option value="suspended">{dict.admin.statusSuspended}</option>
       </Select>
       <Select name="plan" defaultValue={plan} label={dict.admin.plan}>
-        <option value="start">{dict.admin.planStart} · £49</option>
         <option value="business">{dict.admin.planBusiness} · £99</option>
         <option value="premium">{dict.admin.planPremium} · £199</option>
       </Select>
@@ -298,10 +298,7 @@ function Select({
 }
 
 function planLabel(plan: string, dict: Dictionary) {
-  if (plan === "start") return dict.admin.planStart;
-  if (plan === "business") return dict.admin.planBusiness;
-  if (plan === "premium") return dict.admin.planPremium;
-  return plan;
+  return normalizePlan(plan) === "premium" ? dict.admin.planPremium : dict.admin.planBusiness;
 }
 
 function formatDay(date: Date, locale: Locale) {

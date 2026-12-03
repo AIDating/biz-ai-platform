@@ -1,5 +1,11 @@
 import {
   BarChart3,
+  CalendarDays,
+  Clapperboard,
+  Code2,
+  LayoutDashboard,
+  MessagesSquare,
+  PhoneCall,
   Bell,
   BellRing,
   Bot,
@@ -36,6 +42,12 @@ export const PRICING_FEATURE_ICONS = {
   creditCard: CreditCard,
   bellRing: BellRing,
   rocket: Rocket,
+  layoutDashboard: LayoutDashboard,
+  clapperboard: Clapperboard,
+  messagesSquare: MessagesSquare,
+  calendarDays: CalendarDays,
+  code2: Code2,
+  phoneCall: PhoneCall,
 } satisfies Record<string, LucideIcon>;
 
 export type PricingFeatureIcon = keyof typeof PRICING_FEATURE_ICONS;

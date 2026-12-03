@@ -64,7 +64,6 @@ describe("platform admin authorization", () => {
 
 describe("monthly recurring revenue", () => {
   it("uses the RedLine plan prices", () => {
-    expect(PLAN_MONTHLY_PENCE.start).toBe(4900);
     expect(PLAN_MONTHLY_PENCE.business).toBe(9900);
     expect(PLAN_MONTHLY_PENCE.premium).toBe(19900);
     expect(formatGbp(4900)).toBe("£49");
@@ -73,7 +72,8 @@ describe("monthly recurring revenue", () => {
   });
 
   it("sums only active paying subscriptions and skips trial and suspended", () => {
-    expect(monthlyRecurringRevenuePence(businesses)).toBe(9900 + 4900);
+    // Legacy Start counts as Business Store (£99).
+    expect(monthlyRecurringRevenuePence(businesses)).toBe(9900 + 9900);
     expect(
       monthlyRecurringRevenuePence([
         { status: "active", plan: "premium" },
@@ -81,7 +81,7 @@ describe("monthly recurring revenue", () => {
         { status: "suspended", plan: "business" },
         { status: "active", plan: "unknown" },
       ]),
-    ).toBe(19900);
+    ).toBe(19900 + 9900);
     expect(countByStatus(businesses)).toEqual({ total: 4, active: 2, trial: 1, suspended: 1 });
   });
 });

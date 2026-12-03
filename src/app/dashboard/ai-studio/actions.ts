@@ -8,7 +8,6 @@ import {
   proposeVideoPublish,
   refreshVideoJob,
 } from "@/lib/ai-studio";
-import { tenantHasAiStudioAccess } from "@/lib/ai-studio-access";
 import { clearKlingApiKey, saveKlingApiKey } from "@/lib/ai-studio-kling";
 import { requireUser } from "@/lib/auth";
 import { getDictionary } from "@/i18n";
@@ -24,10 +23,6 @@ function refresh() {
 async function requireAiStudioTenant() {
   const user = await requireUser();
   const dict = await getDictionary();
-  const allowed = await tenantHasAiStudioAccess(user.tenantId);
-  if (!allowed) {
-    return { ok: false as const, user, dict, error: dict.aiStudio.premiumRequired };
-  }
   return { ok: true as const, user, dict };
 }
 
@@ -36,7 +31,6 @@ export async function saveKlingKeyAction(
   formData: FormData,
 ): Promise<AiStudioActionState> {
   const gate = await requireAiStudioTenant();
-  if (!gate.ok) return { ok: false, error: gate.error };
   const { user, dict } = gate;
   const apiKey = String(formData.get("apiKey") ?? "");
   const db = tenantDb(user.tenantId);
@@ -50,7 +44,6 @@ export async function saveKlingKeyAction(
 
 export async function clearKlingKeyAction(): Promise<void> {
   const gate = await requireAiStudioTenant();
-  if (!gate.ok) return;
   const db = tenantDb(gate.user.tenantId);
   await clearKlingApiKey(db);
   refresh();
@@ -61,7 +54,6 @@ export async function createVideoJobAction(
   formData: FormData,
 ): Promise<AiStudioActionState> {
   const gate = await requireAiStudioTenant();
-  if (!gate.ok) return { ok: false, error: gate.error };
   const { user, dict } = gate;
   const modeRaw = String(formData.get("mode") ?? "");
   if (!isVideoMode(modeRaw)) {
@@ -91,7 +83,6 @@ export async function createVideoJobAction(
 
 export async function refreshVideoJobAction(formData: FormData): Promise<void> {
   const gate = await requireAiStudioTenant();
-  if (!gate.ok) return;
   const jobId = String(formData.get("jobId") ?? "");
   if (!jobId) return;
   const db = tenantDb(gate.user.tenantId);
@@ -104,7 +95,6 @@ export async function proposePublishAction(
   formData: FormData,
 ): Promise<AiStudioActionState> {
   const gate = await requireAiStudioTenant();
-  if (!gate.ok) return { ok: false, error: gate.error };
   const { user, dict } = gate;
   const jobId = String(formData.get("jobId") ?? "");
   const channel = String(formData.get("channel") ?? "");
@@ -131,7 +121,6 @@ export async function decidePublishAction(
   formData: FormData,
 ): Promise<AiStudioActionState> {
   const gate = await requireAiStudioTenant();
-  if (!gate.ok) return { ok: false, error: gate.error };
   const { user, dict } = gate;
   const jobId = String(formData.get("jobId") ?? "");
   const decision = String(formData.get("decision") ?? "") as "approve" | "reject";

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { isPlatformAdmin } from "@/lib/admin-access";
-import { PLAN_MONTHLY_PENCE } from "@/lib/billing";
+import { PLAN_MONTHLY_PENCE, planForBusinessType, type BusinessType } from "@/lib/billing";
 import { basePrisma } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { FUTURE_CHANNELS } from "@/lib/channels";
@@ -110,7 +110,9 @@ export async function registerBusiness(input: {
   password: string;
   businessName: string;
   greeting: string;
+  businessType: BusinessType;
 }) {
+  const plan = planForBusinessType(input.businessType);
   const email = input.email.trim().toLowerCase();
   const existing = await basePrisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) return { ok: false as const, error: "email_taken" as const };
@@ -123,9 +125,9 @@ export async function registerBusiness(input: {
         name: input.businessName.trim(),
         slug,
         publicKey,
-        subscriptionPlan: "start",
+        subscriptionPlan: plan,
         subscriptionStatus: "trial",
-        monthlyPricePence: PLAN_MONTHLY_PENCE.start,
+        monthlyPricePence: PLAN_MONTHLY_PENCE[plan],
         currency: "GBP",
       },
     });
