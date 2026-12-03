@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { LocaleSwitch } from "@/components/locale-switch";
 import { Logo } from "@/components/logo";
 import { NetworkHero } from "@/components/network-hero";
+import { pricingFeatureIcon } from "@/components/pricing-feature-icons";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { getDictionary, getLocale } from "@/i18n";
@@ -93,11 +94,11 @@ async function Home() {
       <section id="pricing" className="border-t py-16">
         <h2 className="text-3xl">{dict.landing.pricingTitle}</h2>
         <p className="mt-3 max-w-2xl text-muted-foreground">{dict.landing.pricingSubtitle}</p>
-        <div className="mt-10 grid gap-6 lg:grid-cols-3">
+        <div className="mt-10 grid items-stretch gap-6 lg:grid-cols-3">
           {dict.landing.pricing.map((plan) => (
             <article
               key={plan.name}
-              className={`flex flex-col border p-6 ${
+              className={`flex h-full flex-col border p-6 ${
                 plan.featured ? "border-[#E10600] bg-[#fff8f7]" : "border-[#ececec] bg-white"
               }`}
             >
@@ -107,15 +108,30 @@ async function Home() {
                 <span className="text-sm text-muted-foreground">{plan.period}</span>
               </p>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{plan.blurb}</p>
-              <ul className="mt-6 space-y-2 text-sm">
-                {plan.features.map((item) => (
-                  <li key={item} className="flex gap-2">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-[#E10600]" aria-hidden />
-                    <span>{item}</span>
-                  </li>
-                ))}
+              <ul className="mt-6 space-y-3 text-sm">
+                {plan.features.map((feature) => {
+                  const Icon = pricingFeatureIcon(feature.icon);
+                  return (
+                    <li
+                      key={feature.label}
+                      className={`flex items-start gap-2.5 ${
+                        feature.badge ? "border-l-2 border-[#E10600] pl-2.5" : ""
+                      }`}
+                    >
+                      {Icon ? <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#E10600]" aria-hidden /> : null}
+                      <span className="min-w-0 leading-snug">
+                        {feature.badge ? (
+                          <span className="mb-1 inline-flex items-center border border-[#E10600]/40 bg-white px-1.5 py-0.5 text-[10px] font-medium tracking-[0.14em] text-[#E10600]">
+                            {feature.badge}
+                          </span>
+                        ) : null}
+                        <span className={feature.badge ? "mt-1 block" : undefined}>{feature.label}</span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
-              <div className="mt-8">
+              <div className="mt-auto pt-8">
                 <Button asChild className="w-full" variant={plan.featured ? "default" : "outline"}>
                   <Link href="/signup">{plan.cta}</Link>
                 </Button>

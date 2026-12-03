@@ -25,7 +25,7 @@ export const en: Dictionary = {
     eyebrow: "NETWORKS · DATABASE · ASSISTANT",
     title: "Everything customers write on social lands with an assistant that knows your business.",
     subtitle:
-      "TikTok, Facebook, and Instagram connect to your database. REDLINE answers, captures the contact, and books the slot — from one desk.",
+      "Business connects Facebook, Instagram, and TikTok, with manual posts. Premium adds YouTube, Google Ads, and automated posts with approval. REDLINE answers, captures the contact, and books the slot — from one desk.",
     primary: "Create the business account",
     secondary: "See the demo salon",
     network: {
@@ -46,7 +46,7 @@ export const en: Dictionary = {
       },
       {
         title: "Connect the channels",
-        body: "Website now; TikTok, Facebook, and Instagram on the same thread when you turn them on.",
+        body: "The website widget is on every plan. Business adds Facebook, Instagram, and TikTok with manual posts; Premium adds YouTube, Google Ads, and automated posts with approval.",
       },
     ],
     featuresTitle: "What you look at each day",
@@ -65,14 +65,19 @@ export const en: Dictionary = {
       },
     ],
     pricingTitle: "Clear pricing, no surprises",
-    pricingSubtitle: "Start small. Scale when the messages ask for it.",
+    pricingSubtitle: "Start, Business, and Premium. Automated posting and analytics with charts stay on Premium.",
     pricing: [
       {
         name: "Start",
         price: "£49",
         period: "/ month",
-        blurb: "See the social → data → assistant thread on your site.",
-        features: ["1 business", "Website widget", "Demo replies", "Basic calendar"],
+        blurb: "A demo chat AI agent, a booking calendar, basic notifications, and the website widget.",
+        features: [
+          { icon: "messageCircle", label: "Demo chat AI agent", badge: null },
+          { icon: "calendar", label: "Booking calendar", badge: null },
+          { icon: "bell", label: "Basic notifications", badge: null },
+          { icon: "globe", label: "Website widget", badge: null },
+        ],
         cta: "Choose Start",
         featured: false,
       },
@@ -80,8 +85,18 @@ export const en: Dictionary = {
         name: "Business",
         price: "£99",
         period: "/ month",
-        blurb: "For salons and shops that want real replies and bookings.",
-        features: ["Live AI model", "Customers and chats", "No double bookings", "Channel-ready"],
+        blurb:
+          "Builds on Start for active businesses. Posts on Facebook, Instagram, and TikTok are published manually, not automatically.",
+        features: [
+          { icon: "sparkles", label: "Live AI model", badge: null },
+          { icon: "users", label: "Customers and conversations", badge: null },
+          { icon: "calendarCheck", label: "No double bookings", badge: null },
+          {
+            icon: "share2",
+            label: "Facebook, Instagram, TikTok — manual posting (no automated publishing)",
+            badge: null,
+          },
+        ],
         cta: "Choose Business",
         featured: true,
       },
@@ -89,13 +104,33 @@ export const en: Dictionary = {
         name: "Premium",
         price: "£199",
         period: "/ month",
-        blurb: "When TikTok, Facebook, Instagram, and YouTube need the same assistant.",
-        features: ["More channels: TikTok, Facebook, Instagram, YouTube", "Reply priority", "Room for volume", "Dedicated support"],
+        blurb: "Everything in RedLine, including Marketing AI agent.",
+        features: [
+          { icon: "bot", label: "Marketing AI agent", badge: null },
+          {
+            icon: "megaphone",
+            label: "All 5 platforms: Facebook, Instagram, TikTok, YouTube, Google Ads",
+            badge: null,
+          },
+          {
+            icon: "barChart3",
+            label:
+              "Analytics with charts (Premium only): impressions, clicks, spend, reach, frequency, top ads, services leaderboard",
+            badge: "PREMIUM",
+          },
+          { icon: "send", label: "Automated posts with approval (Premium only)", badge: null },
+          { icon: "shield", label: "Admin panel", badge: null },
+          { icon: "creditCard", label: "Payment notifications", badge: null },
+          { icon: "bellRing", label: "Appointments with 4-hour reminder", badge: null },
+          { icon: "globe", label: "Website widget", badge: null },
+          { icon: "rocket", label: "Every future feature added", badge: null },
+        ],
         cta: "Choose Premium",
         featured: false,
       },
     ],
-    pricingNote: "Prices are indicative for phase 1. Live billing starts when social channels go live.",
+    pricingNote:
+      "Monthly prices in pounds. On Business, social posts are manual. Automated posts with approval and analytics with charts are Premium only.",
     demoTitle: "Demo accounts",
     demoBody: "After seeding, sign in as one of the businesses to see a filled-in desk.",
     salon: "Salon Iris — iris@salon-iris.ro — DemoIris2026!",
@@ -262,10 +297,10 @@ export const en: Dictionary = {
   marketing: {
     title: "Marketing",
     subtitle:
-      "On the Premium plan, the assistant signs in to Facebook, Instagram, TikTok, YouTube, and Google Ads and publishes on behalf of the business — only after your approval.",
+      "Business includes Facebook, Instagram, and TikTok, and posts there are published manually. Premium includes all 5 ad platforms — Facebook, Instagram, TikTok, YouTube, and Google Ads — plus the Marketing AI agent, automated posts with approval, and analytics with charts. Nothing is published without your approval.",
     premiumBadge: "Premium",
     premiumNote:
-      "This area prepares the Premium flow: platform API keys, connect, brief, approval, scheduling, and history. Enter keys on each card — we do not invent credentials.",
+      "Automated posts with approval, YouTube, Google Ads, analytics with charts, and the Marketing AI agent are Premium only. Business covers Facebook, Instagram, and TikTok with manual posting. Enter keys on each card — we do not invent credentials.",
     analyticsLink: "View advertising analytics",
     platformsTitle: "Platforms",
     statusConnected: "Connected",
@@ -381,7 +416,8 @@ export const en: Dictionary = {
     proposals: {
       title: "Drafts to approve",
       subtitle: "The assistant prepared the proposals. Approve, ask for changes, or reject — publishing does not start on its own.",
-      empty: "Complete the brief so drafts appear for all five platforms.",
+      empty:
+        "Complete the brief so drafts appear. Business covers Facebook, Instagram, and TikTok with manual posting; Premium covers all 5 platforms and automated posts with approval.",
       approve: "Approve",
       revise: "Request changes",
       reject: "Reject",
