@@ -27,6 +27,7 @@ import {
   PLAN_NOT_INCLUDED,
 } from "@/lib/billing";
 import { getTenantPlan } from "@/lib/plan-access";
+import { UPGRADE_PATH } from "@/lib/upgrade-offer";
 import { tenantDb } from "@/lib/tenant-db";
 import { formatWhen } from "@/lib/time";
 
@@ -336,7 +337,7 @@ export function premiumServicesRequiredToolResult(locale: "ro" | "en"): OwnerToo
     ok: false,
     error: PLAN_NOT_INCLUDED,
     summary: dict.planGate.cta,
-    href: "/#pricing",
+    href: UPGRADE_PATH,
     data: { message: dict.ownerChat.premiumServicesRequired },
   };
 }

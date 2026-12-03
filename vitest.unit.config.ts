@@ -19,6 +19,7 @@ export default defineConfig({
       "tests/channel-modules-nav.test.ts",
       "tests/plans-business-store-premium-services.test.ts",
       "tests/plan-feature-gates.test.ts",
+      "tests/upgrade-to-premium.test.ts",
     ],
   },
   resolve: {
