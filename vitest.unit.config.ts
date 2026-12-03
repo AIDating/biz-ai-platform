@@ -16,6 +16,7 @@ export default defineConfig({
       "tests/subscription-plans.test.ts",
       "tests/ai-studio-kling.test.ts",
       "tests/landing-copy.test.ts",
+      "tests/channel-modules-nav.test.ts",
     ],
   },
   resolve: {

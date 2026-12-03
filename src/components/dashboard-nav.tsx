@@ -9,7 +9,9 @@ import {
   Code2,
   LayoutDashboard,
   Megaphone,
+  MessageCircle,
   MessagesSquare,
+  PhoneCall,
   ShoppingBag,
   Users,
 } from "lucide-react";
@@ -25,6 +27,8 @@ const ICONS = {
   marketing: Megaphone,
   analytics: BarChart3,
   aiStudio: Clapperboard,
+  whatsapp: MessageCircle,
+  phoneAi: PhoneCall,
 } as const;
 
 export function DashboardNav({
