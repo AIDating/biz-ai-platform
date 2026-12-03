@@ -2,6 +2,11 @@ export const ro = {
   brand: "REDLINE",
   tagline: "Agentul care răspunde clienților când dumneavoastră lucrați.",
   localeLabel: "Limbă",
+  meta: {
+    title: "REDLINE — marketing AI și programări",
+    description:
+      "Platformă de marketing AI pentru saloane, clinici, ateliere și servicii locale. Agent pentru chat și programări, widget pe site, Facebook, Instagram, TikTok, YouTube și Google Ads, grafice și notificări pe email și SMS. De la £49/lună.",
+  },
   nav: {
     overview: "Prezentare",
     customers: "Clienți",
@@ -19,50 +24,70 @@ export const ro = {
     home: "Acasă",
   },
   landing: {
-    eyebrow: "REȚELE · BAZĂ DE DATE · ASISTENT",
-    title: "Tot ce scriu clienții pe rețele ajunge la un asistent care cunoaște afacerea.",
-    subtitle:
-      "TikTok, Facebook și Instagram se leagă de baza dumneavoastră de date. REDLINE răspunde, notează contactul și pune programarea — dintr-un singur loc.",
-    primary: "Creează contul afacerii",
-    secondary: "Vezi salonul demo",
+    eyebrow: "Ce este RedLine",
+    title: "Platformă de marketing AI pentru afaceri mici.",
+    subtitle: "Pentru saloane, clinici, ateliere și servicii locale.",
+    detail:
+      "Agentul preia chatul și programările fără suprapuneri, iar promovarea acoperă Facebook, Instagram, TikTok, YouTube și Google Ads — de la £49/lună.",
+    primary: "Creează cont",
+    secondary: "Vezi demo",
     network: {
-      flow: "De la mesaj la răspuns, prin datele afacerii",
-      socials: "Rețele",
+      flow: "Site · 5 platforme · date · agent",
+      socials: "Canale",
       database: "Bază de date",
-      assistant: "Asistent",
+      assistant: "Agent AI",
+      widget: "Widget",
     },
-    stepsTitle: "Trei pași, apoi firul e legat",
-    steps: [
-      {
-        title: "Deschideți contul",
-        body: "Un email, o parolă și numele afacerii. Datele stau doar la dumneavoastră.",
-      },
-      {
-        title: "Spuneți agentului cine sunteți",
-        body: "Servicii, program, ton și orice regulă pe care o spuneți și la telefon.",
-      },
-      {
-        title: "Legați canalele",
-        body: "Site acum; TikTok, Facebook și Instagram pe același fir, când le activați.",
-      },
-    ],
-    featuresTitle: "Ce vedeți în fiecare zi",
+    featuresTitle: "Ce face pentru tine",
     features: [
       {
-        title: "Clienți și conversații",
-        body: "Numele, telefonul și ce au cerut, fără să căutați prin emailuri.",
+        icon: "messages",
+        title: "Agent AI pentru conversații și clienți",
+        body: "Răspunde din datele afacerii și salvează numele, telefonul și cererea.",
       },
       {
-        title: "Calendar fără suprapuneri",
-        body: "Intervalele libere se ocupă o singură dată. Puteți anula sau închide o programare.",
+        icon: "calendar",
+        title: "Programări fără suprapuneri",
+        body: "Un interval se ocupă o singură dată; suprapunerile sunt blocate.",
       },
       {
-        title: "Un comutator pentru agent",
-        body: "Când îl opriți, chatul spune că reveniți și păstrează mesajul.",
+        icon: "widget",
+        title: "Widget de chat pe site",
+        body: "Butonul de chat de pe site-ul afacerii deschide același agent.",
+      },
+      {
+        icon: "megaphone",
+        title: "Promovare pe 5 platforme",
+        body: "Facebook, Instagram, TikTok, YouTube și Google Ads, dintr-un singur loc.",
+      },
+      {
+        icon: "chart",
+        title: "Analytics cu grafice",
+        body: "Grafice cu performanța anunțurilor pe toate platformele.",
+      },
+      {
+        icon: "bell",
+        title: "Notificări automate pe email și SMS",
+        body: "Confirmări, reamintiri și alerte, trimise automat pe email și SMS.",
       },
     ],
-    pricingTitle: "Prețuri clare, fără surprize",
-    pricingSubtitle: "Începeți mic. Creșteți când mesajele o cer.",
+    stepsTitle: "Cum funcționează",
+    steps: [
+      {
+        title: "Creați contul",
+        body: "Email, parolă și numele afacerii.",
+      },
+      {
+        title: "Adăugați servicii și program",
+        body: "Prețuri, durate și orele de lucru.",
+      },
+      {
+        title: "Legați site-ul și canalele",
+        body: "Widget, Facebook, Instagram, TikTok, YouTube și Google Ads — agentul preia chatul, programările, notificările și campaniile.",
+      },
+    ],
+    pricingTitle: "Prețuri",
+    pricingSubtitle: "Abonamente de la £49/lună.",
     pricing: [
       {
         name: "Start",

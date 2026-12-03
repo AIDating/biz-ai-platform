@@ -4,6 +4,11 @@ export const en: Dictionary = {
   brand: "REDLINE",
   tagline: "The agent that answers customers while you are with someone else.",
   localeLabel: "Language",
+  meta: {
+    title: "REDLINE — AI marketing and bookings",
+    description:
+      "AI marketing platform for salons, clinics, workshops, and local services. An agent for chats and bookings, a website widget, Facebook, Instagram, TikTok, YouTube, and Google Ads, charts, and email and SMS notifications. From £49/month.",
+  },
   nav: {
     overview: "Overview",
     customers: "Customers",
@@ -21,50 +26,70 @@ export const en: Dictionary = {
     home: "Home",
   },
   landing: {
-    eyebrow: "NETWORKS · DATABASE · ASSISTANT",
-    title: "Everything customers write on social lands with an assistant that knows your business.",
-    subtitle:
-      "TikTok, Facebook, and Instagram connect to your database. REDLINE answers, captures the contact, and books the slot — from one desk.",
-    primary: "Create the business account",
-    secondary: "See the demo salon",
+    eyebrow: "What RedLine is",
+    title: "AI marketing platform for small businesses.",
+    subtitle: "For salons, clinics, workshops, and local services.",
+    detail:
+      "The agent handles chats and conflict-free bookings, and promotion runs on Facebook, Instagram, TikTok, YouTube, and Google Ads — from £49/month.",
+    primary: "Create account",
+    secondary: "View demo",
     network: {
-      flow: "From message to reply, through your business data",
-      socials: "Networks",
+      flow: "Website · 5 platforms · data · agent",
+      socials: "Channels",
       database: "Database",
-      assistant: "Assistant",
+      assistant: "AI agent",
+      widget: "Widget",
     },
-    stepsTitle: "Three steps, then the thread is live",
-    steps: [
-      {
-        title: "Open the account",
-        body: "An email, a password, and the business name. The data stays with you.",
-      },
-      {
-        title: "Tell the agent who you are",
-        body: "Services, hours, tone, and any rule you would say on the phone.",
-      },
-      {
-        title: "Connect the channels",
-        body: "Website now; TikTok, Facebook, and Instagram on the same thread when you turn them on.",
-      },
-    ],
-    featuresTitle: "What you look at each day",
+    featuresTitle: "What it does for you",
     features: [
       {
-        title: "Customers and conversations",
-        body: "The name, the phone number, and what they asked for, without digging through email.",
+        icon: "messages",
+        title: "AI agent for chats and leads",
+        body: "Answers from your business details and saves the name, phone number, and request.",
       },
       {
-        title: "A calendar that does not double-book",
-        body: "An open slot can be taken once. You can cancel or complete a booking.",
+        icon: "calendar",
+        title: "Conflict-free appointments",
+        body: "A slot is taken once; overlaps are blocked.",
       },
       {
-        title: "A switch for the agent",
-        body: "When you turn it off, the chat says you will reply later and keeps the message.",
+        icon: "widget",
+        title: "Website chat widget",
+        body: "The chat button on the business website opens the same agent.",
+      },
+      {
+        icon: "megaphone",
+        title: "Promotion on 5 platforms",
+        body: "Facebook, Instagram, TikTok, YouTube, and Google Ads, from one place.",
+      },
+      {
+        icon: "chart",
+        title: "Analytics with charts",
+        body: "Charts for ad performance across every platform.",
+      },
+      {
+        icon: "bell",
+        title: "Automated email and SMS notifications",
+        body: "Confirmations, reminders, and alerts, sent automatically by email and SMS.",
       },
     ],
-    pricingTitle: "Clear pricing, no surprises",
-    pricingSubtitle: "Start small. Scale when the messages ask for it.",
+    stepsTitle: "How it works",
+    steps: [
+      {
+        title: "Create the account",
+        body: "An email, a password, and the business name.",
+      },
+      {
+        title: "Add services and hours",
+        body: "Prices, durations, and working hours.",
+      },
+      {
+        title: "Connect the website and channels",
+        body: "Widget, Facebook, Instagram, TikTok, YouTube, and Google Ads — the agent handles chats, bookings, notifications, and campaigns.",
+      },
+    ],
+    pricingTitle: "Pricing",
+    pricingSubtitle: "Subscriptions from £49/month.",
     pricing: [
       {
         name: "Start",
