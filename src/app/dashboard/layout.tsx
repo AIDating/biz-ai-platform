@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
+import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -33,31 +34,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const agent = await tenantDb(user.tenantId).agentProfile.findFirst();
   const enabled = Boolean(agent?.enabled);
   const mode = llmMode();
-  const items = [
-    { href: "/dashboard", label: dict.nav.overview, icon: "overview" as const },
-    { href: "/dashboard/clienti", label: dict.nav.customers, icon: "customers" as const },
-    { href: "/dashboard/conversatii", label: dict.nav.conversations, icon: "conversations" as const },
-    { href: "/dashboard/programari", label: dict.nav.appointments, icon: "appointments" as const },
-    { href: "/dashboard/agent", label: dict.nav.agent, icon: "agent" as const },
-    { href: "/dashboard/widget", label: dict.nav.widget, icon: "widget" as const },
-    {
-      href: "/dashboard/marketing",
-      label: dict.nav.marketing,
-      icon: "marketing" as const,
-      badge: dict.nav.premium,
-    },
-    {
-      href: "/dashboard/analytics",
-      label: dict.nav.analytics,
-      icon: "analytics" as const,
-    },
-    {
-      href: "/dashboard/ai-studio",
-      label: dict.nav.aiStudio,
-      icon: "aiStudio" as const,
-      badge: dict.nav.premium,
-    },
-  ];
+  const items = buildDashboardNavItems(dict);
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
