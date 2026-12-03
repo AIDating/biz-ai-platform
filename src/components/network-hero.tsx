@@ -1,28 +1,17 @@
-"use client";
-
 type Labels = {
   socials: string;
   database: string;
   assistant: string;
   flow: string;
+  widget: string;
 };
 
-const SOCIALS = [
-  {
-    name: "TikTok",
-    href: "https://www.tiktok.com",
-    icon: TikTokIcon,
-  },
-  {
-    name: "Facebook",
-    href: "https://www.facebook.com",
-    icon: FacebookIcon,
-  },
-  {
-    name: "Instagram",
-    href: "https://www.instagram.com",
-    icon: InstagramIcon,
-  },
+const PLATFORMS = [
+  { name: "Facebook", icon: FacebookIcon },
+  { name: "Instagram", icon: InstagramIcon },
+  { name: "TikTok", icon: TikTokIcon },
+  { name: "YouTube", icon: YouTubeIcon },
+  { name: "Google Ads", icon: GoogleAdsIcon },
 ] as const;
 
 export function NetworkHero({ labels }: { labels: Labels }) {
@@ -30,66 +19,71 @@ export function NetworkHero({ labels }: { labels: Labels }) {
     <div className="network-hero relative isolate overflow-hidden border border-[#ececec] bg-[linear-gradient(165deg,#fff_0%,#fff_45%,#fff5f4_100%)] px-4 py-8 sm:px-6 sm:py-10">
       <div className="network-grid pointer-events-none absolute inset-0 opacity-40" aria-hidden />
 
-      <p className="relative z-10 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
+      <p className="relative z-10 text-center text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
         {labels.flow}
       </p>
 
-      <div className="relative z-10 mt-8 grid items-center gap-6 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+      <div className="relative z-10 mt-8">
+        <p className="text-center text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+          {labels.socials}
+        </p>
+        <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {PLATFORMS.map((platform) => {
+            const Icon = platform.icon;
+            return (
+              <li key={platform.name}>
+                <ChannelPill name={platform.name}>
+                  <Icon className="h-3.5 w-3.5" />
+                </ChannelPill>
+              </li>
+            );
+          })}
+          <li>
+            <ChannelPill name={labels.widget}>
+              <WebsiteIcon className="h-3.5 w-3.5" />
+            </ChannelPill>
+          </li>
+        </ul>
+      </div>
+
+      <div className="relative z-10 mt-5 flex justify-center text-[#E10600]" aria-hidden>
+        <FlowArrow className="rotate-90" />
+      </div>
+
+      <div className="relative z-10 mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <div className="flex flex-col items-center gap-3">
-          <p className="text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">{labels.socials}</p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            {SOCIALS.map((social, index) => {
-              const Icon = social.icon;
-              return (
-                <a
-                  key={social.name}
-                  href={social.href}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="network-node group flex h-14 w-14 items-center justify-center border border-[#ececec] bg-white text-[#111] transition-colors hover:border-[#E10600] hover:text-[#E10600]"
-                  style={{ animationDelay: `${index * 120}ms` }}
-                  aria-label={social.name}
-                  title={social.name}
-                >
-                  <Icon className="h-6 w-6" />
-                </a>
-              );
-            })}
+          <p className="text-center text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+            {labels.database}
+          </p>
+          <div className="network-node network-node-core flex h-16 w-16 items-center justify-center border border-[#E10600]/30 bg-white">
+            <DatabaseIcon className="h-8 w-8 text-[#E10600]" />
           </div>
         </div>
 
-        <FlowArrow className="hidden sm:block" />
+        <FlowArrow />
 
         <div className="flex flex-col items-center gap-3">
-          <p className="text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">{labels.database}</p>
-          <div className="network-node network-node-core flex h-20 w-20 items-center justify-center border border-[#E10600]/30 bg-white">
-            <DatabaseIcon className="h-9 w-9 text-[#E10600]" />
-          </div>
-        </div>
-
-        <FlowArrow className="hidden sm:block" />
-
-        <div className="flex flex-col items-center gap-3">
-          <p className="text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">{labels.assistant}</p>
-          <div className="network-node network-node-assistant relative flex h-20 w-20 items-center justify-center border border-[#111] bg-[#111] text-white">
-            <AssistantIcon className="h-9 w-9" />
+          <p className="text-center text-[10px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+            {labels.assistant}
+          </p>
+          <div className="network-node network-node-assistant relative flex h-16 w-16 items-center justify-center border border-[#111] bg-[#111] text-white">
+            <AssistantIcon className="h-8 w-8" />
             <span className="network-pulse absolute inset-0 border border-[#E10600]" aria-hidden />
           </div>
         </div>
       </div>
-
-      <svg className="pointer-events-none absolute inset-x-8 top-1/2 hidden h-16 -translate-y-1/2 sm:block" aria-hidden>
-        <path
-          className="network-path"
-          d="M40 32 H220 M260 32 H440 M480 32 H640"
-          fill="none"
-          stroke="#E10600"
-          strokeWidth="1.5"
-          strokeDasharray="6 8"
-          opacity="0.45"
-        />
-      </svg>
     </div>
+  );
+}
+
+function ChannelPill({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <span className="flex h-full items-center gap-2 border border-[#ececec] bg-white px-2.5 py-2 text-[12px] font-medium leading-none text-[#111]">
+      <span className="text-[#111]" aria-hidden>
+        {children}
+      </span>
+      {name}
+    </span>
   );
 }
 
@@ -129,6 +123,16 @@ function AssistantIcon({ className }: { className?: string }) {
   );
 }
 
+function WebsiteIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden>
+      <rect x="3" y="4" width="18" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M3 8h18" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M8 12.5h6M8 15.5h3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function TikTokIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
@@ -151,6 +155,24 @@ function InstagramIcon({ className }: { className?: string }) {
       <path d="M12 7.2A4.8 4.8 0 1 0 12 16.8 4.8 4.8 0 0 0 12 7.2zm0 7.9a3.1 3.1 0 1 1 0-6.2 3.1 3.1 0 0 1 0 6.2z" />
       <circle cx="17.5" cy="6.6" r="1.1" />
       <path d="M16.7 3H7.3A4.3 4.3 0 0 0 3 7.3v9.4A4.3 4.3 0 0 0 7.3 21h9.4a4.3 4.3 0 0 0 4.3-4.3V7.3A4.3 4.3 0 0 0 16.7 3zm2.6 13.7a2.6 2.6 0 0 1-2.6 2.6H7.3a2.6 2.6 0 0 1-2.6-2.6V7.3A2.6 2.6 0 0 1 7.3 4.7h9.4a2.6 2.6 0 0 1 2.6 2.6v9.4z" />
+    </svg>
+  );
+}
+
+function YouTubeIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
+      <path d="M22.5 7.2a2.8 2.8 0 0 0-2-2C18.8 4.8 12 4.8 12 4.8s-6.8 0-8.5.4a2.8 2.8 0 0 0-2 2C1.1 8.9 1.1 12 1.1 12s0 3.1.4 4.8a2.8 2.8 0 0 0 2 2c1.7.4 8.5.4 8.5.4s6.8 0 8.5-.4a2.8 2.8 0 0 0 2-2c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM9.8 15.5v-7l6.3 3.5-6.3 3.5z" />
+    </svg>
+  );
+}
+
+function GoogleAdsIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
+      <path d="M4.8 19.2 11.2 5.4l3 6-4.6 7.8H4.8z" />
+      <path d="M12.8 5.4 19.6 19.2h-4.2L11.3 9.4l1.5-4z" opacity="0.45" />
+      <circle cx="7" cy="17.6" r="2.7" />
     </svg>
   );
 }

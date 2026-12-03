@@ -13,7 +13,9 @@ export default defineConfig({
       "tests/marketing-youtube.test.ts",
       "tests/marketing-google-ads.test.ts",
       "tests/marketing-analytics.test.ts",
+      "tests/subscription-plans.test.ts",
       "tests/ai-studio-kling.test.ts",
+      "tests/landing-copy.test.ts",
     ],
   },
   resolve: {

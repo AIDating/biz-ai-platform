@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
+import { ro } from "@/i18n/ro";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -9,10 +10,10 @@ const outfit = Outfit({
 
 export const metadata: Metadata = {
   title: {
-    default: "REDLINE",
+    default: ro.meta.title,
     template: "%s · REDLINE",
   },
-  description: "REDLINE — agent AI pentru afacerile mici: chat pe site, clienți și programări.",
+  description: ro.meta.description,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import type { LucideIcon } from "lucide-react";
+import { AppWindow, Bell, CalendarCheck, ChartColumn, Megaphone, MessagesSquare } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LocaleSwitch } from "@/components/locale-switch";
@@ -8,7 +11,24 @@ import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { getDictionary, getLocale } from "@/i18n";
 
+const featureIcons: Record<string, LucideIcon> = {
+  messages: MessagesSquare,
+  calendar: CalendarCheck,
+  widget: AppWindow,
+  megaphone: Megaphone,
+  chart: ChartColumn,
+  bell: Bell,
+};
+
 export const instant = false;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const dict = await getDictionary();
+  return {
+    title: { absolute: dict.meta.title },
+    description: dict.meta.description,
+  };
+}
 
 export default function HomePage() {
   return (
@@ -43,14 +63,18 @@ async function Home() {
         </div>
       </header>
 
-      <main className="grid flex-1 items-center gap-12 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-14">
+      <main
+        data-section="what"
+        className="grid flex-1 items-center gap-12 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-16"
+      >
         <div className="landing-rise" style={{ animationDelay: "80ms" }}>
           <span className="red-rule" />
           <p className="mt-6 text-[11px] font-medium uppercase tracking-[0.22em] text-[#E10600]">{dict.landing.eyebrow}</p>
-          <h1 className="mt-4 max-w-xl text-4xl leading-[1.05] text-balance sm:text-5xl lg:text-[3.35rem]">
+          <h1 className="mt-4 max-w-xl text-4xl leading-[1.05] text-balance sm:text-5xl lg:text-[3.25rem]">
             {dict.landing.title}
           </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">{dict.landing.subtitle}</p>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#111111]">{dict.landing.subtitle}</p>
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground">{dict.landing.detail}</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button asChild size="lg">
               <Link href="/signup">{dict.landing.primary}</Link>
@@ -66,33 +90,46 @@ async function Home() {
         </div>
       </main>
 
-      <section className="border-t py-16">
-        <h2 className="text-3xl">{dict.landing.stepsTitle}</h2>
-        <ol className="mt-8 grid gap-8 md:grid-cols-3">
+      <section data-section="does" className="border-t py-20" aria-labelledby="does-heading">
+        <span className="red-rule" />
+        <h2 id="does-heading" className="mt-6 text-3xl">
+          {dict.landing.featuresTitle}
+        </h2>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {dict.landing.features.map((feature) => {
+            const Icon = featureIcons[feature.icon];
+            return (
+              <article key={feature.icon} className="border border-[#ececec] bg-white p-6">
+                {Icon ? <Icon className="h-5 w-5 text-[#E10600]" strokeWidth={1.75} aria-hidden /> : null}
+                <h3 className="mt-4 text-lg leading-snug">{feature.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{feature.body}</p>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section data-section="how" className="border-t py-20" aria-labelledby="how-heading">
+        <span className="red-rule" />
+        <h2 id="how-heading" className="mt-6 text-3xl">
+          {dict.landing.stepsTitle}
+        </h2>
+        <ol className="mt-10 grid gap-10 md:grid-cols-3">
           {dict.landing.steps.map((step, index) => (
-            <li key={step.title} className="border-t-2 border-[#e10600] pt-4">
-              <span className="text-[11px] font-medium tracking-[0.18em] text-[#e10600]">0{index + 1}</span>
-              <h3 className="mt-3 text-lg">{step.title}</h3>
+            <li key={step.title} className="border-t-2 border-[#E10600] pt-5">
+              <span className="text-2xl font-medium tracking-tight text-[#E10600]">0{index + 1}</span>
+              <h3 className="mt-3 text-xl">{step.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="border-t py-16">
-        <h2 className="text-3xl">{dict.landing.featuresTitle}</h2>
-        <div className="mt-8 grid gap-8 md:grid-cols-3">
-          {dict.landing.features.map((feature) => (
-            <article key={feature.title} className="border-t-2 border-[#e10600] pt-4">
-              <h3 className="text-xl">{feature.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{feature.body}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section id="pricing" className="border-t py-16">
-        <h2 className="text-3xl">{dict.landing.pricingTitle}</h2>
+      <section id="pricing" data-section="pricing" className="border-t py-20" aria-labelledby="pricing-heading">
+        <span className="red-rule" />
+        <h2 id="pricing-heading" className="mt-6 text-3xl">
+          {dict.landing.pricingTitle}
+        </h2>
         <p className="mt-3 max-w-2xl text-muted-foreground">{dict.landing.pricingSubtitle}</p>
         <div className="mt-10 grid items-stretch gap-6 lg:grid-cols-3">
           {dict.landing.pricing.map((plan) => (
