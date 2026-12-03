@@ -422,8 +422,8 @@ describe("AI Studio i18n + nav copy", () => {
   });
 });
 
-describe("AI Studio premium plan gate", () => {
-  it("allows only Premium; Start and Business stay locked", async () => {
+describe("Premium Services plan flag (AI Studio is no longer gated by plan)", () => {
+  it("marks only premium as Premium Services; Business Store and legacy Start are not", async () => {
     const { hasPremiumPlan, isNonPremiumPlan } = await import("@/lib/billing");
     expect(hasPremiumPlan("premium")).toBe(true);
     expect(isNonPremiumPlan("premium")).toBe(false);
@@ -433,10 +433,4 @@ describe("AI Studio premium plan gate", () => {
     }
   });
 
-  it("exposes a Premium pricing upgrade CTA in copy", () => {
-    expect(en.aiStudio.premiumUpgradeCta).toBeTruthy();
-    expect(ro.aiStudio.premiumUpgradeCta).toBeTruthy();
-    expect(en.aiStudio.premiumOnlyBody).toMatch(/Start and Business/);
-    expect(ro.aiStudio.premiumOnlyBody).toMatch(/Start.*Business|Business.*Start/);
-  });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { getTenantPlan } from "@/lib/plan-access";
 import { completeOwnerTurn } from "@/lib/owner-llm";
 import type { OwnerToolResult } from "@/lib/owner-tools";
 import { quoteServices } from "@/lib/fx-rate";
@@ -105,10 +106,12 @@ export async function sendOwnerChatMessage(input: {
     }));
 
   const quoted = await quoteServices(agent.servicesJson, input.locale);
+  const plan = await getTenantPlan(input.tenantId);
   const result = await completeOwnerTurn({
     tenantId: input.tenantId,
     latest: text,
     messages: turns,
+    plan,
     context: {
       locale: input.locale,
       businessName: agent.businessName,

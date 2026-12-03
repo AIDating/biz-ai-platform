@@ -39,8 +39,14 @@ export async function signupAction(_prev: AuthState, formData: FormData): Promis
     email: formData.get("email"),
     password: formData.get("password"),
     businessName: formData.get("businessName"),
+    businessType: formData.get("businessType"),
   });
-  if (!parsed.success) return { error: dict.auth.passwordHint };
+  if (!parsed.success) {
+    const onlyBusinessType =
+      parsed.error.issues.length > 0 &&
+      parsed.error.issues.every((issue) => issue.path[0] === "businessType");
+    return { error: onlyBusinessType ? dict.auth.businessTypeRequired : dict.auth.passwordHint };
+  }
   const greeting =
     locale === "en"
       ? `Hello, this is the desk at ${parsed.data.businessName}. How can I help?`

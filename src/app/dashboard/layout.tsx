@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
+import { hasPremiumPlan } from "@/lib/billing";
+import { basePrisma } from "@/lib/db";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
 import { tenantDb } from "@/lib/tenant-db";
@@ -31,10 +33,16 @@ async function Shell({ children }: { children: React.ReactNode }) {
     redirect("/login");
   }
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
-  const agent = await tenantDb(user.tenantId).agentProfile.findFirst();
+  const [agent, tenant] = await Promise.all([
+    tenantDb(user.tenantId).agentProfile.findFirst(),
+    basePrisma.tenant.findUnique({
+      where: { id: user.tenantId },
+      select: { subscriptionPlan: true },
+    }),
+  ]);
   const enabled = Boolean(agent?.enabled);
   const mode = llmMode();
-  const items = buildDashboardNavItems(dict);
+  const items = buildDashboardNavItems(dict, tenant?.subscriptionPlan ?? "");
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
@@ -78,7 +86,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           )}
           {children}
         </div>
-        <DashboardOwnerChat copy={dict.ownerChat} locale={locale} />
+        <DashboardOwnerChat copy={dict.ownerChat} locale={locale} hasPremiumServices={hasPremiumPlan(tenant?.subscriptionPlan ?? "")} />
       </div>
     </div>
   );

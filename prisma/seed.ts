@@ -211,7 +211,7 @@ async function main() {
       publicKey: "pk_demo_serviceradu",
       subscriptionPlan: "start",
       subscriptionStatus: "trial",
-      monthlyPricePence: PLAN_MONTHLY_PENCE.start,
+      monthlyPricePence: PLAN_MONTHLY_PENCE.business,
       currency: "GBP",
       users: {
         create: {
@@ -393,7 +393,7 @@ async function main() {
       {
         tenantId: radu.id,
         plan: "start",
-        amountPence: PLAN_MONTHLY_PENCE.start,
+        amountPence: PLAN_MONTHLY_PENCE.business,
         currency: "GBP",
         status: "failed",
         periodStart: raduPrevious.start,
@@ -404,7 +404,7 @@ async function main() {
       {
         tenantId: radu.id,
         plan: "start",
-        amountPence: PLAN_MONTHLY_PENCE.start,
+        amountPence: PLAN_MONTHLY_PENCE.business,
         currency: "GBP",
         status: "due",
         periodStart: raduCurrent.start,

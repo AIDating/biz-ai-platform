@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
+import { tenantHasPremiumServices } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
 import { addZonedDays, formatWhen, startOfZonedDay } from "@/lib/time";
 
@@ -22,7 +23,10 @@ async function Overview() {
   const user = await requireUser();
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
   const db = tenantDb(user.tenantId);
-  const agent = await tenantDb(user.tenantId).agentProfile.findFirst();
+  const [agent, servicesPlan] = await Promise.all([
+    tenantDb(user.tenantId).agentProfile.findFirst(),
+    tenantHasPremiumServices(user.tenantId),
+  ]);
   const timezone = agent?.timezone ?? "Europe/Bucharest";
   const start = startOfZonedDay(new Date(), timezone);
   const end = addZonedDays(start, 1, timezone);
@@ -52,9 +56,11 @@ async function Overview() {
         <section className="rounded-3xl border bg-card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-2xl">{dict.dash.recentLeads}</h2>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/dashboard/clienti">{dict.dash.seeCustomers}</Link>
-            </Button>
+            {servicesPlan ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/dashboard/clienti">{dict.dash.seeCustomers}</Link>
+              </Button>
+            ) : null}
           </div>
           {leads.length === 0 ? <p className="text-sm text-muted-foreground">{dict.dash.emptyLeads}</p> : null}
           <ul className="space-y-3">
@@ -78,9 +84,11 @@ async function Overview() {
         <section className="rounded-3xl border bg-card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-2xl">{dict.dash.todayTitle}</h2>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/dashboard/programari">{dict.dash.seeCalendar}</Link>
-            </Button>
+            {servicesPlan ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/dashboard/programari">{dict.dash.seeCalendar}</Link>
+              </Button>
+            ) : null}
           </div>
           {appointments.length === 0 ? <p className="text-sm text-muted-foreground">{dict.dash.emptyToday}</p> : null}
           <ul className="space-y-3">

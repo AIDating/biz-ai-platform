@@ -18,7 +18,7 @@ const EXISTING_HREFS = [
 
 describe("dashboard nav: WhatsApp and Phone AI", () => {
   it("keeps the existing nine items and appends WhatsApp and Phone AI (ro)", () => {
-    const items = buildDashboardNavItems(ro);
+    const items = buildDashboardNavItems(ro, "premium");
     expect(items.map((item) => item.href)).toEqual([
       ...EXISTING_HREFS,
       "/dashboard/whatsapp",
@@ -32,14 +32,19 @@ describe("dashboard nav: WhatsApp and Phone AI", () => {
       label: "Phone AI",
       icon: "phoneAi",
     });
+    // Marketing and AI Studio are in both plans now; the badge marks Premium Services-only entries.
     expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([
-      "/dashboard/marketing",
-      "/dashboard/ai-studio",
+      "/dashboard/clienti",
+      "/dashboard/conversatii",
+      "/dashboard/programari",
+      "/dashboard/widget",
+      "/dashboard/whatsapp",
+      "/dashboard/phone-ai",
     ]);
   });
 
   it("uses the English labels", () => {
-    const items = buildDashboardNavItems(en);
+    const items = buildDashboardNavItems(en, "premium");
     expect(items.slice(-2).map((item) => item.label)).toEqual(["WhatsApp", "Phone AI"]);
   });
 });

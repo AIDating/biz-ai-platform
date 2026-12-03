@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { ChatPanel } from "@/components/chat-panel";
 import { dictionaryFor, getLocale, type Locale } from "@/i18n";
+import { planAllowsPublicWidget } from "@/lib/billing";
 import { findTenantByPublicKey } from "@/lib/tenants";
 
 export const instant = false;
@@ -30,7 +31,7 @@ async function Embed({
   const locale: Locale = query.lang === "en" || query.lang === "ro" ? query.lang : cookieLocale;
   const dict = dictionaryFor(locale);
   const tenant = await findTenantByPublicKey(publicKey);
-  if (!tenant) {
+  if (!tenant || !planAllowsPublicWidget(tenant.subscriptionPlan)) {
     return <p className="grid h-dvh place-items-center px-6 text-center text-sm">{dict.chat.unavailable}</p>;
   }
   return (

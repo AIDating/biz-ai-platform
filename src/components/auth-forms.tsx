@@ -44,6 +44,21 @@ export function SignupForm({ dict }: { dict: Dictionary }) {
       <Field label={dict.auth.password} hint={dict.auth.passwordHint}>
         <Input name="password" type="password" autoComplete="new-password" required minLength={8} />
       </Field>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">{dict.auth.businessTypeLabel}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <BusinessTypeOption
+            value="products"
+            title={dict.auth.businessTypeProducts}
+            hint={dict.auth.businessTypeProductsHint}
+          />
+          <BusinessTypeOption
+            value="services"
+            title={dict.auth.businessTypeServices}
+            hint={dict.auth.businessTypeServicesHint}
+          />
+        </div>
+      </fieldset>
       {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? dict.auth.working : dict.auth.submitSignup}
@@ -59,5 +74,17 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
+  );
+}
+
+function BusinessTypeOption({ value, title, hint }: { value: "products" | "services"; title: string; hint: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2 border border-[#dedede] bg-white p-3 text-sm has-[:checked]:border-[#e10600] has-[:checked]:bg-[#fff8f7]">
+      <input type="radio" name="businessType" value={value} required className="mt-1 accent-[#e10600]" />
+      <span className="min-w-0">
+        <span className="block font-medium">{title}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </label>
   );
 }

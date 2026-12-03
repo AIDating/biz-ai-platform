@@ -152,7 +152,6 @@ async function MarketingContent({
       <div className="max-w-3xl">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-4xl">{copy.title}</h1>
-          <Badge tone="warn">{copy.premiumBadge}</Badge>
         </div>
         <p className="mt-2 max-w-2xl text-muted-foreground">{copy.subtitle}</p>
         <div className="mt-4">

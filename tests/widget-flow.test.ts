@@ -21,7 +21,7 @@ describe("widget conversation", () => {
   });
 
   it("books a chosen slot after the visitor leaves a name and phone", async () => {
-    const tenant = await createTenant("Open");
+    const tenant = await createTenant("Open", { subscriptionPlan: "premium" });
     const startsAt = "2026-12-03T09:00:00.000Z";
     const asked = await handleInbound({
       tenantId: tenant.id,

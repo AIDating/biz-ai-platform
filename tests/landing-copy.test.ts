@@ -41,10 +41,13 @@ function sentenceCount(value: string) {
 }
 
 describe("homepage copy", () => {
-  it("keeps the Start, Business, and Premium plan cards from the subscription-plans work", () => {
+  it("shows the two plan cards, RedLine Business Store and RedLine Premium Services", () => {
     for (const dict of [ro, en]) {
-      expect(dict.landing.pricing.map((plan) => plan.name)).toEqual(["Start", "Business", "Premium"]);
-      expect(dict.landing.pricing.map((plan) => plan.price)).toEqual(["£49", "£99", "£199"]);
+      expect(dict.landing.pricing.map((plan) => plan.name)).toEqual([
+        "RedLine Business Store",
+        "RedLine Premium Services",
+      ]);
+      expect(dict.landing.pricing.map((plan) => plan.price)).toEqual(["£99", "£199"]);
     }
   });
 
@@ -81,7 +84,7 @@ describe("homepage copy", () => {
     expect(copy).toMatch(/Analytics cu grafice/);
     expect(copy).toMatch(/performanța anunțurilor/);
     expect(copy).toMatch(/email și SMS/);
-    expect(copy).toMatch(/£49\/lună/);
+    expect(copy).toMatch(/£99\/lună/);
     expect(ro.landing.features.map((feature) => feature.title)).toEqual([
       "Agent AI pentru conversații și clienți",
       "Programări fără suprapuneri",
@@ -111,7 +114,7 @@ describe("homepage copy", () => {
     expect(copy).toMatch(/Analytics with charts/);
     expect(copy).toMatch(/ad performance/);
     expect(copy).toMatch(/email and SMS/);
-    expect(copy).toMatch(/£49\/month/);
+    expect(copy).toMatch(/£99\/month/);
     expect(en.landing.features.map((feature) => feature.title)).toEqual([
       "AI agent for chats and leads",
       "Conflict-free appointments",

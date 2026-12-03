@@ -15,6 +15,8 @@ export type AgentContext = {
   slotMinutes: number;
   timezone: string;
   fx?: { ronPerGbp: number; source: FxSource };
+  /** When false, the public agent must not list slots, book, or save leads. */
+  bookingEnabled?: boolean;
 };
 
 export type ToolCall = {

@@ -1,0 +1,223 @@
+import { describe, expect, it } from "vitest";
+import { en } from "@/i18n/en";
+import { ro } from "@/i18n/ro";
+import {
+  PLAN_MONTHLY_PENCE,
+  hasPremiumPlan,
+  monthlyRecurringRevenuePence,
+  normalizePlan,
+  planAllowsDashboardPath,
+  planForBusinessType,
+  priceForPlan,
+} from "@/lib/billing";
+import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
+import { signupSchema } from "@/lib/validators";
+
+const BUSINESS_STORE_HREFS = [
+  "/dashboard",
+  "/dashboard/agent",
+  "/dashboard/marketing",
+  "/dashboard/analytics",
+  "/dashboard/ai-studio",
+];
+
+const PREMIUM_SERVICES_HREFS = [
+  "/dashboard",
+  "/dashboard/clienti",
+  "/dashboard/conversatii",
+  "/dashboard/programari",
+  "/dashboard/agent",
+  "/dashboard/widget",
+  "/dashboard/marketing",
+  "/dashboard/analytics",
+  "/dashboard/ai-studio",
+  "/dashboard/whatsapp",
+  "/dashboard/phone-ai",
+];
+
+const PREMIUM_ONLY_HREFS = [
+  "/dashboard/clienti",
+  "/dashboard/conversatii",
+  "/dashboard/conversatii/abc",
+  "/dashboard/programari",
+  "/dashboard/widget",
+  "/dashboard/whatsapp",
+  "/dashboard/whatsapp/settings",
+  "/dashboard/phone-ai",
+  "/dashboard/phone-ai/voice",
+];
+
+describe("plan ids and legacy Start", () => {
+  it("maps legacy start and unknown plans to Business Store", () => {
+    expect(normalizePlan("start")).toBe("business");
+    expect(normalizePlan("business")).toBe("business");
+    expect(normalizePlan("premium")).toBe("premium");
+    expect(normalizePlan("")).toBe("business");
+    expect(normalizePlan(null)).toBe("business");
+  });
+
+  it("prices Business Store at £99 and Premium Services at £199, legacy start at £99", () => {
+    expect(PLAN_MONTHLY_PENCE).toEqual({ business: 9900, premium: 19900 });
+    expect(priceForPlan("business")).toBe(9900);
+    expect(priceForPlan("start")).toBe(9900);
+    expect(priceForPlan("premium")).toBe(19900);
+    expect(
+      monthlyRecurringRevenuePence([
+        { status: "active", plan: "start" },
+        { status: "active", plan: "premium" },
+      ]),
+    ).toBe(9900 + 19900);
+  });
+
+  it("treats only premium as Premium Services", () => {
+    expect(hasPremiumPlan("premium")).toBe(true);
+    expect(hasPremiumPlan("business")).toBe(false);
+    expect(hasPremiumPlan("start")).toBe(false);
+  });
+});
+
+describe("signup business type → plan", () => {
+  it("maps products to Business Store and services to Premium Services", () => {
+    expect(planForBusinessType("products")).toBe("business");
+    expect(planForBusinessType("services")).toBe("premium");
+  });
+
+  it("requires the business type in the signup form", () => {
+    const base = {
+      name: "Ana",
+      email: "ana@example.com",
+      password: "password123",
+      businessName: "Salon Ana",
+    };
+    expect(signupSchema.safeParse(base).success).toBe(false);
+    expect(signupSchema.safeParse({ ...base, businessType: "products" }).success).toBe(true);
+    expect(signupSchema.safeParse({ ...base, businessType: "services" }).success).toBe(true);
+    expect(signupSchema.safeParse({ ...base, businessType: "other" }).success).toBe(false);
+  });
+});
+
+describe("dashboard nav per plan", () => {
+  it.each([
+    ["ro", ro],
+    ["en", en],
+  ] as const)("Business Store sees five entries without a badge (%s)", (_locale, dict) => {
+    for (const plan of ["business", "start"]) {
+      const items = buildDashboardNavItems(dict, plan);
+      expect(items.map((item) => item.href)).toEqual(BUSINESS_STORE_HREFS);
+      expect(items.every((item) => !item.badge)).toBe(true);
+    }
+  });
+
+  it.each([
+    ["ro", ro],
+    ["en", en],
+  ] as const)("Premium Services sees all eleven entries, badge only on Premium Services-only ones (%s)", (_locale, dict) => {
+    const items = buildDashboardNavItems(dict, "premium");
+    expect(items.map((item) => item.href)).toEqual(PREMIUM_SERVICES_HREFS);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([
+      "/dashboard/clienti",
+      "/dashboard/conversatii",
+      "/dashboard/programari",
+      "/dashboard/widget",
+      "/dashboard/whatsapp",
+      "/dashboard/phone-ai",
+    ]);
+    expect(items.every((item) => !item.badge || item.badge === dict.nav.premiumServices)).toBe(true);
+  });
+
+  it("uses the expected labels for the Business Store menu in RO and EN", () => {
+    expect(buildDashboardNavItems(ro, "business").map((item) => item.label)).toEqual([
+      "Prezentare",
+      "Servicii",
+      "Marketing",
+      "Analitică",
+      "AI Studio",
+    ]);
+    expect(buildDashboardNavItems(en, "business").map((item) => item.label)).toEqual([
+      "Overview",
+      "Services",
+      "Marketing",
+      "Analytics",
+      "AI Studio",
+    ]);
+  });
+});
+
+describe("route gating per plan", () => {
+  it("blocks Premium Services-only paths for Business Store and legacy Start", () => {
+    for (const plan of ["business", "start"]) {
+      for (const path of PREMIUM_ONLY_HREFS) {
+        expect(planAllowsDashboardPath(plan, path)).toBe(false);
+      }
+    }
+  });
+
+  it("allows shared sections for every plan and all sections for Premium Services", () => {
+    for (const path of BUSINESS_STORE_HREFS) {
+      expect(planAllowsDashboardPath("business", path)).toBe(true);
+      expect(planAllowsDashboardPath("premium", path)).toBe(true);
+    }
+    for (const path of PREMIUM_ONLY_HREFS) {
+      expect(planAllowsDashboardPath("premium", path)).toBe(true);
+    }
+  });
+
+  it("does not treat look-alike paths as gated", () => {
+    expect(planAllowsDashboardPath("business", "/dashboard/agenti")).toBe(true);
+    expect(planAllowsDashboardPath("business", "/dashboard/widgetx")).toBe(true);
+  });
+});
+
+describe("homepage pricing cards", () => {
+  it.each([
+    ["ro", ro],
+    ["en", en],
+  ] as const)("shows two cards, Business Store £99 and Premium Services £199 (%s)", (_locale, dict) => {
+    expect(dict.landing.pricing.map((plan) => plan.name)).toEqual([
+      "RedLine Business Store",
+      "RedLine Premium Services",
+    ]);
+    expect(dict.landing.pricing.map((plan) => plan.price)).toEqual(["£99", "£199"]);
+  });
+
+  it("lists the menu sections on each card", () => {
+    const [store, services] = ro.landing.pricing;
+    expect(store?.features.map((feature) => feature.label)).toEqual([
+      "Prezentare",
+      "Servicii",
+      "Marketing",
+      "Analitică",
+      "AI Studio",
+    ]);
+    expect(services?.features.map((feature) => feature.label)).toEqual([
+      "Prezentare",
+      "Servicii",
+      "Marketing",
+      "Analitică",
+      "AI Studio",
+      "Clienți",
+      "Conversații",
+      "Programări",
+      "Website Connect",
+      "WhatsApp",
+      "Phone AI",
+    ]);
+    const [storeEn, servicesEn] = en.landing.pricing;
+    expect(storeEn?.features.map((feature) => feature.label)).toEqual([
+      "Overview",
+      "Services",
+      "Marketing",
+      "Analytics",
+      "AI Studio",
+    ]);
+    expect(servicesEn?.features).toHaveLength(11);
+  });
+
+  it("no longer mentions the Start plan or £49 on the homepage", () => {
+    for (const dict of [ro, en]) {
+      const text = JSON.stringify(dict.landing) + dict.meta.description;
+      expect(text).not.toMatch(/£49/);
+      expect(dict.landing.pricing.some((plan) => plan.name === "Start")).toBe(false);
+    }
+  });
+});

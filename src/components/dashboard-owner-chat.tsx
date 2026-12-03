@@ -14,9 +14,11 @@ type ActionBadge = { summary: string; href?: string; ok: boolean };
 export function DashboardOwnerChat({
   copy,
   locale,
+  hasPremiumServices = true,
 }: {
   copy: Dictionary["ownerChat"];
   locale: "ro" | "en";
+  hasPremiumServices?: boolean;
 }) {
   const router = useRouter();
   const scroller = useRef<HTMLDivElement>(null);
@@ -94,7 +96,9 @@ export function DashboardOwnerChat({
             <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-6">
               {!ready ? <p className="text-sm text-muted-foreground">{copy.loading}</p> : null}
               {ready && messages.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{copy.empty}</p>
+                <p className="text-sm text-muted-foreground">
+                  {hasPremiumServices ? copy.empty : copy.emptyStore}
+                </p>
               ) : null}
               {messages.map((message) => {
                 const mine = message.role === "owner" || message.role === "user" || message.role === "visitor";

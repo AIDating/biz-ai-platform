@@ -1,3 +1,4 @@
+import { isPremiumServicesPath, normalizePlan } from "@/lib/billing";
 import type { Dictionary } from "@/i18n/ro";
 
 export type DashboardNavIcon =
@@ -20,8 +21,8 @@ export type DashboardNavItem = {
   badge?: string;
 };
 
-/** Left sidebar entries, in display order. WhatsApp and Phone AI come after the existing nine. */
-export function buildDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
+/** All left sidebar entries, in display order. WhatsApp and Phone AI come after the earlier nine. */
+export function allDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
   return [
     { href: "/dashboard", label: dict.nav.overview, icon: "overview" },
     { href: "/dashboard/clienti", label: dict.nav.customers, icon: "customers" },
@@ -33,7 +34,6 @@ export function buildDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
       href: "/dashboard/marketing",
       label: dict.nav.marketing,
       icon: "marketing",
-      badge: dict.nav.premium,
     },
     {
       href: "/dashboard/analytics",
@@ -44,9 +44,23 @@ export function buildDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
       href: "/dashboard/ai-studio",
       label: dict.nav.aiStudio,
       icon: "aiStudio",
-      badge: dict.nav.premium,
     },
     { href: "/dashboard/whatsapp", label: dict.nav.whatsapp, icon: "whatsapp" },
     { href: "/dashboard/phone-ai", label: dict.nav.phoneAi, icon: "phoneAi" },
   ];
+}
+
+/**
+ * Sidebar entries for a tenant on the stored `plan`.
+ * Business Store (and legacy Start): Prezentare, Agent, Marketing, Analitică, AI Studio.
+ * Premium Services: all entries; Premium Services-only entries carry the Premium Services badge.
+ */
+export function buildDashboardNavItems(dict: Dictionary, plan: string): DashboardNavItem[] {
+  const all = allDashboardNavItems(dict);
+  if (normalizePlan(plan) === "premium") {
+    return all.map((item) =>
+      isPremiumServicesPath(item.href) ? { ...item, badge: dict.nav.premiumServices } : item,
+    );
+  }
+  return all.filter((item) => !isPremiumServicesPath(item.href));
 }
