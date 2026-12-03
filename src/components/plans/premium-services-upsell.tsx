@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Dictionary } from "@/i18n/ro";
+import { UPGRADE_PATH } from "@/lib/upgrade-offer";
 
 /** Shown instead of a Premium Services-only dashboard section when the tenant is on Business Store. */
 export function PremiumServicesUpsell({ dict }: { dict: Dictionary }) {
@@ -28,7 +29,7 @@ export function PremiumServicesUpsell({ dict }: { dict: Dictionary }) {
             <p className="max-w-2xl text-sm text-muted-foreground">{copy.body}</p>
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="brass">
-                <Link href="/#pricing">{copy.cta}</Link>
+                <Link href={UPGRADE_PATH}>{copy.cta}</Link>
               </Button>
               <Button asChild variant="outline">
                 <Link href="/dashboard">{copy.back}</Link>

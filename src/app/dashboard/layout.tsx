@@ -11,6 +11,7 @@ import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
 import { hasPremiumPlan } from "@/lib/billing";
+import { planShowsUpgradeButton, UPGRADE_PATH } from "@/lib/upgrade-offer";
 import { basePrisma } from "@/lib/db";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
@@ -74,7 +75,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
               {enabled ? dict.dash.pause : dict.dash.resume}
             </Button>
           </form>
-          <LocaleSwitch locale={locale} label={dict.localeLabel} />
+          <div className="flex flex-wrap items-center gap-3">
+            {planShowsUpgradeButton(tenant?.subscriptionPlan ?? "") ? (
+              <Button asChild variant="brass" size="sm">
+                <Link href={UPGRADE_PATH}>{dict.upgrade.button}</Link>
+              </Button>
+            ) : null}
+            <LocaleSwitch locale={locale} label={dict.localeLabel} />
+          </div>
         </div>
         <div className="px-4 py-8 pb-28 sm:px-8 sm:pb-32">
           {mode.id === "mock" ? (

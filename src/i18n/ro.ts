@@ -205,7 +205,7 @@ export const ro = {
     empty: "Întrebați despre conversații, programări, clienți, servicii, marketing sau setările agentului.",
     emptyStore: "Întrebați despre servicii, marketing, analitică, AI Studio sau setările agentului.",
     premiumServicesRequired:
-      "Programările, conversațiile, clienții și rezervările sunt disponibile pe RedLine Premium Services. Puteți face upgrade aici: /#pricing",
+      "Programările, conversațiile, clienții și rezervările sunt disponibile pe RedLine Premium Services. Puteți face upgrade aici: /dashboard/upgrade",
     you: "Dumneavoastră",
     assistant: "Agent RedLine",
     loadFailed: "Nu am putut încărca chatul din panou.",
@@ -978,8 +978,40 @@ export const ro = {
     badge: "Premium Services",
     title: "Disponibil pe RedLine Premium Services",
     body: "Această secțiune face parte din planul RedLine Premium Services (£199/lună), pentru afacerile care vând servicii. Planul dumneavoastră actual este RedLine Business Store (£99/lună).",
-    cta: "Vezi planurile",
+    cta: "Upgrade la Premium",
     back: "Înapoi la prezentare",
+  },
+  upgrade: {
+    button: "Upgrade la Premium",
+    kicker: "Abonament",
+    title: "Treceți la RedLine Premium Services",
+    subtitle:
+      "Comparați planul actual cu Premium Services și citiți condițiile înainte de a continua.",
+    compareLabel: "Comparație planuri",
+    currentLabel: "Planul actual",
+    targetLabel: "După upgrade",
+    period: " / lună",
+    currentBlurb: "Pentru afacerile care vând produse.",
+    targetBlurb: "Tot ce include Business Store, plus instrumentele pentru servicii.",
+    addedLabel: "Ce se adaugă",
+    currentFeatures: ["Prezentare", "Servicii", "Marketing", "Analitică", "AI Studio"],
+    addedFeatures: ["Clienți", "Conversații", "Programări", "Website Connect", "WhatsApp", "Phone AI"],
+    termsTitle: "Condițiile de upgrade",
+    termsTrial:
+      "După upgrade aveți {days} zile să anulați gratuit. În aceste {days} zile nu se încasează nimic.",
+    termsInvoice:
+      "Dacă nu anulați în cele {days} zile, următoarea factură este {price}/lună pentru RedLine Premium Services.",
+    termsCancel:
+      "Dacă anulați în cele {days} zile, contul rămâne pe RedLine Business Store.",
+    checkoutTitle: "Confirmare și plată",
+    comingSoonBadge: "În curând",
+    comingSoonBody:
+      "Plata online nu este activă încă. Butonul de mai jos va porni plata când aceasta va fi disponibilă. Planul nu s-a schimbat și nu s-a înregistrat nicio plată.",
+    confirmCta: "Continuă la plată",
+    noChargeNote: "Nu s-a modificat planul și nu s-a făcut nicio plată.",
+    back: "Înapoi la prezentare",
+    alreadyTitle: "Sunteți deja pe RedLine Premium Services",
+    alreadyBody: "Contul dumneavoastră are deja acces la toate secțiunile Premium Services.",
   },
   admin: {
     kicker: "Administrare",

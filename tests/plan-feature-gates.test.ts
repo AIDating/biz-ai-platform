@@ -83,14 +83,14 @@ describe("owner chat tool gates", () => {
     expect(enResult).toMatchObject({
       ok: false,
       error: PLAN_NOT_INCLUDED,
-      href: "/#pricing",
+      href: "/dashboard/upgrade",
       summary: en.planGate.cta,
     });
     expect(String((enResult.data as { message: string }).message)).toContain("RedLine Premium Services");
-    expect(String((enResult.data as { message: string }).message)).toContain("/#pricing");
+    expect(String((enResult.data as { message: string }).message)).toContain("/dashboard/upgrade");
     expect(roResult.error).toBe(PLAN_NOT_INCLUDED);
     expect(String((roResult.data as { message: string }).message)).toContain("RedLine Premium Services");
-    expect(ro.ownerChat.premiumServicesRequired).toContain("/#pricing");
+    expect(ro.ownerChat.premiumServicesRequired).toContain("/dashboard/upgrade");
   });
 
   it("treats questions about appointments, conversations and customers as Premium Services intent", () => {
@@ -108,7 +108,7 @@ describe("owner chat tool gates", () => {
     const premium = buildOwnerSystemPrompt(context, { hasPremiumServices: true });
     expect(store).toContain("RedLine Business Store");
     expect(store).toContain("RedLine Premium Services");
-    expect(store).toContain("/#pricing");
+    expect(store).toContain("/dashboard/upgrade");
     expect(store).not.toContain("list_free_slots");
     expect(premium).toContain("list_free_slots");
     expect(premium).not.toContain("RedLine Business Store");

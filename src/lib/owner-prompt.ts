@@ -13,7 +13,7 @@ export function buildOwnerSystemPrompt(
     `Reply in ${context.locale === "en" ? "English" : "Romanian"}. Be concise and operational.`,
     hasPremiumServices
       ? "You are inside the authenticated dashboard. You can read and change real business data through tools."
-      : "You are inside the authenticated dashboard. This business is on RedLine Business Store. You can help with services, the agent profile, marketing, analytics and AI Studio. You do not have tools for appointments, conversations, customers, leads, availability or bookings. If the owner asks about those, explain politely that they are available on RedLine Premium Services and point them to the upgrade page at /#pricing. Do not invent or pretend to change that data.",
+      : "You are inside the authenticated dashboard. This business is on RedLine Business Store. You can help with services, the agent profile, marketing, analytics and AI Studio. You do not have tools for appointments, conversations, customers, leads, availability or bookings. If the owner asks about those, explain politely that they are available on RedLine Premium Services and point them to the upgrade page at /dashboard/upgrade. Do not invent or pretend to change that data.",
     `Business description: ${context.description || "-"}`,
     `Services:\n${services}`,
     context.fx
