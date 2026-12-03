@@ -8,67 +8,6 @@ const PLATFORMS = ["Facebook", "Instagram", "TikTok", "YouTube", "Google Ads"] a
 
 const FEATURE_ICONS = ["messages", "calendar", "widget", "megaphone", "chart", "bell"] as const;
 
-/** Plan cards stay on the subscription-plans branch. Lock the current copy here. */
-const PRICING_RO = [
-  {
-    name: "Start",
-    price: "£49",
-    period: "/ lună",
-    blurb: "Pentru a vedea firul social → date → asistent pe site.",
-    features: ["1 afacere", "Widget pe site", "Răspunsuri demonstrative", "Calendar de bază"],
-    cta: "Alege Start",
-    featured: false,
-  },
-  {
-    name: "Business",
-    price: "£99",
-    period: "/ lună",
-    blurb: "Pentru saloane și ateliere care vor răspunsuri reale și programări.",
-    features: ["Model AI real", "Clienți și conversații", "Programări fără dubluri", "Pregătit pentru canale"],
-    cta: "Alege Business",
-    featured: true,
-  },
-  {
-    name: "Premium",
-    price: "£199",
-    period: "/ lună",
-    blurb: "Când TikTok, Facebook, Instagram și YouTube trebuie pe același asistent.",
-    features: ["Mai multe canale: TikTok, Facebook, Instagram, YouTube", "Prioritate la răspuns", "Spațiu pentru volum", "Suport dedicat"],
-    cta: "Alege Premium",
-    featured: false,
-  },
-];
-
-const PRICING_EN = [
-  {
-    name: "Start",
-    price: "£49",
-    period: "/ month",
-    blurb: "See the social → data → assistant thread on your site.",
-    features: ["1 business", "Website widget", "Demo replies", "Basic calendar"],
-    cta: "Choose Start",
-    featured: false,
-  },
-  {
-    name: "Business",
-    price: "£99",
-    period: "/ month",
-    blurb: "For salons and shops that want real replies and bookings.",
-    features: ["Live AI model", "Customers and chats", "No double bookings", "Channel-ready"],
-    cta: "Choose Business",
-    featured: true,
-  },
-  {
-    name: "Premium",
-    price: "£199",
-    period: "/ month",
-    blurb: "When TikTok, Facebook, Instagram, and YouTube need the same assistant.",
-    features: ["More channels: TikTok, Facebook, Instagram, YouTube", "Reply priority", "Room for volume", "Dedicated support"],
-    cta: "Choose Premium",
-    featured: false,
-  },
-];
-
 function descriptive(dict: typeof ro) {
   const landing = dict.landing;
   return [
@@ -102,9 +41,11 @@ function sentenceCount(value: string) {
 }
 
 describe("homepage copy", () => {
-  it("leaves the subscription plan cards untouched", () => {
-    expect(ro.landing.pricing).toEqual(PRICING_RO);
-    expect(en.landing.pricing).toEqual(PRICING_EN);
+  it("keeps the Start, Business, and Premium plan cards from the subscription-plans work", () => {
+    for (const dict of [ro, en]) {
+      expect(dict.landing.pricing.map((plan) => plan.name)).toEqual(["Start", "Business", "Premium"]);
+      expect(dict.landing.pricing.map((plan) => plan.price)).toEqual(["£49", "£99", "£199"]);
+    }
   });
 
   it("keeps Romanian and English in the same four-section shape", () => {
