@@ -53,5 +53,5 @@ export async function signupAction(_prev: AuthState, formData: FormData): Promis
       : `Bună! Sunt recepția ${parsed.data.businessName}. Cu ce vă pot ajuta?`;
   const result = await registerBusiness({ ...parsed.data, greeting });
   if (!result.ok) return { error: dict.auth.emailTaken };
-  redirect("/dashboard/agent");
+  redirect("/onboarding");
 }

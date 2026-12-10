@@ -47,6 +47,13 @@ async function Overview() {
         <h1 className="font-display text-4xl">{dict.dash.hello.replaceAll("{name}", user.name.split(" ")[0] ?? user.name)}</h1>
         <p className="mt-2 text-muted-foreground">{agent?.enabled ? dict.dash.agentOn : dict.dash.agentOff}</p>
       </div>
+      <section className="border border-[#ececec] border-t-2 border-t-[#E10600] p-5">
+        <h2 className="font-display text-2xl">{dict.dash.continueSetup}</h2>
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{dict.dash.continueSetupBody}</p>
+        <Button asChild className="mt-4" variant="brass">
+          <Link href="/onboarding">{dict.dash.continueSetup}</Link>
+        </Button>
+      </section>
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label={dict.dash.newLeads} value={newLeads} />
         <Stat label={dict.dash.todayAppointments} value={todayCount} />
