@@ -68,6 +68,7 @@ export async function bookAppointment(tenantId: string, input: BookingDraft) {
 
   try {
     return await basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${input.startsAt.toISOString()}))`;
       const clash = await tx.appointment.findFirst({
         where: appointmentClashWhere({
           tenantId,
@@ -135,6 +136,7 @@ export async function moveAppointment(
   assertRange(input.startsAt, input.endsAt);
   try {
     return await basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${input.startsAt.toISOString()}))`;
       const current = await tx.appointment.findFirst({ where: { id, tenantId } });
       if (!current || current.status === "cancelled") return null;
       const clash = await tx.appointment.findFirst({

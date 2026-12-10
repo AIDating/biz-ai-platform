@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   availableWorkersForDay,
   bookingChannel,
+  busyRangesForWorker,
   matchWorkerByText,
   parseBookingDay,
   planWorkerBooking,
@@ -62,6 +63,16 @@ describe("worker booking plan", () => {
       locale: "ro",
     });
     expect(full).toEqual([]);
+  });
+
+  it("counts an unassigned booking as busy for every worker", () => {
+    const start = new Date("2026-12-14T09:00:00.000Z");
+    const end = new Date("2026-12-14T10:00:00.000Z");
+    const rows = [{ workerId: null, startsAt: start, endsAt: end }];
+    expect(busyRangesForWorker("felix", rows)).toEqual([{ startsAt: start, endsAt: end }]);
+    expect(busyRangesForWorker("radu", rows)).toEqual([{ startsAt: start, endsAt: end }]);
+    const own = [{ workerId: "felix", startsAt: start, endsAt: end }];
+    expect(busyRangesForWorker("radu", own)).toEqual([]);
   });
 
   it("matches a spoken name such as doctor Felix", () => {

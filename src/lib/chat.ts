@@ -149,7 +149,7 @@ export async function handleInbound(input: HandleInboundInput) {
   }
 
   const channel = bookingChannel(input.channel);
-  if (input.workerId && input.day && !input.slotStartsAt && bookingEnabled) {
+  if (input.workerId && input.day && !input.slotStartsAt && !text && bookingEnabled) {
     const offer = await offerBooking(input.tenantId, {
       channel,
       locale,

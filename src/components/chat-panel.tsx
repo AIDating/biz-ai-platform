@@ -89,8 +89,8 @@ export function ChatPanel({
         visitorKey: visitorKey.current,
         message: extra?.message ?? text,
         slotStartsAt: extra?.slotStartsAt ?? null,
-        workerId: extra?.workerId ?? chosenWorker?.id ?? "",
-        day: extra?.day ?? chosenWorker?.day ?? "",
+        workerId: extra?.slotStartsAt || extra?.workerId ? (extra?.workerId ?? chosenWorker?.id ?? "") : "",
+        day: extra?.slotStartsAt || extra?.day ? (extra?.day ?? chosenWorker?.day ?? "") : "",
         locale,
         contact: extra?.contact,
       }),
@@ -114,6 +114,7 @@ export function ChatPanel({
     setText("");
     if (data.needContact && extra?.slotStartsAt) setPendingSlot(extra.slotStartsAt);
     else setPendingSlot(null);
+    if (extra?.slotStartsAt && (data.slots ?? []).length === 0) setChosenWorker(null);
   }
 
   function chooseSlot(startsAt: string) {

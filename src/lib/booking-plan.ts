@@ -159,6 +159,16 @@ export function matchWorkerByText(text: string, workers: { id: string; name: str
   return null;
 }
 
+/** Unassigned bookings block every worker, the same way a chosen worker's slot list does. */
+export function busyRangesForWorker(
+  workerId: string,
+  rows: { workerId: string | null; startsAt: Date; endsAt: Date }[],
+) {
+  return rows
+    .filter((row) => row.workerId === workerId || row.workerId == null)
+    .map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt }));
+}
+
 export function availableWorkersForDay(input: {
   workers: WorkerSchedule[];
   day: string;

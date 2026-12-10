@@ -1,5 +1,6 @@
 import {
   availableWorkersForDay,
+  busyRangesForWorker,
   planWorkerBooking,
   weekForWorker,
   type BookingChannel,
@@ -59,16 +60,12 @@ export async function offerBooking(
         status: { not: "cancelled" },
         startsAt: { lt: end },
         endsAt: { gt: start },
-        workerId: { not: null },
       },
       select: { workerId: true, startsAt: true, endsAt: true },
     });
     const busyByWorkerId: Record<string, { startsAt: Date; endsAt: Date }[]> = {};
-    for (const row of busyRows) {
-      if (!row.workerId) continue;
-      const list = busyByWorkerId[row.workerId] ?? [];
-      list.push({ startsAt: row.startsAt, endsAt: row.endsAt });
-      busyByWorkerId[row.workerId] = list;
+    for (const worker of workers) {
+      busyByWorkerId[worker.id] = busyRangesForWorker(worker.id, busyRows);
     }
     workersForDay = availableWorkersForDay({
       workers,
