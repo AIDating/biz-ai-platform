@@ -8,6 +8,8 @@ const outfit = Outfit({
   variable: "--font-outfit",
 });
 
+export const instant = false;
+
 export async function generateMetadata(): Promise<Metadata> {
   const dict = await getDictionary();
   return {
