@@ -68,6 +68,8 @@ export function RedlineOnboarding({
   const [pending, setPending] = useState(false);
   const [boundaryNonce, setBoundaryNonce] = useState(0);
   const queue = useRef<OnboardingLogEvent[]>([]);
+  const revisionRef = useRef(initial.revision);
+  const tenantId = initial.tenantId;
   const sessionRef = useRef({
     sessionKey: initial.sessionKey,
     correlationId: initial.correlationId,
@@ -80,12 +82,14 @@ export function RedlineOnboarding({
   function progressNow(): PersistedOnboarding {
     return {
       version: 1,
+      tenantId,
+      revision: revisionRef.current,
       sessionKey: sessionRef.current.sessionKey,
       correlationId: sessionRef.current.correlationId,
-      stepId: state.stepId,
-      furthestId: state.furthestId,
-      status: state.status,
-      data: state.data,
+      stepId: sessionRef.current.stepId,
+      furthestId: sessionRef.current.furthestId,
+      status: sessionRef.current.status,
+      data: sessionRef.current.data,
       updatedAt: new Date().toISOString(),
     };
   }
@@ -107,10 +111,11 @@ export function RedlineOnboarding({
   }
 
   useEffect(() => {
-    const local = readStoredProgress(window.localStorage);
-    const chosen = chooseResume(serverInitial, local) ?? serverInitial;
+    const local = readStoredProgress(window.localStorage, serverInitial.tenantId);
+    const chosen = chooseResume(serverInitial, local, serverInitial.tenantId) ?? serverInitial;
     const nextSession = chosen.sessionKey || createSessionKey();
     const nextCorrelation = chosen.correlationId || createCorrelationId();
+    revisionRef.current = chosen.revision;
     sessionRef.current = {
       sessionKey: nextSession,
       correlationId: nextCorrelation,
@@ -148,6 +153,8 @@ export function RedlineOnboarding({
     if (!ready || !sessionKey || !correlationId) return;
     const progress: PersistedOnboarding = {
       version: 1,
+      tenantId,
+      revision: revisionRef.current,
       sessionKey,
       correlationId,
       stepId: state.stepId,
@@ -157,13 +164,42 @@ export function RedlineOnboarding({
       updatedAt: new Date().toISOString(),
     };
     writeStoredProgress(window.localStorage, progress);
+    let cancelled = false;
     const handle = window.setTimeout(() => {
-      void saveOnboardingAction({ progress, requestId: createRequestId() }).then((result) => {
+      void saveOnboardingAction({ progress, requestId: createRequestId() }).then(async (result) => {
+        if (cancelled) return;
+        if (result.stale) {
+          revisionRef.current = result.revision;
+          const latest = sessionRef.current;
+          const retry = await saveOnboardingAction({
+            progress: {
+              version: 1,
+              tenantId,
+              revision: revisionRef.current,
+              sessionKey: latest.sessionKey,
+              correlationId: latest.correlationId,
+              stepId: latest.stepId,
+              furthestId: latest.furthestId,
+              status: latest.status,
+              data: latest.data,
+              updatedAt: new Date().toISOString(),
+            },
+            requestId: createRequestId(),
+          });
+          if (cancelled) return;
+          if (!retry.stale) revisionRef.current = retry.revision;
+          setStored(retry.stored);
+          return;
+        }
+        revisionRef.current = result.revision;
         setStored(result.stored);
       });
     }, 500);
-    return () => window.clearTimeout(handle);
-  }, [ready, sessionKey, correlationId, state]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [ready, sessionKey, correlationId, state, tenantId]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -206,12 +242,14 @@ export function RedlineOnboarding({
     try {
       const result = await prepareCheckoutAction({ progress: progressNow(), requestId });
       if (!result.ok) {
+        if (result.errorCode === "stale") revisionRef.current = result.revision;
         dispatch({ type: "setErrors", errors: result.errors });
         if (result.stepId && stepIndex(result.stepId) <= stepIndex(state.stepId)) {
           dispatch({ type: "goto", stepId: result.stepId });
         }
         return;
       }
+      revisionRef.current = result.revision;
       setHandoff(result.handoff);
       setStored(result.stored);
       dispatch({ type: "markReady" });

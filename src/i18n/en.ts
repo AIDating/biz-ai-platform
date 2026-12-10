@@ -1190,6 +1190,9 @@ export const en: Dictionary = {
       platforms: "Choose at least one platform, or Later.",
       website_choice: "Say whether you already have a site.",
       interest: "Say whether you want this when it is available.",
+      setup_failed: "Setup could not be saved. Payment was not prepared.",
+      stale: "The account has a newer copy. Continue; it resumes from the last saved version.",
+      invalid_progress: "This progress does not belong to this account.",
     },
   },
 };

@@ -292,6 +292,8 @@ model OnboardingDraft {
   furthestId    String
   /// draft | ready_for_checkout
   status        String   @default("draft")
+  /// Optimistic concurrency. A save must send this value; a match increments it.
+  revision      Int      @default(0)
   dataJson      String   @default("{}")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

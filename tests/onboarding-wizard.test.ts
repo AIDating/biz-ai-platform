@@ -7,14 +7,25 @@ import {
 } from "@/lib/onboarding/checkout";
 import { defaultOnboardingData } from "@/lib/onboarding/defaults";
 import {
+  ONBOARDING_STORAGE_KEY,
   chooseResume,
   createCorrelationId,
   createSessionKey,
+  decideDraftWrite,
   parsePersisted,
   readStoredProgress,
+  storageKeyForTenant,
   writeStoredProgress,
   type PersistedOnboarding,
 } from "@/lib/onboarding/persistence";
+import {
+  OnboardingSetupError,
+  applyOnboardingSetupWith,
+  checkoutResultFromSetup,
+  isSellablePlan,
+  tenantFieldsFromOnboarding,
+  type OnboardingSetupTx,
+} from "@/lib/onboarding/setup-write";
 import { createOnboardingState, onboardingReducer } from "@/lib/onboarding/reducer";
 import { validateAll, validateStep } from "@/lib/onboarding/schemas";
 import { ONBOARDING_STEP_IDS, type OnboardingData } from "@/lib/onboarding/types";
@@ -50,6 +61,8 @@ function ready(plan: "business" | "premium" = "business"): OnboardingData {
 function persisted(partial: Partial<PersistedOnboarding> = {}): PersistedOnboarding {
   return {
     version: 1,
+    tenantId: "ten_salon",
+    revision: 1,
     sessionKey: createSessionKey(),
     correlationId: createCorrelationId(),
     stepId: "business",
@@ -166,7 +179,8 @@ describe("onboarding persistence", () => {
     };
     const progress = persisted();
     writeStoredProgress(store, progress);
-    expect(readStoredProgress(store)).toMatchObject({
+    expect(store.getItem(ONBOARDING_STORAGE_KEY)).toBeNull();
+    expect(readStoredProgress(store, progress.tenantId)).toMatchObject({
       stepId: "business",
       sessionKey: progress.sessionKey,
       data: { plan: { planId: "business" } },
@@ -184,10 +198,54 @@ describe("onboarding persistence", () => {
       updatedAt: "2026-12-10T12:00:01.000Z",
       stepId: "website",
     });
-    expect(chooseResume(server, local)?.stepId).toBe("website");
-    expect(chooseResume(server, { ...local, updatedAt: server.updatedAt })?.stepId).toBe("hours");
-    expect(chooseResume(null, local)?.stepId).toBe("website");
-    expect(chooseResume(server, null)?.stepId).toBe("hours");
+    expect(chooseResume(server, local, "ten_salon")?.stepId).toBe("website");
+    expect(chooseResume(server, { ...local, updatedAt: server.updatedAt }, "ten_salon")?.stepId).toBe("hours");
+    expect(chooseResume(null, local, "ten_salon")?.stepId).toBe("website");
+    expect(chooseResume(server, null, "ten_salon")?.stepId).toBe("hours");
+  });
+
+  it("keeps a draft inside its own account and ignores a newer foreign one", () => {
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => void memory.set(key, value),
+      removeItem: (key: string) => void memory.delete(key),
+    };
+    const foreign = persisted({
+      tenantId: "ten_other",
+      updatedAt: "2099-01-01T00:00:00.000Z",
+      stepId: "checkout",
+      status: "ready_for_checkout",
+    });
+    store.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(foreign));
+    store.setItem(storageKeyForTenant("ten_salon"), JSON.stringify(foreign));
+    expect(readStoredProgress(store, "ten_salon")).toBeNull();
+    expect(storageKeyForTenant("ten_salon")).toBe("redline.onboarding.v1.ten_salon");
+    expect(parsePersisted({ ...foreign, tenantId: "" })).toBeNull();
+
+    const server = persisted({ stepId: "plan", revision: 2, updatedAt: "2026-12-10T12:00:00.000Z" });
+    const local = persisted({
+      tenantId: "ten_other",
+      stepId: "checkout",
+      updatedAt: "2099-01-01T00:00:00.000Z",
+    });
+    expect(chooseResume(server, local, "ten_salon")?.stepId).toBe("plan");
+    expect(chooseResume(null, local, "ten_salon")).toBeNull();
+  });
+
+  it("rejects a stale revision so an older save cannot replace ready_for_checkout", () => {
+    expect(decideDraftWrite({ storedRevision: null, incomingRevision: 0 })).toEqual({ accept: true, revision: 1 });
+    expect(decideDraftWrite({ storedRevision: 2, incomingRevision: 2 })).toEqual({ accept: true, revision: 3 });
+    expect(decideDraftWrite({ storedRevision: 2, incomingRevision: 1 })).toEqual({
+      accept: false,
+      reason: "stale",
+      revision: 2,
+    });
+    expect(decideDraftWrite({ storedRevision: null, incomingRevision: 4 })).toEqual({
+      accept: false,
+      reason: "stale",
+      revision: 0,
+    });
   });
 });
 
@@ -208,5 +266,100 @@ describe("checkout handoff", () => {
     expect(handoff.label).toBe("în curând");
     expect(JSON.stringify(handoff)).not.toMatch(/sk_live|sk_test|paid|succeeded/i);
     await expect(prepareCheckoutHandoff({ ...business!, amountPence: 4900 })).rejects.toThrow("invalid_checkout_payload");
+  });
+
+  it("never copies the chosen plan onto the tenant, and a failed setup has no handoff", async () => {
+    expect(isSellablePlan("business")).toBe(true);
+    expect(isSellablePlan("premium")).toBe(true);
+    expect(isSellablePlan("start")).toBe(false);
+    expect(isSellablePlan("")).toBe(false);
+    const patch = tenantFieldsFromOnboarding(ready("premium"));
+    expect(patch).toEqual({ name: "Salon Iris" });
+    expect(patch).not.toHaveProperty("subscriptionPlan");
+    expect(patch).not.toHaveProperty("monthlyPricePence");
+
+    expect(checkoutResultFromSetup(null)).toEqual({ ok: true, handoff: "prepare" });
+    expect(checkoutResultFromSetup(new OnboardingSetupError("invalid_plan", 1))).toEqual({
+      ok: false,
+      errorCode: "invalid_plan",
+      handoff: null,
+      revision: 1,
+    });
+    expect(checkoutResultFromSetup(new Error("db down"))).toMatchObject({
+      ok: false,
+      errorCode: "setup_failed",
+      handoff: null,
+    });
+
+    const calls: string[] = [];
+    let tenantData: unknown;
+    const tx: OnboardingSetupTx = {
+      onboardingDraft: {
+        findUnique: async () => ({ revision: 1 }),
+        upsert: async () => {
+          calls.push("draft");
+        },
+      },
+      agentProfile: {
+        findFirst: async () => ({ servicesJson: "[]" }),
+        updateMany: async () => {
+          calls.push("agent");
+        },
+      },
+      availabilityRule: {
+        deleteMany: async () => {
+          calls.push("deleteHours");
+        },
+        createMany: async () => {
+          calls.push("createHours");
+          throw new Error("hours failed");
+        },
+      },
+      tenant: {
+        update: async (args) => {
+          calls.push("tenant");
+          tenantData = args.data;
+        },
+      },
+      integration: {
+        updateMany: async () => {
+          calls.push("integration");
+        },
+      },
+    };
+    const progress = persisted({ revision: 1, status: "ready_for_checkout" });
+    await expect(applyOnboardingSetupWith(tx, "ten_salon", ready("premium"), progress)).rejects.toThrow("hours failed");
+    expect(calls).toEqual(["agent", "deleteHours", "createHours"]);
+    expect(tenantData).toBeUndefined();
+    expect(checkoutResultFromSetup(new Error("hours failed")).handoff).toBeNull();
+
+    const staleCalls: string[] = [];
+    const staleTx: OnboardingSetupTx = {
+      ...tx,
+      onboardingDraft: {
+        findUnique: async () => ({ revision: 4 }),
+        upsert: async () => {
+          staleCalls.push("draft");
+        },
+      },
+      agentProfile: {
+        findFirst: async () => ({ servicesJson: "[]" }),
+        updateMany: async () => {
+          staleCalls.push("agent");
+        },
+      },
+      availabilityRule: {
+        deleteMany: async () => {
+          staleCalls.push("deleteHours");
+        },
+        createMany: async () => {
+          staleCalls.push("createHours");
+        },
+      },
+    };
+    await expect(applyOnboardingSetupWith(staleTx, "ten_salon", ready("business"), persisted({ revision: 1 }))).rejects.toBeInstanceOf(
+      OnboardingSetupError,
+    );
+    expect(staleCalls).toEqual([]);
   });
 });

@@ -23,6 +23,8 @@ export async function loadOnboardingProgress(tenantId: string): Promise<Persiste
     }
     const parsed = parsePersisted({
       version: 1,
+      tenantId,
+      revision: row.revision,
       sessionKey: row.sessionKey,
       correlationId: row.correlationId,
       stepId: row.stepId,
@@ -85,6 +87,8 @@ export async function loadOnboardingSeed(input: {
   });
   return {
     version: 1,
+    tenantId: input.tenantId,
+    revision: 0,
     sessionKey: createSessionKey(),
     correlationId: createCorrelationId(),
     stepId: "plan",

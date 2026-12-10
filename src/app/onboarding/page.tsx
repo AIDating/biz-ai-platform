@@ -33,7 +33,7 @@ async function OnboardingScreen() {
     loadOnboardingProgress(user.tenantId),
     loadOnboardingSeed({ tenantId: user.tenantId, ownerName: user.name, email: user.email }),
   ]);
-  const initial = chooseResume(saved, null) ?? seed;
+  const initial = chooseResume(saved, null, user.tenantId) ?? seed;
   if (!initial.sessionKey) initial.sessionKey = seed.sessionKey;
   if (!initial.correlationId) initial.correlationId = seed.correlationId;
   const headerList = await headers();

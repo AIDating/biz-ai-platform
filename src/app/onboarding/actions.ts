@@ -12,15 +12,29 @@ import {
 } from "@/lib/onboarding/checkout";
 import type { ApiRequestEvent, ApiResponseEvent } from "@/lib/onboarding/log-events";
 import { persistOnboardingLogs, takeLogEvents } from "@/lib/onboarding/log-store";
-import { createRequestId, parsePersisted, type PersistedOnboarding } from "@/lib/onboarding/persistence";
+import { createRequestId, decideDraftWrite, parsePersisted, type PersistedOnboarding } from "@/lib/onboarding/persistence";
+import { checkoutResultFromSetup, isSellablePlan } from "@/lib/onboarding/setup-write";
 import { validateAll } from "@/lib/onboarding/schemas";
 import { ONBOARDING_ACTIONS, type FieldErrors, type OnboardingStepId } from "@/lib/onboarding/types";
 
-export type SaveOnboardingResult = { stored: "database" | "local"; requestId: string };
+export type SaveOnboardingResult = {
+  stored: "database" | "local";
+  requestId: string;
+  revision: number;
+  stale: boolean;
+};
 
 export type PrepareCheckoutResult =
-  | { ok: false; errors: FieldErrors; stepId?: OnboardingStepId; stored: "database" | "local"; requestId: string }
-  | { ok: true; handoff: CheckoutHandoffResult; stored: "database" | "local"; requestId: string };
+  | {
+      ok: false;
+      errors: FieldErrors;
+      stepId?: OnboardingStepId;
+      stored: "local";
+      requestId: string;
+      errorCode: string;
+      revision: number;
+    }
+  | { ok: true; handoff: CheckoutHandoffResult; stored: "database"; requestId: string; revision: number };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -86,26 +100,32 @@ function responseEvent(input: {
   };
 }
 
-async function saveDraft(tenantId: string, progress: PersistedOnboarding) {
-  await basePrisma.onboardingDraft.upsert({
-    where: { tenantId },
-    create: {
-      tenantId,
+async function saveDraft(tenantId: string, progress: PersistedOnboarding): Promise<{ stale: boolean; revision: number }> {
+  return basePrisma.$transaction(async (tx) => {
+    const existing = await tx.onboardingDraft.findUnique({
+      where: { tenantId },
+      select: { revision: true },
+    });
+    const decision = decideDraftWrite({
+      storedRevision: existing ? existing.revision : null,
+      incomingRevision: progress.revision,
+    });
+    if (!decision.accept) return { stale: true, revision: decision.revision };
+    const data = {
       sessionKey: progress.sessionKey,
       correlationId: progress.correlationId,
       stepId: progress.stepId,
       furthestId: progress.furthestId,
       status: progress.status,
+      revision: decision.revision,
       dataJson: JSON.stringify(progress.data),
-    },
-    update: {
-      sessionKey: progress.sessionKey,
-      correlationId: progress.correlationId,
-      stepId: progress.stepId,
-      furthestId: progress.furthestId,
-      status: progress.status,
-      dataJson: JSON.stringify(progress.data),
-    },
+    };
+    await tx.onboardingDraft.upsert({
+      where: { tenantId },
+      create: { tenantId, ...data },
+      update: data,
+    });
+    return { stale: false, revision: decision.revision };
   });
 }
 
@@ -120,7 +140,7 @@ export async function saveOnboardingAction(input: unknown): Promise<SaveOnboardi
     path: "/onboarding",
     body: progress,
   });
-  if (!user.tenantId || !progress?.sessionKey) {
+  if (!user.tenantId || !progress?.sessionKey || progress.tenantId !== user.tenantId) {
     if (user.tenantId) {
       await persistOnboardingLogs({
         tenantId: user.tenantId,
@@ -128,7 +148,7 @@ export async function saveOnboardingAction(input: unknown): Promise<SaveOnboardi
         events: [request, responseEvent({ request, status: 400, started, body: { error: "invalid_progress" }, errorCode: "invalid_progress" })],
       });
     }
-    return { stored: "local", requestId };
+    return { stored: "local", requestId, revision: progress?.revision ?? 0, stale: false };
   }
   if (!rateLimit(`onboarding-save:${user.id}`, 30, 60_000).ok) {
     await persistOnboardingLogs({
@@ -136,23 +156,32 @@ export async function saveOnboardingAction(input: unknown): Promise<SaveOnboardi
       userId: user.id,
       events: [request, responseEvent({ request, status: 429, started, body: { error: "rate" }, errorCode: "rate" })],
     });
-    return { stored: "local", requestId };
+    return { stored: "local", requestId, revision: progress.revision, stale: false };
   }
   try {
-    await saveDraft(user.tenantId, progress);
+    const saved = await saveDraft(user.tenantId, progress);
     await persistOnboardingLogs({
       tenantId: user.tenantId,
       userId: user.id,
-      events: [request, responseEvent({ request, status: 200, started, body: { stored: "database" }, errorCode: "" })],
+      events: [
+        request,
+        responseEvent({
+          request,
+          status: saved.stale ? 409 : 200,
+          started,
+          body: { stored: saved.stale ? "local" : "database", revision: saved.revision, stale: saved.stale },
+          errorCode: saved.stale ? "stale" : "",
+        }),
+      ],
     });
-    return { stored: "database", requestId };
+    return { stored: saved.stale ? "local" : "database", requestId, revision: saved.revision, stale: saved.stale };
   } catch {
     await persistOnboardingLogs({
       tenantId: user.tenantId,
       userId: user.id,
       events: [request, responseEvent({ request, status: 503, started, body: { stored: "local" }, errorCode: "draft_unavailable" })],
     });
-    return { stored: "local", requestId };
+    return { stored: "local", requestId, revision: progress.revision, stale: false };
   }
 }
 
@@ -176,8 +205,11 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
     path: "/onboarding",
     body: progress?.data ?? null,
   });
-  if (!user.tenantId || !progress) {
-    return { ok: false, errors: { _: "required" }, stored: "local", requestId };
+  if (!user.tenantId || !progress || progress.tenantId !== user.tenantId) {
+    return { ok: false, errors: { _: "required" }, errorCode: "invalid_progress", stored: "local", requestId, revision: progress?.revision ?? 0 };
+  }
+  if (!isSellablePlan(progress.data.plan.planId)) {
+    return { ok: false, errors: { planId: "invalid_plan" }, errorCode: "invalid_plan", stored: "local", requestId, revision: progress.revision };
   }
   if (!rateLimit(`onboarding-checkout:${user.id}`, 10, 60_000).ok) {
     await persistOnboardingLogs({
@@ -185,7 +217,7 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
       userId: user.id,
       events: [request, responseEvent({ request, status: 429, started, body: { error: "rate" }, errorCode: "rate" })],
     });
-    return { ok: false, errors: { _: "required" }, stored: "local", requestId };
+    return { ok: false, errors: { _: "required" }, errorCode: "rate", stored: "local", requestId, revision: progress.revision };
   }
   const valid = validateAll(progress.data);
   if (!valid.ok) {
@@ -203,20 +235,53 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
         }),
       ],
     });
-    return { ok: false, errors: valid.errors, stepId: valid.stepId, stored: "local", requestId };
+    return {
+      ok: false,
+      errors: valid.errors,
+      stepId: valid.stepId,
+      errorCode: "validation_failed",
+      stored: "local",
+      requestId,
+      revision: progress.revision,
+    };
   }
   const payload = buildCheckoutPayload({ tenantId: user.tenantId, data: progress.data });
   if (!payload) {
-    return { ok: false, errors: { _: "required" }, stored: "local", requestId };
+    return { ok: false, errors: { _: "required" }, errorCode: "invalid_plan", stored: "local", requestId, revision: progress.revision };
   }
-  const ready: PersistedOnboarding = { ...progress, status: "ready_for_checkout", updatedAt: new Date().toISOString() };
-  let stored: "database" | "local" = "local";
+  const ready: PersistedOnboarding = { ...progress, tenantId: user.tenantId, status: "ready_for_checkout" };
+  let setupError: unknown = null;
+  let revision = progress.revision;
   try {
-    await applyOnboardingSetup(user.tenantId, progress.data);
-    await saveDraft(user.tenantId, ready);
-    stored = "database";
-  } catch {
-    stored = "local";
+    revision = await applyOnboardingSetup(user.tenantId, progress.data, ready);
+  } catch (error) {
+    setupError = error;
+  }
+  const decision = checkoutResultFromSetup(setupError);
+  if (!decision.ok) {
+    const nextRevision = decision.errorCode === "stale" ? decision.revision : progress.revision;
+    await persistOnboardingLogs({
+      tenantId: user.tenantId,
+      userId: user.id,
+      events: [
+        request,
+        responseEvent({
+          request,
+          status: 503,
+          started,
+          body: { errorCode: decision.errorCode },
+          errorCode: decision.errorCode,
+        }),
+      ],
+    });
+    return {
+      ok: false,
+      errors: { _: decision.errorCode },
+      errorCode: decision.errorCode,
+      stored: "local",
+      requestId,
+      revision: nextRevision,
+    };
   }
   const handoff = await prepareCheckoutHandoff(payload);
   await persistOnboardingLogs({
@@ -226,15 +291,15 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
       request,
       responseEvent({
         request,
-        status: stored === "database" ? 200 : 503,
+        status: 200,
         started,
         body: { status: handoff.status, label: handoff.label, planId: handoff.payload.planId, amountPence: handoff.payload.amountPence },
-        errorCode: stored === "database" ? "" : "draft_unavailable",
+        errorCode: "",
       }),
     ],
   });
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/agent");
   revalidatePath("/onboarding");
-  return { ok: true, handoff, stored, requestId };
+  return { ok: true, handoff, stored: "database", requestId, revision };
 }

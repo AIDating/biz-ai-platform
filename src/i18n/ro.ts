@@ -1189,6 +1189,9 @@ export const ro = {
       platforms: "Alegeți cel puțin o platformă sau „Mai târziu”.",
       website_choice: "Spuneți dacă aveți deja un site.",
       interest: "Spuneți dacă doriți funcția când va fi disponibilă.",
+      setup_failed: "Configurarea nu a putut fi salvată. Plata nu a fost pregătită.",
+      stale: "Progresul din cont este mai nou. Continuați; se reia de la ultima versiune salvată.",
+      invalid_progress: "Progresul nu aparține acestui cont.",
     },
   },
 };
