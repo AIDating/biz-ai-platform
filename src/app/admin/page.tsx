@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { updateBusinessSubscriptionAction } from "@/app/admin/actions";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +53,11 @@ async function AdminHome({ searchParams }: { searchParams: Promise<AdminSearch> 
       <div>
         <h1 className="text-4xl">{dict.admin.title}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{dict.admin.subtitle}</p>
+        <p className="mt-3">
+          <Link href="/admin/onboarding-logs" className="text-sm text-[#e10600] underline">
+            {dict.admin.logsLink}
+          </Link>
+        </p>
       </div>
 
       <section id="overview" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

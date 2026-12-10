@@ -1,0 +1,250 @@
+import { isMarketingPlatform, type MarketingPlatform } from "@/lib/marketing-platforms";
+import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { defaultOnboardingData, defaultOpenings } from "@/lib/onboarding/defaults";
+import {
+  isOnboardingStepId,
+  laterStep,
+  type CatalogDraftItem,
+  type OnboardingData,
+  type OnboardingStatus,
+  type OnboardingStepId,
+  type OpeningDraft,
+} from "@/lib/onboarding/types";
+
+export const ONBOARDING_STORAGE_KEY = "redline.onboarding.v1";
+export const ONBOARDING_VERSION = 1 as const;
+
+export type PersistedOnboarding = {
+  version: typeof ONBOARDING_VERSION;
+  sessionKey: string;
+  correlationId: string;
+  stepId: OnboardingStepId;
+  furthestId: OnboardingStepId;
+  status: OnboardingStatus;
+  data: OnboardingData;
+  updatedAt: string;
+};
+
+export type KeyValueStore = {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+};
+
+const SESSION_KEY = /^ob_[A-Za-z0-9]{16,80}$/;
+const CORRELATION_KEY = /^cor_[A-Za-z0-9]{16,80}$/;
+
+export function createSessionKey(random: () => string = randomId): string {
+  return `ob_${random()}`;
+}
+
+export function createCorrelationId(random: () => string = randomId): string {
+  return `cor_${random()}`;
+}
+
+export function createRequestId(random: () => string = randomId): string {
+  return `req_${random()}`;
+}
+
+function randomId() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID().replace(/-/g, "");
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.slice(0, 32);
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function asString(value: unknown, max: number, fallback = ""): string {
+  if (typeof value !== "string") return fallback;
+  return value.slice(0, max);
+}
+
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function asNullableBoolean(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
+
+function asNullableNumber(value: unknown, min: number, max: number): number | null {
+  if (value == null || value === "") return null;
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric < min || numeric > max) return null;
+  return numeric;
+}
+
+function normalizeItem(value: unknown): CatalogDraftItem | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const currency = record.currency === "GBP" ? "GBP" : "RON";
+  return {
+    name: asString(record.name, 80),
+    durationMin: asNullableNumber(record.durationMin, 1, 24 * 60),
+    price: asNullableNumber(record.price, 0, 1_000_000),
+    currency,
+    note: asString(record.note, 160),
+  };
+}
+
+function normalizeOpenings(value: unknown): OpeningDraft[] {
+  if (!Array.isArray(value) || value.length !== 7) return defaultOpenings();
+  const openings = value.map((item, index) => {
+    const record = asRecord(item);
+    if (!record) return null;
+    const startMin = asNullableNumber(record.startMin, 0, 24 * 60);
+    const endMin = asNullableNumber(record.endMin, 0, 24 * 60);
+    return {
+      dayOfWeek: index,
+      enabled: asBoolean(record.enabled, false),
+      startMin: startMin ?? 9 * 60,
+      endMin: endMin ?? 17 * 60,
+    };
+  });
+  if (openings.some((item) => item == null)) return defaultOpenings();
+  return openings as OpeningDraft[];
+}
+
+export function normalizeOnboardingData(value: unknown): OnboardingData {
+  const base = defaultOnboardingData();
+  const record = asRecord(value);
+  if (!record) return base;
+  const plan = asRecord(record.plan);
+  const business = asRecord(record.business);
+  const catalog = asRecord(record.catalog);
+  const agent = asRecord(record.agent);
+  const hours = asRecord(record.hours);
+  const marketing = asRecord(record.marketing);
+  const website = asRecord(record.website);
+  const whatsapp = asRecord(record.whatsapp);
+  const phone = asRecord(record.phone);
+  const checkout = asRecord(record.checkout);
+
+  const planId = plan?.planId === "premium" || plan?.planId === "business" ? plan.planId : "";
+  const tone = agent && (TONE_KEYS as readonly string[]).includes(String(agent.tone)) ? (agent.tone as ToneKey) : base.agent.tone;
+  const timezone =
+    business && (TIMEZONES as readonly string[]).includes(String(business.timezone))
+      ? String(business.timezone)
+      : base.business.timezone;
+  const slotRaw = agent ? Number(agent.slotMinutes) : base.agent.slotMinutes;
+  const slotMinutes = (SLOT_LENGTHS as readonly number[]).includes(slotRaw) ? slotRaw : base.agent.slotMinutes;
+  const items = Array.isArray(catalog?.items) ? catalog.items.map(normalizeItem).filter((item) => item != null).slice(0, 30) : [];
+  const platforms = Array.isArray(marketing?.platforms)
+    ? marketing.platforms.filter((item): item is MarketingPlatform => typeof item === "string" && isMarketingPlatform(item))
+    : [];
+  const choice = marketing?.choice === "now" || marketing?.choice === "later" ? marketing.choice : "";
+  const placement =
+    website?.placement === "header" || website?.placement === "later" || website?.placement === "footer"
+      ? website.placement
+      : "footer";
+  const language = whatsapp?.language === "en" ? "en" : "ro";
+  const voice = phone?.voice === "masculine" ? "masculine" : "feminine";
+
+  return {
+    plan: { planId },
+    business: {
+      businessName: asString(business?.businessName, 80),
+      description: asString(business?.description, 2000),
+      phone: asString(business?.phone, 40),
+      city: asString(business?.city, 80),
+      timezone,
+    },
+    catalog: { items: items.length > 0 ? items : base.catalog.items },
+    agent: {
+      greeting: asString(agent?.greeting, 300),
+      tone,
+      customInstructions: asString(agent?.customInstructions, 4000),
+      slotMinutes,
+      enabled: agent ? asBoolean(agent.enabled, true) : true,
+    },
+    hours: { openings: normalizeOpenings(hours?.openings) },
+    marketing: { choice, platforms },
+    website: {
+      hasWebsite: asNullableBoolean(website?.hasWebsite),
+      websiteUrl: asString(website?.websiteUrl, 300),
+      placement,
+    },
+    whatsapp: {
+      interested: asNullableBoolean(whatsapp?.interested),
+      displayName: asString(whatsapp?.displayName, 80),
+      language,
+    },
+    phone: {
+      interested: asNullableBoolean(phone?.interested),
+      forwardNumber: asString(phone?.forwardNumber, 40),
+      voice,
+    },
+    checkout: {
+      billingName: asString(checkout?.billingName, 80),
+      billingEmail: asString(checkout?.billingEmail, 120).toLowerCase(),
+      acceptTerms: checkout?.acceptTerms === true,
+    },
+  };
+}
+
+export function parsePersisted(raw: unknown): PersistedOnboarding | null {
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  const record = asRecord(value);
+  if (!record || record.version !== ONBOARDING_VERSION) return null;
+  if (typeof record.stepId !== "string" || !isOnboardingStepId(record.stepId)) return null;
+  if (typeof record.updatedAt !== "string" || Number.isNaN(Date.parse(record.updatedAt))) return null;
+  const furthestId =
+    typeof record.furthestId === "string" && isOnboardingStepId(record.furthestId)
+      ? laterStep(record.stepId, record.furthestId)
+      : record.stepId;
+  const sessionKey = typeof record.sessionKey === "string" && SESSION_KEY.test(record.sessionKey) ? record.sessionKey : "";
+  const correlationId =
+    typeof record.correlationId === "string" && CORRELATION_KEY.test(record.correlationId) ? record.correlationId : "";
+  return {
+    version: ONBOARDING_VERSION,
+    sessionKey,
+    correlationId,
+    stepId: record.stepId,
+    furthestId,
+    status: record.status === "ready_for_checkout" ? "ready_for_checkout" : "draft",
+    data: normalizeOnboardingData(record.data),
+    updatedAt: record.updatedAt,
+  };
+}
+
+export function readStoredProgress(store: Pick<KeyValueStore, "getItem">, key = ONBOARDING_STORAGE_KEY): PersistedOnboarding | null {
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return null;
+    return parsePersisted(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredProgress(
+  store: Pick<KeyValueStore, "setItem">,
+  progress: PersistedOnboarding,
+  key = ONBOARDING_STORAGE_KEY,
+): void {
+  store.setItem(key, JSON.stringify(progress));
+}
+
+/** Server progress wins on a tie. A newer local copy wins when the account save has not landed yet. */
+export function chooseResume(
+  server: PersistedOnboarding | null,
+  local: PersistedOnboarding | null,
+): PersistedOnboarding | null {
+  if (!server) return local;
+  if (!local) return server;
+  const serverTime = Date.parse(server.updatedAt);
+  const localTime = Date.parse(local.updatedAt);
+  if (!Number.isFinite(localTime)) return server;
+  if (!Number.isFinite(serverTime)) return local;
+  return localTime > serverTime ? local : server;
+}

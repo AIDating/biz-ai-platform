@@ -19,6 +19,9 @@ export default defineConfig({
       "tests/channel-modules-nav.test.ts",
       "tests/plans-business-store-premium-services.test.ts",
       "tests/plan-feature-gates.test.ts",
+      "tests/onboarding-wizard.test.ts",
+      "tests/onboarding-logs.test.ts",
+      "tests/onboarding-boundary.test.tsx",
     ],
   },
   resolve: {

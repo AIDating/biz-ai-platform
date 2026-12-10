@@ -22,18 +22,20 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users         User[]
-  agent         AgentProfile?
-  availability  AvailabilityRule[]
-  visitors      Visitor[]
-  conversations Conversation[]
-  messages      Message[]
-  leads         Lead[]
-  appointments  Appointment[]
-  integrations  Integration[]
-  proposals     ContentProposal[]
-  payments      SubscriptionPayment[]
-  aiVideoJobs   AiVideoJob[]
+  users            User[]
+  agent            AgentProfile?
+  availability     AvailabilityRule[]
+  visitors         Visitor[]
+  conversations    Conversation[]
+  messages         Message[]
+  leads            Lead[]
+  appointments     Appointment[]
+  integrations     Integration[]
+  proposals        ContentProposal[]
+  payments         SubscriptionPayment[]
+  aiVideoJobs      AiVideoJob[]
+  onboardingDraft  OnboardingDraft?
+  onboardingLogs   OnboardingLogEvent[]
 
   /// Platform plan: business = RedLine Business Store (£99), premium = RedLine Premium Services (£199).
   /// Legacy "start" (£49) rows are treated as Business Store in code (see normalizePlan).
@@ -277,4 +279,43 @@ model SubscriptionPayment {
 
   @@index([tenantId, createdAt])
   @@index([status])
+}
+
+/// Saved onboarding wizard for one business. Progress only — not a payment.
+model OnboardingDraft {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  /// Opaque wizard run id. Never an auth cookie or session token.
+  sessionKey    String   @default("")
+  correlationId String   @default("")
+  stepId        String
+  furthestId    String
+  /// draft | ready_for_checkout
+  status        String   @default("draft")
+  dataJson      String   @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// One redacted onboarding log row. Admins read these; the wizard writes them.
+model OnboardingLogEvent {
+  id            String   @id @default(cuid())
+  tenantId      String
+  userId        String
+  sessionKey    String
+  correlationId String
+  /// debug | info | warn | error
+  severity      String
+  eventType     String
+  stepId        String   @default("")
+  /// Redacted JSON. Passwords, tokens, cookies, and card data are removed before insert.
+  payloadJson   String
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([sessionKey, createdAt])
+  @@index([stepId, createdAt])
+  @@index([severity, createdAt])
+  @@index([tenantId, createdAt])
 }
