@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getBnrRonPerGbp, homepagePrice, leiForPounds, parseBnrGbpRate } from "@/lib/bnr";
+import { BNR_RATES_URL, bnrRateUrls, getBnrRonPerGbp, homepagePrice, leiForPounds, parseBnrGbpRate } from "@/lib/bnr";
 
 const FIXTURE = `<?xml version="1.0" encoding="utf-8"?>
 <DataSet xmlns="http://www.bnr.ro/xsd">
@@ -51,28 +51,61 @@ describe("BNR homepage prices", () => {
     expect(homepagePrice(99, "en", null).main).toBe("£99");
   });
 
-  it("skips a non-XML reply and reads the bank's current daily file", async () => {
-    const calls: string[] = [];
-    const rate = await getBnrRonPerGbp(async (url) => {
-      calls.push(String(url));
-      if (String(url).includes("www.bnr.ro")) return new Response("<html>not xml</html>", { status: 200 });
-      return new Response(FIXTURE, { status: 200 });
-    });
-    expect(rate).toBeCloseTo(5.9123);
-    expect(calls).toEqual([
-      "https://www.bnr.ro/nbrfxrates.xml",
+  it("tries the working feed first, then an override and the built-in fallbacks", () => {
+    expect(BNR_RATES_URL).toBe("https://curs.bnr.ro/nbrfxrates.xml");
+    expect(bnrRateUrls("")).toEqual([
       "https://curs.bnr.ro/nbrfxrates.xml",
+      "https://www.bnr.ro/nbrfxrates.xml",
+    ]);
+    expect(bnrRateUrls("https://example.com/rates.xml")).toEqual([
+      "https://example.com/rates.xml",
+      "https://curs.bnr.ro/nbrfxrates.xml",
+      "https://www.bnr.ro/nbrfxrates.xml",
+    ]);
+    expect(bnrRateUrls("https://a.example/one.xml, https://b.example/two.xml")).toEqual([
+      "https://a.example/one.xml",
+      "https://b.example/two.xml",
+      "https://curs.bnr.ro/nbrfxrates.xml",
+      "https://www.bnr.ro/nbrfxrates.xml",
+    ]);
+    expect(bnrRateUrls("not a url, https://ok.example/r.xml")).toEqual([
+      "https://ok.example/r.xml",
+      "https://curs.bnr.ro/nbrfxrates.xml",
+      "https://www.bnr.ro/nbrfxrates.xml",
     ]);
   });
 
+  it("skips a bad reply and reads the next URL", async () => {
+    const calls: string[] = [];
+    const rate = await getBnrRonPerGbp(async (url) => {
+      calls.push(String(url));
+      if (String(url).includes("moved.example")) return new Response("<html>not xml</html>", { status: 200 });
+      return new Response(FIXTURE, { status: 200 });
+    }, "https://moved.example/rates.xml");
+    expect(rate).toBeCloseTo(5.9123);
+    expect(calls[0]).toBe("https://moved.example/rates.xml");
+    expect(calls[1]).toBe("https://curs.bnr.ro/nbrfxrates.xml");
+  });
+
   it("does not call the network when a fixture response is injected", async () => {
-    const ok = await getBnrRonPerGbp(async () => new Response(FIXTURE, { status: 200 }));
+    const ok = await getBnrRonPerGbp(async () => new Response(FIXTURE, { status: 200 }), "");
     expect(ok).toBeCloseTo(5.9123);
-    const down = await getBnrRonPerGbp(async () => {
-      throw new Error("bnr down");
-    });
-    expect(down).toBeNull();
-    const bad = await getBnrRonPerGbp(async () => new Response("no", { status: 503 }));
-    expect(bad).toBeNull();
+    const warnings: unknown[][] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    try {
+      const down = await getBnrRonPerGbp(async () => {
+        throw new Error("bnr down");
+      }, "");
+      expect(down).toBeNull();
+      const bad = await getBnrRonPerGbp(async () => new Response("no", { status: 503 }), "");
+      expect(bad).toBeNull();
+    } finally {
+      console.warn = warn;
+    }
+    expect(warnings.length).toBe(2);
+    expect(String(warnings[0]?.[0])).toMatch(/Romanian homepage prices stay in pounds/);
   });
 });

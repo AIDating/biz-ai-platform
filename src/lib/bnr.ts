@@ -8,13 +8,26 @@
  * `Math.round(pounds * ronPerGbp)` — nearest whole leu, halves away from zero.
  * The rate itself is kept as published (after dividing by the BNR multiplier).
  */
+/** Working daily file. Change `BNR_RATES_URL` if the bank moves this address. */
+export const BNR_RATES_URL = "https://curs.bnr.ro/nbrfxrates.xml";
+
 /**
- * The address the bank documents for the daily file. It currently answers with
- * the public site instead of XML, so the same file on the bank's rate host is
- * tried next. Neither value is a rate.
+ * Tried, in order, after the default or the `BNR_RATES_URL` override.
+ * The old www path is kept in case the bank publishes XML there again.
  */
-export const BNR_DAILY_URLS = ["https://www.bnr.ro/nbrfxrates.xml", "https://curs.bnr.ro/nbrfxrates.xml"] as const;
+export const BNR_RATES_FALLBACK_URLS = ["https://www.bnr.ro/nbrfxrates.xml"] as const;
+
 const REVALIDATE_SECONDS = 60 * 60;
+
+/** Ordered feed addresses: optional env override first, then the built-in list, without duplicates. */
+export function bnrRateUrls(envValue = process.env.BNR_RATES_URL): string[] {
+  const configured = (envValue ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => /^https?:\/\//i.test(part));
+  const defaults = [BNR_RATES_URL, ...BNR_RATES_FALLBACK_URLS];
+  return [...new Set(configured.length > 0 ? [...configured, ...defaults] : defaults)];
+}
 
 export type BnrGbpRate = {
   /** Lei for one pound, after applying the Rate multiplier. */
@@ -66,9 +79,13 @@ export function homepagePrice(
   return { main: `${lei} lei`, original: `(${pounds} £)`, premium };
 }
 
-export async function getBnrRonPerGbp(fetchImpl?: typeof fetch): Promise<number | null> {
+export async function getBnrRonPerGbp(
+  fetchImpl?: typeof fetch,
+  envValue = process.env.BNR_RATES_URL,
+): Promise<number | null> {
   const doFetch = fetchImpl ?? defaultFetch;
-  for (const url of BNR_DAILY_URLS) {
+  const urls = bnrRateUrls(envValue);
+  for (const url of urls) {
     try {
       const response = await doFetch(url);
       if (!response.ok) continue;
@@ -78,6 +95,9 @@ export async function getBnrRonPerGbp(fetchImpl?: typeof fetch): Promise<number 
       continue;
     }
   }
+  console.warn(
+    `BNR rate feed failed. Romanian homepage prices stay in pounds. Tried: ${urls.join(", ")}`,
+  );
   return null;
 }
 

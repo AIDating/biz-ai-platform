@@ -198,7 +198,7 @@ model Appointment {
   updatedAt   DateTime @updatedAt
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   visitor     Visitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
-  worker      Worker?  @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  worker      Worker?  @relation(fields: [workerId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, startsAt])
   @@index([tenantId, workerId, startsAt])

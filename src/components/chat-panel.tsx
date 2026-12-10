@@ -114,7 +114,7 @@ export function ChatPanel({
     setText("");
     if (data.needContact && extra?.slotStartsAt) setPendingSlot(extra.slotStartsAt);
     else setPendingSlot(null);
-    if (extra?.slotStartsAt && (data.slots ?? []).length === 0) setChosenWorker(null);
+    if (extra?.slotStartsAt && !data.needContact && (data.slots ?? []).length === 0) setChosenWorker(null);
   }
 
   function chooseSlot(startsAt: string) {
@@ -202,6 +202,8 @@ export function ChatPanel({
               void send({
                 message: contact.service ? `${copy.service}: ${contact.service}` : "",
                 slotStartsAt: pendingSlot,
+                workerId: chosenWorker?.id,
+                day: chosenWorker?.day,
                 contact,
               });
             }}
