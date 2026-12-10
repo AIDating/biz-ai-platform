@@ -83,10 +83,6 @@ export function ChatPanel({
     setPending(true);
     setError("");
     const plainMessage = !extra?.slotStartsAt && !extra?.workerId;
-    if (plainMessage) {
-      setChosenWorker(null);
-      setPendingSlot(null);
-    }
     const response = await fetch(`/api/widget/${publicKey}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -117,8 +113,14 @@ export function ChatPanel({
     setOffline(Boolean(data.offline));
     setMock(Boolean(data.mock));
     setText("");
-    if (data.needContact && extra?.slotStartsAt) setPendingSlot(extra.slotStartsAt);
-    else setPendingSlot(null);
+    if (plainMessage) {
+      setChosenWorker(null);
+      setPendingSlot(null);
+    } else if (data.needContact && extra?.slotStartsAt) {
+      setPendingSlot(extra.slotStartsAt);
+    } else {
+      setPendingSlot(null);
+    }
     if (extra?.slotStartsAt && !data.needContact && (data.slots ?? []).length === 0) setChosenWorker(null);
   }
 
@@ -169,11 +171,12 @@ export function ChatPanel({
                 <button
                   key={worker.id}
                   type="button"
+                  disabled={pending}
                   onClick={() => {
                     setChosenWorker({ id: worker.id, day: worker.day });
                     void send({ message: "", workerId: worker.id, day: worker.day });
                   }}
-                  className="min-h-11 rounded-2xl border bg-white px-3 py-2 text-left text-sm hover:border-primary"
+                  className="min-h-11 rounded-2xl border bg-white px-3 py-2 text-left text-sm hover:border-primary disabled:opacity-50"
                 >
                   {worker.name}
                   {worker.roleLabel ? <span className="text-muted-foreground"> · {worker.roleLabel}</span> : null}
@@ -190,8 +193,9 @@ export function ChatPanel({
                 <button
                   key={slot.startsAt}
                   type="button"
+                  disabled={pending}
                   onClick={() => chooseSlot(slot.startsAt)}
-                  className="rounded-2xl border bg-white px-3 py-2 text-left text-sm hover:border-primary"
+                  className="rounded-2xl border bg-white px-3 py-2 text-left text-sm hover:border-primary disabled:opacity-50"
                 >
                   {slot.label}
                 </button>
