@@ -93,12 +93,27 @@ export function describeSlot(slot: Slot, timezone: string, locale: "ro" | "en") 
 
 export async function getAvailableSlots(
   tenantId: string,
-  options?: { from?: Date; to?: Date; limit?: number; ignoreAppointmentId?: string; now?: Date },
+  options?: {
+    from?: Date;
+    to?: Date;
+    limit?: number;
+    ignoreAppointmentId?: string;
+    now?: Date;
+    workerId?: string;
+  },
 ) {
   const db = tenantDb(tenantId);
   const agent = await db.agentProfile.findFirst();
   if (!agent) return [];
-  const openings = await db.availabilityRule.findMany();
+  let openings = await db.availabilityRule.findMany();
+  if (options?.workerId) {
+    const worker = await db.worker.findFirst({
+      where: { id: options.workerId },
+      include: { hours: true },
+    });
+    if (!worker) return [];
+    openings = worker.hours;
+  }
   const from = options?.from ?? new Date();
   const to = options?.to ?? new Date(from.getTime() + 14 * 24 * 60 * 60 * 1000);
   const rows = await db.appointment.findMany({
@@ -106,6 +121,7 @@ export async function getAvailableSlots(
       status: { not: "cancelled" },
       startsAt: { lt: to },
       endsAt: { gt: from },
+      ...(options?.workerId ? { OR: [{ workerId: options.workerId }, { workerId: null }] } : {}),
     },
     select: { id: true, startsAt: true, endsAt: true },
   });

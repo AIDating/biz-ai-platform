@@ -52,6 +52,7 @@ Before the live site can sign people in and store bookings:
    - `DATABASE_URL` — the Postgres connection string
    - `SESSION_SECRET` — a long random string
    - optional: `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`
+   - optional: `BNR_RATES_URL` — daily BNR XML for Romanian homepage prices. Unset uses `https://curs.bnr.ro/nbrfxrates.xml`, then `https://www.bnr.ro/nbrfxrates.xml`. A comma-separated list is tried in that order, ahead of those defaults. Display only; charges stay in GBP. If every URL fails, prices stay in pounds.
 4. After the first deploy, run migrations against that database (`npx prisma db push` with the production `DATABASE_URL`, then seed if you want the demo salons).
 
 SQLite (`file:./dev.db`) is for local runs only. Vercel’s filesystem is not a durable database.
@@ -141,6 +142,7 @@ Folosiți **Publish** în Cursor sau conectați repo-ul în Vercel.
    - `DATABASE_URL` — connection string Postgres
    - `SESSION_SECRET` — șir lung aleator
    - opțional: `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`
+   - opțional: `BNR_RATES_URL` — XML-ul zilnic BNR pentru prețurile în lei de pe homepage. Nesetat folosește `https://curs.bnr.ro/nbrfxrates.xml`, apoi `https://www.bnr.ro/nbrfxrates.xml`. O listă separată prin virgulă se încearcă în ordine, înaintea acelor adrese. Doar afișare; încasările rămân în GBP. Dacă toate adresele eșuează, prețurile rămân în lire.
 4. După primul deploy, rulați migrările pe acea bază (`npx prisma db push` cu `DATABASE_URL` de producție, apoi seed dacă vreți saloanele demo).
 
 SQLite (`file:./dev.db`) e doar pentru local. Pe Vercel filesystem-ul nu e bază de date.

@@ -80,10 +80,24 @@ html:has(.rl-v1){scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 .rl-v1 .price-card-prem::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--red)}
 .rl-v1 .ribbon{position:absolute;top:18px;right:18px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--red);padding:5px 10px;border-radius:999px}
 .rl-v1 .plan-name{font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--red)}
-.rl-v1 .plan-price{margin-top:16px;display:flex;align-items:baseline;gap:6px}
-.rl-v1 .plan-price span{font-size:60px;font-weight:600;letter-spacing:-.04em;line-height:1}
-.rl-v1 .plan-price small{font-size:16px;color:#555}
-.rl-v1 .plan-price.small span{font-size:44px}
+.rl-v1 .plan-price{margin-top:16px;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.rl-v1 .plan-price .price-main{font-size:60px;font-weight:600;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.rl-v1 .plan-price .price-aside{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.rl-v1 .plan-price .price-period{font-size:16px;color:#555}
+.rl-v1 .plan-price.small .price-main{font-size:44px}
+/* Romanian view only: pounds sit beside the large lei figure, smaller and muted. */
+.rl-v1 .price-original{font-size:15px;font-weight:500;letter-spacing:0;line-height:1;color:#8a8a8a;white-space:nowrap}
+.rl-v1 .plan-price.small .price-original{font-size:13px}
+.rl-v1 .price-premium{font-style:normal;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#111;white-space:nowrap}
+.rl-v1 .price-card-prem .plan-name{padding-right:9.5rem}
+.rl-v1 .hero-meta b .price-original{display:inline;margin-left:6px;font-size:12px;font-weight:500;color:#8a8a8a}
+.rl-v1 .hero-meta b .price-premium{display:inline;margin-left:6px;font-size:11px}
+@media (max-width:420px){
+  .rl-v1 .plan-price .price-main{font-size:48px}
+  .rl-v1 .plan-price.small .price-main{font-size:36px}
+  .rl-v1 .price-card{padding:28px 22px}
+  .rl-v1 .price-card-prem .plan-name{padding-right:7.5rem}
+}
 .rl-v1 .plan-blurb{margin-top:14px;color:#444;line-height:1.55}
 .rl-v1 .plan-feats{list-style:none;margin-top:24px;display:grid;gap:12px}
 .rl-v1 .plan-feats.compact{grid-template-columns:1fr 1fr;margin-top:18px;gap:8px 16px}
@@ -766,7 +780,6 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 .rl-v1 .btn{border-radius:6px}
 .rl-v1 .mod-card{border-radius:0}
 @media (max-width:640px){
-  .rl-v1 .header-cta .btn-ghost{display:none}
   .rl-v1 .nav{display:none}
   .rl-v1 .hero{padding:100px 0 60px}
   .rl-v1 .hero-visual{min-height:440px}
@@ -830,8 +843,33 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 .rl-v1 .card-foot{display:flex;align-items:center;justify-content:center;gap:8px}
 .rl-v1 .card-foot .line-ic{color:var(--red);margin-top:0}
 
-/* Locale switch (RO/EN) in the variant header */
-.rl-v1 .rl-locale{display:flex;align-items:center;margin-right:8px}
-.rl-v1 .rl-locale button{font:inherit;font-size:11px;font-weight:500;letter-spacing:.16em;background:none;border:0;padding:0 2px;cursor:pointer;min-height:44px}
-@media (max-width:900px){.rl-v1 .rl-locale{display:none}}
+/* Locale switch (EN/RO): outlined control in the top-right header slot */
+.rl-v1 .rl-locale{display:flex;align-items:center;margin:0}
+.rl-v1 .rl-locale-switch{display:flex;align-items:stretch;background:transparent;color:#111;border:1px solid #111;border-radius:6px;min-height:44px;padding:0}
+.rl-v1 .rl-locale-switch form{display:flex}
+.rl-v1 .rl-locale-switch form+form{box-shadow:inset 1px 0 0 #111}
+.rl-v1 .rl-locale-switch button{font:inherit;font-size:13px;font-weight:700;letter-spacing:.14em;background:transparent;border:0;color:#8a8a8a;padding:0 12px;min-height:44px;cursor:pointer}
+.rl-v1 .rl-locale-switch button.is-current,
+.rl-v1 .rl-locale-switch button:hover{color:#111}
+.rl-v1 .rl-locale-switch button.is-current{box-shadow:inset 0 -2px 0 #e10600}
+.rl-v1 .rl-locale-switch button:focus-visible{outline:2px solid #111;outline-offset:-4px}
+/* Keep the menu on one line beside the red login button. */
+@media (max-width:980px){
+  .rl-v1 .nav{gap:12px;font-size:13px}
+  .rl-v1 .nav a{white-space:nowrap}
+  .rl-v1 .header-cta .btn{padding:10px 14px;font-size:14px}
+}
+@media (max-width:860px) and (min-width:641px){
+  .rl-v1 .header-inner{gap:10px}
+  .rl-v1 .nav{gap:8px;font-size:12.5px}
+  .rl-v1 .header-cta .btn{padding:8px 10px;font-size:13px}
+  .rl-v1 .rl-locale-switch button{padding:0 8px;letter-spacing:.08em}
+}
+/* Phones: red login sits in the old signup slot, with EN/RO directly under it. */
+@media (max-width:640px){
+  .rl-v1 .header-inner{height:auto;min-height:72px;padding-block:8px;align-items:center;gap:12px}
+  .rl-v1 .header-cta{flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0}
+  .rl-v1 .site-header .logo,
+  .rl-v1 .site-header .header-cta .btn{flex-shrink:0}
+}
 body:has(.rl-v1)::before{display:none}

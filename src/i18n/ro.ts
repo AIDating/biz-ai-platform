@@ -1,3 +1,5 @@
+import { homepageRo } from "@/i18n/homepage-copy";
+
 export const ro = {
   brand: "REDLINE",
   tagline: "Agentul care răspunde clienților când dumneavoastră lucrați.",
@@ -672,6 +674,10 @@ export const ro = {
     send: "Trimite",
     mock: "Mod demonstrativ — răspunsurile nu vin de la un model real.",
     slots: "Intervale libere",
+    workers: "Lucrători disponibili",
+    pickSlot: "Alegeți un interval liber.",
+    noWorkersThatDay: "Niciun lucrător nu este liber în ziua aceea.",
+    bookedWith: "Gata. V-am notat la {business} cu {worker}, {when}.",
     service: "Serviciu",
     contactTitle: "Ca să rezervăm, lăsați datele",
     name: "Nume",
@@ -1198,6 +1204,7 @@ export const ro = {
       invalid_progress: "Progresul nu aparține acestui cont.",
     },
   },
+  homepage: homepageRo,
 };
 
 export type Dictionary = typeof ro;

@@ -39,6 +39,8 @@ export const chatBodySchema = z.object({
   visitorKey: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/),
   message: z.string().max(2000).optional().default(""),
   slotStartsAt: z.string().max(40).optional().nullable(),
+  workerId: z.string().trim().max(40).optional().default(""),
+  day: z.string().trim().max(10).optional().default(""),
   locale: z.enum(["ro", "en"]).optional(),
   contact: z
     .object({

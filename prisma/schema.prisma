@@ -30,6 +30,8 @@ model Tenant {
   messages         Message[]
   leads            Lead[]
   appointments     Appointment[]
+  workers          Worker[]
+  workerHours      WorkerHours[]
   integrations     Integration[]
   proposals        ContentProposal[]
   payments         SubscriptionPayment[]
@@ -190,12 +192,53 @@ model Appointment {
   status      String   @default("booked")
   notes       String   @default("")
   source      String   @default("web_widget")
+  /// Set when the visitor booked a specific worker. Null keeps the business-wide slot.
+  workerId    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   visitor     Visitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  worker      Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, startsAt])
+  @@index([tenantId, workerId, startsAt])
+  @@index([workerId])
+}
+
+/// Someone who takes appointments for one business: a doctor, barber, waiter, or table.
+model Worker {
+  id         String   @id @default(cuid())
+  tenantId   String
+  /// Stable sequence for the localized default label (Worker 1 / Lucrător 1).
+  position   Int
+  /// Empty means the label follows the site language.
+  customName String   @default("")
+  /// doctor | barber | waiter | table | other
+  role       String   @default("other")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hours      WorkerHours[]
+  appointments Appointment[]
+
+  @@unique([tenantId, position])
+  @@index([tenantId])
+}
+
+/// Weekly hours for one worker. dayOfWeek follows JavaScript: 0 = Sunday … 6 = Saturday.
+model WorkerHours {
+  id        String  @id @default(cuid())
+  tenantId  String
+  workerId  String
+  dayOfWeek Int
+  startMin  Int
+  endMin    Int
+  enabled   Boolean @default(true)
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  worker    Worker  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, dayOfWeek])
+  @@index([tenantId])
 }
 
 /// Per-channel connection for a later phase. Rows are created disabled.

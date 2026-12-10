@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
-import { ro } from "@/i18n/ro";
+import { getDictionary, getLocale } from "@/i18n";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -8,17 +8,23 @@ const outfit = Outfit({
   variable: "--font-outfit",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: ro.meta.title,
-    template: "%s · REDLINE",
-  },
-  description: ro.meta.description,
-};
+export const instant = false;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export async function generateMetadata(): Promise<Metadata> {
+  const dict = await getDictionary();
+  return {
+    title: {
+      default: dict.meta.title,
+      template: "%s · REDLINE",
+    },
+    description: dict.meta.description,
+  };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
   return (
-    <html lang="ro" className={`${outfit.variable} h-full`}>
+    <html lang={locale} className={`${outfit.variable} h-full`}>
       <body className="min-h-full bg-white antialiased">{children}</body>
     </html>
   );

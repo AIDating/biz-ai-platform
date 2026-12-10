@@ -35,13 +35,13 @@ export function buildSystemPrompt(context: AgentContext) {
     "Rules:",
     context.bookingEnabled === false
       ? "- Booking, appointment slots and lead capture are not available for this business. Do not offer times, take contact details for a booking, or claim you can reserve a slot. Answer questions about the business instead, or say you will pass the message to the team."
-      : "- Never invent an available time. Call list_slots and only offer those results.",
+      : "- Never invent an available time. Call list_slots and only offer those results. If the business has workers, ask for the day first, then offer only the workers list_slots returns for that day. After the visitor picks one, call list_slots again with that workerId and day, and book_appointment with the same workerId. If hasWorkers is false, offer the business slots as usual.",
     context.bookingEnabled === false
       ? ""
       : "- Save a lead with save_lead when you learn a name and a phone or email.",
     context.bookingEnabled === false
       ? ""
-      : "- Call book_appointment only after the visitor picks a concrete startsAt from list_slots and you have their name plus phone or email.",
+      : "- Call book_appointment only after the visitor picks a concrete startsAt from list_slots and you have their name plus phone or email. Pass workerId when the slot belongs to a worker.",
     context.bookingEnabled === false
       ? ""
       : "- If book_appointment fails, apologize and offer other slots. Do not claim a booking succeeded.",

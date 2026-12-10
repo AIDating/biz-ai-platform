@@ -22,10 +22,15 @@ const TOOLS = [
     type: "function" as const,
     function: {
       name: "list_slots",
-      description: "List real free appointment slots. Never invent times.",
+      description:
+        "List who is working on a day, or that worker's free slots. Never invent times. Pass day once the visitor names one. Pass workerId after they choose a person.",
       parameters: {
         type: "object",
-        properties: { limit: { type: "number" } },
+        properties: {
+          limit: { type: "number" },
+          day: { type: "string" },
+          workerId: { type: "string" },
+        },
         additionalProperties: false,
       },
     },
@@ -34,11 +39,12 @@ const TOOLS = [
     type: "function" as const,
     function: {
       name: "book_appointment",
-      description: "Book a startsAt value returned by list_slots after the visitor confirms it.",
+      description: "Book a startsAt value returned by list_slots after the visitor confirms it. Include workerId when the slot belongs to one worker.",
       parameters: {
         type: "object",
         properties: {
           startsAt: { type: "string" },
+          workerId: { type: "string" },
           name: { type: "string" },
           phone: { type: "string" },
           email: { type: "string" },

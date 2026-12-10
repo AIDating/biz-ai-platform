@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { basePrisma } from "@/lib/db";
 import { TenantScopeError } from "@/lib/tenant-db";
+import { appointmentClashWhere } from "@/lib/booking-plan";
 import { getAvailableSlots, rangesOverlap } from "@/lib/slots";
 
 export class BookingConflictError extends Error {
@@ -28,6 +29,7 @@ export type BookingDraft = {
   visitorId?: string | null;
   source?: string;
   status?: string;
+  workerId?: string | null;
 };
 
 function assertRange(startsAt: Date, endsAt: Date) {
@@ -47,15 +49,10 @@ async function assertFree(
   startsAt: Date,
   endsAt: Date,
   ignoreId?: string,
+  workerId?: string | null,
 ) {
   const clash = await basePrisma.appointment.findFirst({
-    where: {
-      tenantId,
-      status: { not: "cancelled" },
-      startsAt: { lt: endsAt },
-      endsAt: { gt: startsAt },
-      ...(ignoreId ? { id: { not: ignoreId } } : {}),
-    },
+    where: appointmentClashWhere({ tenantId, startsAt, endsAt, ignoreId, workerId }),
     select: { id: true, startsAt: true, endsAt: true },
   });
   if (clash && rangesOverlap(startsAt, endsAt, clash.startsAt, clash.endsAt)) {
@@ -71,13 +68,14 @@ export async function bookAppointment(tenantId: string, input: BookingDraft) {
 
   try {
     return await basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${input.startsAt.toISOString()}))`;
       const clash = await tx.appointment.findFirst({
-        where: {
+        where: appointmentClashWhere({
           tenantId,
-          status: { not: "cancelled" },
-          startsAt: { lt: input.endsAt },
-          endsAt: { gt: input.startsAt },
-        },
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          workerId: input.workerId,
+        }),
         select: { id: true },
       });
       if (clash) throw new BookingConflictError();
@@ -85,6 +83,7 @@ export async function bookAppointment(tenantId: string, input: BookingDraft) {
         data: {
           tenantId,
           visitorId: input.visitorId ?? null,
+          workerId: input.workerId || null,
           clientName: name.slice(0, 80),
           clientPhone: (input.clientPhone ?? "").slice(0, 40),
           clientEmail: (input.clientEmail ?? "").slice(0, 120),
@@ -113,6 +112,7 @@ export async function bookAvailableSlot(
     to: new Date(input.startsAt.getTime() + 36 * 60 * 60 * 1000),
     ignoreAppointmentId: input.ignoreAppointmentId,
     now: input.allowPast ? new Date(0) : new Date(),
+    workerId: input.workerId || undefined,
   });
   const match = slots.find((slot) => slot.startsAt.getTime() === input.startsAt.getTime());
   if (!match) throw new SlotUnavailableError();
@@ -136,16 +136,17 @@ export async function moveAppointment(
   assertRange(input.startsAt, input.endsAt);
   try {
     return await basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${input.startsAt.toISOString()}))`;
       const current = await tx.appointment.findFirst({ where: { id, tenantId } });
       if (!current || current.status === "cancelled") return null;
       const clash = await tx.appointment.findFirst({
-        where: {
+        where: appointmentClashWhere({
           tenantId,
-          id: { not: id },
-          status: { not: "cancelled" },
-          startsAt: { lt: input.endsAt },
-          endsAt: { gt: input.startsAt },
-        },
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          ignoreId: id,
+          workerId: input.workerId ?? current.workerId,
+        }),
         select: { id: true },
       });
       if (clash) throw new BookingConflictError();
@@ -179,7 +180,7 @@ export async function setAppointmentStatus(
   if (status === "booked") {
     const current = await basePrisma.appointment.findFirst({ where: { id, tenantId } });
     if (!current) return null;
-    await assertFree(tenantId, current.startsAt, current.endsAt, id);
+    await assertFree(tenantId, current.startsAt, current.endsAt, id, current.workerId);
   }
   const result = await basePrisma.appointment.updateMany({
     where: { id, tenantId },

@@ -1,7 +1,9 @@
+import { matchWorkerByText, parseBookingDay } from "@/lib/booking-plan";
 import type { AgentContext, LlmProvider, ToolExecutor } from "@/lib/llm/types";
 import { classifyMessage, contactReady, extractContact, matchSlotByText } from "@/lib/intent";
 
 type ListedSlot = { startsAt: string; endsAt: string; label: string; clock: string };
+type ListedWorker = { id: string; name: string };
 
 function text(context: AgentContext, ro: string, en: string) {
   return context.locale === "en" ? en : ro;
@@ -34,6 +36,15 @@ function asSlots(value: unknown): ListedSlot[] {
   });
 }
 
+function asWorkers(value: unknown): ListedWorker[] {
+  if (!value || typeof value !== "object") return [];
+  const workers = (value as { workers?: unknown }).workers;
+  if (!Array.isArray(workers)) return [];
+  return workers.filter((worker): worker is ListedWorker => {
+    return Boolean(worker && typeof worker === "object" && "id" in worker && "name" in worker);
+  });
+}
+
 async function listAndMaybeBook(
   context: AgentContext,
   transcript: string,
@@ -44,7 +55,86 @@ async function listAndMaybeBook(
   if (contact.name || contact.phone || contact.email) {
     await execute({ name: "save_lead", arguments: contact });
   }
-  const listed = asSlots(await execute({ name: "list_slots", arguments: { limit: 4 } }));
+  const day = parseBookingDay(`${transcript}\n${latest}`, new Date(), context.timezone);
+  const offer = (await execute({
+    name: "list_slots",
+    arguments: { limit: 6, day: day ?? "" },
+  })) as { hasWorkers?: boolean; needsDay?: boolean; workers?: ListedWorker[]; slots?: ListedSlot[] };
+  if (offer?.hasWorkers) {
+    if (!day || offer.needsDay) {
+      return text(
+        context,
+        `În ce zi doriți programarea la ${context.businessName}?`,
+        `Which day would you like at ${context.businessName}?`,
+      );
+    }
+    const choices = asWorkers(offer);
+    if (choices.length === 0) {
+      return text(
+        context,
+        `Niciun lucrător nu este liber în ziua aceea. Spuneți o altă zi.`,
+        `Nobody is free that day. Tell me another day.`,
+      );
+    }
+    const workerId = matchWorkerByText(`${latest}\n${transcript}`, choices);
+    if (!workerId) {
+      const names = choices.map((worker) => worker.name).join(", ");
+      return text(
+        context,
+        `În ziua aleasă puteți alege: ${names}.`,
+        `On that day you can choose: ${names}.`,
+      );
+    }
+    const workerSlots = asSlots(
+      await execute({ name: "list_slots", arguments: { limit: 6, day, workerId } }),
+    );
+    const matched = matchSlotByText(latest, workerSlots, context.timezone);
+    if (matched && contactReady(contact)) {
+      const booked = (await execute({
+        name: "book_appointment",
+        arguments: {
+          startsAt: matched.startsAt,
+          workerId,
+          name: contact.name,
+          phone: contact.phone,
+          email: contact.email,
+        },
+      })) as { ok?: boolean };
+      if (booked?.ok) {
+        const who = choices.find((worker) => worker.id === workerId)?.name ?? "";
+        return text(
+          context,
+          `Gata, v-am notat la ${context.businessName} cu ${who}. Vă așteptăm.`,
+          `You're booked at ${context.businessName} with ${who}.`,
+        );
+      }
+      return text(
+        context,
+        `Intervalul acela s-a ocupat între timp. Alegeți un altul din lista de mai jos.`,
+        `That time was just taken. Please pick another one below.`,
+      );
+    }
+    if (!contactReady(contact)) {
+      return text(
+        context,
+        `Cu drag vă fac o programare la ${context.businessName}. Am nevoie de nume și de un telefon sau un email. Puteți și să alegeți un interval de mai jos.`,
+        `I can book you at ${context.businessName}. I need your name and a phone number or email. You can also pick a time below.`,
+      );
+    }
+    if (workerSlots.length === 0) {
+      return text(
+        context,
+        `Momentan nu văd un interval liber pentru persoana aleasă. Spuneți o altă zi.`,
+        `I don't see an open slot for that person. Tell me another day.`,
+      );
+    }
+    return text(
+      context,
+      `Am notat datele. Alegeți un interval liber de mai jos.`,
+      `I've saved your details. Pick an open time below.`,
+    );
+  }
+  const listed = asSlots(offer);
   const matched = matchSlotByText(latest, listed, context.timezone);
   if (matched && contactReady(contact)) {
     const booked = (await execute({
