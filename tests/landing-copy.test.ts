@@ -173,6 +173,17 @@ describe("homepage copy", () => {
     expect(homepage).not.toContain("dict.landing.clinicPassword");
   });
 
+  it("puts a dark locale switch in the header and leaves the final signup button", () => {
+    const homepage = readFileSync(path.join(process.cwd(), "src/components/homepage-v1/homepage-v1.tsx"), "utf8");
+    const header = homepage.slice(homepage.indexOf("<header"), homepage.indexOf("</header>"));
+    expect(header).toContain('href="/login"');
+    expect(header).toContain("prominent");
+    expect(header).not.toContain('href="/signup"');
+    const band = homepage.slice(homepage.indexOf('className="cta-band"'), homepage.indexOf("<footer"));
+    expect(band).toContain('href="/signup"');
+    expect(band).toContain("Creează cont");
+  });
+
   it("shows the website widget and all five platforms in the hero diagram", () => {
     const hero = readFileSync(path.join(process.cwd(), "src/components/network-hero.tsx"), "utf8");
     for (const name of PLATFORMS) expect(hero).toContain(`"${name}"`);

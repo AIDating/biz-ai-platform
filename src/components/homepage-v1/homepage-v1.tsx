@@ -22,15 +22,12 @@ export function HomepageV1({ dict, locale, loggedIn }: { dict: Dict; locale: Loc
       <a href="#planuri">Comparație planuri</a>
     </nav>
     <div className="header-cta">
-      <div className="rl-locale"><LocaleSwitch locale={locale} label={dict.localeLabel} /></div>
       {loggedIn ? (
         <Link className="btn btn-dark" href="/dashboard">{dict.nav.dashboard}</Link>
       ) : (
-        <>
-          <Link className="btn btn-ghost" href="/login">Intră în cont</Link>
-          <Link className="btn btn-dark" href="/signup">Creează cont</Link>
-        </>
+        <Link className="btn btn-ghost" href="/login">Intră în cont</Link>
       )}
+      <div className="rl-locale"><LocaleSwitch locale={locale} label={dict.localeLabel} prominent /></div>
     </div>
   </div>
 </header>

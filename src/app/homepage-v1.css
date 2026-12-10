@@ -766,7 +766,6 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 .rl-v1 .btn{border-radius:6px}
 .rl-v1 .mod-card{border-radius:0}
 @media (max-width:640px){
-  .rl-v1 .header-cta .btn-ghost{display:none}
   .rl-v1 .nav{display:none}
   .rl-v1 .hero{padding:100px 0 60px}
   .rl-v1 .hero-visual{min-height:440px}
@@ -830,8 +829,21 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 .rl-v1 .card-foot{display:flex;align-items:center;justify-content:center;gap:8px}
 .rl-v1 .card-foot .line-ic{color:var(--red);margin-top:0}
 
-/* Locale switch (RO/EN) in the variant header */
-.rl-v1 .rl-locale{display:flex;align-items:center;margin-right:8px}
-.rl-v1 .rl-locale button{font:inherit;font-size:11px;font-weight:500;letter-spacing:.16em;background:none;border:0;padding:0 2px;cursor:pointer;min-height:44px}
-@media (max-width:900px){.rl-v1 .rl-locale{display:none}}
+/* Locale switch (RO/EN): dark control in the top-right header slot */
+.rl-v1 .rl-locale{display:flex;align-items:center;margin:0}
+.rl-v1 .rl-locale-switch{display:flex;align-items:stretch;background:#111;color:#fff;border-radius:6px;min-height:44px;padding:0 2px}
+.rl-v1 .rl-locale-switch form{display:flex}
+.rl-v1 .rl-locale-switch form+form{box-shadow:inset 1px 0 0 rgba(255,255,255,.2)}
+.rl-v1 .rl-locale-switch button{font:inherit;font-size:13px;font-weight:700;letter-spacing:.14em;background:transparent;border:0;color:rgba(255,255,255,.55);padding:0 12px;min-height:44px;cursor:pointer}
+.rl-v1 .rl-locale-switch button.is-current,
+.rl-v1 .rl-locale-switch button:hover{color:#fff}
+.rl-v1 .rl-locale-switch button.is-current{box-shadow:inset 0 -2px 0 #e10600}
+.rl-v1 .rl-locale-switch button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.rl-v1 .rl-locale-switch:hover{background:#000}
+@media (max-width:340px){
+  .rl-v1 .header-inner{height:auto;min-height:72px;padding-block:8px;align-items:center}
+  .rl-v1 .header-cta{flex-direction:column;align-items:flex-end;gap:0}
+  .rl-v1 .header-cta .rl-locale{order:-1}
+  .rl-v1 .site-header .header-cta .btn-ghost{min-height:32px;padding:2px 4px 0;font-size:13px}
+}
 body:has(.rl-v1)::before{display:none}
