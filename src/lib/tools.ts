@@ -1,8 +1,9 @@
 import { isVisitorBookingTool, planAllowsVisitorBookingTool, PLAN_NOT_INCLUDED } from "@/lib/billing";
 import { bookAvailableSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookingChannel } from "@/lib/booking-plan";
+import { offerBooking } from "@/lib/booking-flow";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
-import { describeSlot, getAvailableSlots } from "@/lib/slots";
 import { extractEmail, extractPhone } from "@/lib/intent";
 
 type VisitorRow = {
@@ -65,6 +66,7 @@ export async function executeTool(
   visitorId: string,
   call: { name: string; arguments: Record<string, unknown> },
   locale: "ro" | "en",
+  channel = "web_widget",
 ) {
   if (isVisitorBookingTool(call.name)) {
     const plan = await getTenantPlan(tenantId);
@@ -101,12 +103,21 @@ export async function executeTool(
 
   if (call.name === "list_slots") {
     const limit = Math.min(8, Math.max(1, Number(call.arguments.limit) || 4));
-    const agent = await db.agentProfile.findFirst();
-    const timezone = agent?.timezone || "Europe/Bucharest";
-    const slots = await getAvailableSlots(tenantId, { limit });
+    const day = clean(call.arguments.day, 10);
+    const workerId = clean(call.arguments.workerId, 40);
+    const offer = await offerBooking(tenantId, {
+      channel: bookingChannel(channel),
+      locale,
+      day: day || null,
+      workerId: workerId || null,
+      limit,
+    });
     return {
       ok: true,
-      slots: slots.map((slot) => describeSlot(slot, timezone, locale)),
+      hasWorkers: offer.hasWorkers,
+      needsDay: offer.needsDay,
+      workers: offer.workers,
+      slots: offer.slots,
     };
   }
 
@@ -117,6 +128,7 @@ export async function executeTool(
     const phone = normalizePhone(clean(call.arguments.phone, 40));
     const email = normalizeEmail(clean(call.arguments.email, 120));
     const service = clean(call.arguments.service, 80);
+    const workerId = clean(call.arguments.workerId, 40);
     if (name || phone || email) {
       await executeTool(tenantId, visitorId, {
         name: "save_lead",
@@ -136,7 +148,8 @@ export async function executeTool(
         clientEmail: visitor.email,
         service,
         visitorId: visitor.id,
-        source: visitor.source || "web_widget",
+        source: bookingChannel(channel),
+        workerId: workerId || null,
       });
       return {
         ok: true,
@@ -144,6 +157,7 @@ export async function executeTool(
           id: appointment.id,
           startsAt: appointment.startsAt.toISOString(),
           service: appointment.service,
+          workerId: appointment.workerId,
         },
       };
     } catch (error) {

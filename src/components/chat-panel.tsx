@@ -8,6 +8,7 @@ import type { Dictionary } from "@/i18n/ro";
 
 type Message = { id: string; role: string; content: string; createdAt: string };
 type Slot = { startsAt: string; label: string; timeLabel: string };
+type WorkerChoice = { id: string; name: string; roleLabel: string; day: string };
 type Visitor = { name: string; phone: string; email: string };
 
 export function ChatPanel({
@@ -31,6 +32,8 @@ export function ChatPanel({
   const [fxCaption, setFxCaption] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [workers, setWorkers] = useState<WorkerChoice[]>([]);
+  const [chosenWorker, setChosenWorker] = useState<{ id: string; day: string } | null>(null);
   const [visitor, setVisitor] = useState<Visitor>({ name: "", phone: "", email: "" });
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
@@ -68,11 +71,13 @@ export function ChatPanel({
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, slots, pendingSlot, pending]);
+  }, [messages, slots, workers, pendingSlot, pending]);
 
   async function send(extra?: {
     message?: string;
     slotStartsAt?: string | null;
+    workerId?: string | null;
+    day?: string | null;
     contact?: { name: string; phone: string; email: string; service?: string };
   }) {
     setPending(true);
@@ -84,6 +89,8 @@ export function ChatPanel({
         visitorKey: visitorKey.current,
         message: extra?.message ?? text,
         slotStartsAt: extra?.slotStartsAt ?? null,
+        workerId: extra?.workerId ?? chosenWorker?.id ?? "",
+        day: extra?.day ?? chosenWorker?.day ?? "",
         locale,
         contact: extra?.contact,
       }),
@@ -100,6 +107,7 @@ export function ChatPanel({
     const data = await response.json();
     setMessages(data.messages ?? []);
     setSlots(data.slots ?? []);
+    setWorkers(data.workers ?? []);
     setVisitor(data.visitor ?? visitor);
     setOffline(Boolean(data.offline));
     setMock(Boolean(data.mock));
@@ -115,7 +123,7 @@ export function ChatPanel({
       setContact((current) => ({ ...current, name: visitor.name, phone: visitor.phone, email: visitor.email }));
       return;
     }
-    void send({ message: "", slotStartsAt: startsAt });
+    void send({ message: "", slotStartsAt: startsAt, workerId: chosenWorker?.id, day: chosenWorker?.day });
   }
 
   if (!ready) {
@@ -147,6 +155,27 @@ export function ChatPanel({
             {message.content}
           </Bubble>
         ))}
+        {workers.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">{copy.workers}</p>
+            <div className="flex flex-col gap-1.5">
+              {workers.map((worker) => (
+                <button
+                  key={worker.id}
+                  type="button"
+                  onClick={() => {
+                    setChosenWorker({ id: worker.id, day: worker.day });
+                    void send({ message: "", workerId: worker.id, day: worker.day });
+                  }}
+                  className="min-h-11 rounded-2xl border bg-white px-3 py-2 text-left text-sm hover:border-primary"
+                >
+                  {worker.name}
+                  {worker.roleLabel ? <span className="text-muted-foreground"> · {worker.roleLabel}</span> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {slots.length > 0 ? (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">{copy.slots}</p>

@@ -80,10 +80,24 @@ html:has(.rl-v1){scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 .rl-v1 .price-card-prem::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--red)}
 .rl-v1 .ribbon{position:absolute;top:18px;right:18px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--red);padding:5px 10px;border-radius:999px}
 .rl-v1 .plan-name{font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--red)}
-.rl-v1 .plan-price{margin-top:16px;display:flex;align-items:baseline;gap:6px}
-.rl-v1 .plan-price span{font-size:60px;font-weight:600;letter-spacing:-.04em;line-height:1}
-.rl-v1 .plan-price small{font-size:16px;color:#555}
-.rl-v1 .plan-price.small span{font-size:44px}
+.rl-v1 .plan-price{margin-top:16px;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.rl-v1 .plan-price .price-main{font-size:60px;font-weight:600;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.rl-v1 .plan-price .price-aside{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.rl-v1 .plan-price .price-period{font-size:16px;color:#555}
+.rl-v1 .plan-price.small .price-main{font-size:44px}
+/* Romanian view only: pounds sit beside the large lei figure, smaller and muted. */
+.rl-v1 .price-original{font-size:15px;font-weight:500;letter-spacing:0;line-height:1;color:#8a8a8a;white-space:nowrap}
+.rl-v1 .plan-price.small .price-original{font-size:13px}
+.rl-v1 .price-premium{font-style:normal;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#111;white-space:nowrap}
+.rl-v1 .price-card-prem .plan-name{padding-right:9.5rem}
+.rl-v1 .hero-meta b .price-original{display:inline;margin-left:6px;font-size:12px;font-weight:500;color:#8a8a8a}
+.rl-v1 .hero-meta b .price-premium{display:inline;margin-left:6px;font-size:11px}
+@media (max-width:420px){
+  .rl-v1 .plan-price .price-main{font-size:48px}
+  .rl-v1 .plan-price.small .price-main{font-size:36px}
+  .rl-v1 .price-card{padding:28px 22px}
+  .rl-v1 .price-card-prem .plan-name{padding-right:7.5rem}
+}
 .rl-v1 .plan-blurb{margin-top:14px;color:#444;line-height:1.55}
 .rl-v1 .plan-feats{list-style:none;margin-top:24px;display:grid;gap:12px}
 .rl-v1 .plan-feats.compact{grid-template-columns:1fr 1fr;margin-top:18px;gap:8px 16px}

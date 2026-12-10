@@ -11,6 +11,8 @@ import { formatOpenings } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { executeTool, saveLeadFromVisitor } from "@/lib/tools";
 import { bookAvailableSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookingChannel, workerDisplayName } from "@/lib/booking-plan";
+import { offerBooking } from "@/lib/booking-flow";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
 
 export type HandleInboundInput = {
@@ -19,11 +21,14 @@ export type HandleInboundInput = {
   visitorKey: string;
   text: string;
   slotStartsAt?: string | null;
+  workerId?: string | null;
+  day?: string | null;
   locale?: "ro" | "en";
   contact?: { name?: string; phone?: string; email?: string; service?: string };
 };
 
 export type PublicSlot = ReturnType<typeof describeSlot>;
+export type PublicWorker = { id: string; name: string; role: string; roleLabel: string; day: string };
 
 export async function handleInbound(input: HandleInboundInput) {
   const locale = input.locale === "en" ? "en" : "ro";
@@ -91,7 +96,10 @@ export async function handleInbound(input: HandleInboundInput) {
     }
   }
 
-  const finish = async (reply: string, extra: { offline?: boolean; slots?: PublicSlot[]; needContact?: boolean }) => {
+  const finish = async (
+    reply: string,
+    extra: { offline?: boolean; slots?: PublicSlot[]; workers?: PublicWorker[]; needContact?: boolean },
+  ) => {
     await db.message.create({
       data: {
         conversationId: conversation.id,
@@ -116,6 +124,7 @@ export async function handleInbound(input: HandleInboundInput) {
       mock: llmMode().id === "mock",
       needContact: Boolean(extra.needContact),
       slots: extra.slots ?? [],
+      workers: extra.workers ?? [],
       visitor: {
         name: fresh?.name ?? "",
         phone: fresh?.phone ?? "",
@@ -139,6 +148,21 @@ export async function handleInbound(input: HandleInboundInput) {
     return finish(dict.chat.bookingUnavailable, { slots: [] });
   }
 
+  const channel = bookingChannel(input.channel);
+  if (input.workerId && input.day && !input.slotStartsAt && bookingEnabled) {
+    const offer = await offerBooking(input.tenantId, {
+      channel,
+      locale,
+      day: input.day,
+      workerId: input.workerId,
+      limit: 8,
+    });
+    const reply = offer.slots.length
+      ? dict.chat.pickSlot
+      : dict.chat.noWorkersThatDay;
+    return finish(reply, { slots: offer.slots, workers: offer.workers });
+  }
+
   if (input.slotStartsAt) {
     const startsAt = new Date(input.slotStartsAt);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
@@ -154,18 +178,30 @@ export async function handleInbound(input: HandleInboundInput) {
         clientEmail: fresh.email,
         service: input.contact?.service ?? "",
         visitorId: fresh.id,
-        source: input.channel,
+        source: channel,
+        workerId: input.workerId || null,
       });
       const when = describeSlot(
         { startsAt: appointment.startsAt, endsAt: appointment.endsAt },
         agent.timezone,
         locale,
       );
-      const reply = dict.chat.booked.replaceAll("{business}", agent.businessName).replaceAll("{when}", when.label);
+      let workerName = "";
+      if (appointment.workerId) {
+        const worker = await db.worker.findFirst({ where: { id: appointment.workerId } });
+        if (worker) workerName = workerDisplayName(worker, locale);
+      }
+      const reply = (workerName ? dict.chat.bookedWith : dict.chat.booked)
+        .replaceAll("{business}", agent.businessName)
+        .replaceAll("{when}", when.label)
+        .replaceAll("{worker}", workerName);
       await saveLeadFromVisitor(db, fresh, text);
       return finish(reply, { slots: [] });
     } catch (error) {
-      const alternatives = await getAvailableSlots(input.tenantId, { limit: 4 });
+      const alternatives = await getAvailableSlots(input.tenantId, {
+        limit: 4,
+        workerId: input.workerId || undefined,
+      });
       const slots = alternatives.map((slot) => describeSlot(slot, agent.timezone, locale));
       const reply =
         error instanceof BookingConflictError || error instanceof SlotUnavailableError
@@ -200,6 +236,7 @@ export async function handleInbound(input: HandleInboundInput) {
     take: 20,
   });
   const slots: PublicSlot[] = [];
+  const workers: PublicWorker[] = [];
   try {
     const result = await getLlm().complete({
       context,
@@ -210,16 +247,23 @@ export async function handleInbound(input: HandleInboundInput) {
           content: message.content,
         })),
       execute: async (call) => {
-        const output = await executeTool(input.tenantId, visitor.id, call, locale);
-        if (call.name === "list_slots" && output && typeof output === "object" && "slots" in output) {
+        const output = await executeTool(input.tenantId, visitor.id, call, locale, input.channel);
+        if (call.name === "list_slots" && output && typeof output === "object") {
           const listed = (output as { slots?: PublicSlot[] }).slots ?? [];
-          slots.splice(0, slots.length, ...listed);
+          const choices = (output as { workers?: PublicWorker[] }).workers ?? [];
+          if (listed.length > 0) {
+            slots.splice(0, slots.length, ...listed);
+            workers.splice(0, workers.length);
+          } else {
+            slots.splice(0, slots.length);
+            workers.splice(0, workers.length, ...choices);
+          }
         }
         return output;
       },
     });
     const reply = result.text.trim() || dict.chat.fallback;
-    return finish(reply, { slots });
+    return finish(reply, { slots, workers });
   } catch (error) {
     if (error instanceof LlmError) {
       return finish(dict.chat.modelError, {});

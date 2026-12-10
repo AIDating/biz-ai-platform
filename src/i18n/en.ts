@@ -1,3 +1,4 @@
+import { homepageEn } from "@/i18n/homepage-copy";
 import type { Dictionary } from "@/i18n/ro";
 
 export const en: Dictionary = {
@@ -673,6 +674,10 @@ export const en: Dictionary = {
     send: "Send",
     mock: "Demo mode — replies are not from a real model.",
     slots: "Open times",
+    workers: "Available workers",
+    pickSlot: "Pick an open time.",
+    noWorkersThatDay: "Nobody is free that day.",
+    bookedWith: "Done. You're booked at {business} with {worker}, {when}.",
     service: "Service",
     contactTitle: "Leave your details to book",
     name: "Name",
@@ -1199,4 +1204,5 @@ export const en: Dictionary = {
       invalid_progress: "This progress does not belong to this account.",
     },
   },
+  homepage: homepageEn,
 };

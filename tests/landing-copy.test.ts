@@ -154,10 +154,13 @@ describe("homepage copy", () => {
     const order = ["<h1>", 'id="ce-face"', 'id="cum"', 'id="preturi"', 'id="planuri"'].map((id) => homepage.indexOf(id));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(homepage).toContain("pentru toate afacerile.");
+    expect(ro.homepage.line3).toBe("pentru toate afacerile.");
+    expect(en.homepage.line3).toBe("platform for every business.");
+    expect(homepage).toContain("{t.line3}");
     expect(homepage).toContain("hero-audience");
     expect(homepage.match(/className="cap-group-title reveal"/g)).toHaveLength(4);
-    expect(homepage.match(/className="step-en"/g)).toHaveLength(8);
+    expect(homepage.match(/className="n"/g)).toHaveLength(8);
+    expect(homepage).not.toContain('className="step-en"');
     expect(page).toContain("dict.meta.title");
   });
 
@@ -181,7 +184,9 @@ describe("homepage copy", () => {
     expect(header).not.toContain('href="/signup"');
     const band = homepage.slice(homepage.indexOf('className="cta-band"'), homepage.indexOf("<footer"));
     expect(band).toContain('href="/signup"');
-    expect(band).toContain("Creează cont");
+    expect(band).toContain("dict.nav.signup");
+    expect(ro.nav.signup).toBe("Creează cont");
+    expect(en.nav.signup).toBe("Create account");
   });
 
   it("shows the website widget and all five platforms in the hero diagram", () => {
@@ -191,10 +196,14 @@ describe("homepage copy", () => {
     expect(hero).not.toContain("TikTok, Facebook, and Instagram");
   });
 
-  it("uses the Romanian product description as the default document metadata", () => {
+  it("defaults the document language to English until a locale cookie is set", async () => {
+    const { localeFromCookie } = await import("@/i18n/locale");
     const layout = readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
-    expect(layout).toContain("ro.meta.title");
-    expect(layout).toContain("ro.meta.description");
+    expect(localeFromCookie(undefined)).toBe("en");
+    expect(localeFromCookie("ro")).toBe("ro");
+    expect(localeFromCookie("en")).toBe("en");
+    expect(layout).toContain("lang={locale}");
+    expect(layout).toContain("getLocale()");
     expect(ro.meta.description).toMatch(/Platformă de marketing AI/);
     expect(en.meta.description).toMatch(/AI marketing platform/);
   });

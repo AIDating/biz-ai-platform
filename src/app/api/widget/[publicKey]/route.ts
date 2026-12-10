@@ -98,7 +98,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
   const parsed = chatBodySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-  if (!parsed.data.message.trim() && !parsed.data.slotStartsAt && !parsed.data.contact) {
+  if (!parsed.data.message.trim() && !parsed.data.slotStartsAt && !parsed.data.contact && !parsed.data.workerId) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
 
@@ -109,6 +109,8 @@ export async function POST(request: Request, context: RouteContext) {
     visitorKey: parsed.data.visitorKey,
     text: parsed.data.message,
     slotStartsAt: parsed.data.slotStartsAt,
+    workerId: parsed.data.workerId || null,
+    day: parsed.data.day || null,
     locale,
     contact: parsed.data.contact,
   });
