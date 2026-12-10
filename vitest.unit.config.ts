@@ -23,6 +23,7 @@ export default defineConfig({
       "tests/onboarding-logs.test.ts",
       "tests/onboarding-boundary.test.tsx",
       "tests/onboarding-skip-ui.test.tsx",
+      "tests/appointment-retention.test.ts",
     ],
   },
   resolve: {
