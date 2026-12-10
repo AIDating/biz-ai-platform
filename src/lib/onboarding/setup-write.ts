@@ -1,7 +1,8 @@
 import { parseFxSettings, serializeServices } from "@/lib/services";
-import { decideDraftWrite } from "@/lib/onboarding/persistence";
+import { decideDraftWrite, draftDataJson } from "@/lib/onboarding/persistence";
 import type { PersistedOnboarding } from "@/lib/onboarding/persistence";
-import type { OnboardingData } from "@/lib/onboarding/types";
+import { emptyOnboardingSkips, isStepSkipped } from "@/lib/onboarding/skips";
+import type { OnboardingData, OnboardingSkips } from "@/lib/onboarding/types";
 
 export type SetupErrorCode = "invalid_plan" | "stale" | "setup_failed";
 
@@ -102,52 +103,65 @@ export async function applyOnboardingSetupWith(
   });
   if (!decision.accept) throw new OnboardingSetupError("stale", decision.revision);
 
+  const skips: OnboardingSkips = progress.skips ?? emptyOnboardingSkips();
   const existingAgent = await tx.agentProfile.findFirst({ where: { tenantId } });
   const fx = parseFxSettings(existingAgent?.servicesJson ?? "[]");
-  const tenantPatch = tenantFieldsFromOnboarding(data);
-  await tx.agentProfile.updateMany({
-    where: { tenantId },
-    data: {
-      businessName: data.business.businessName.trim(),
-      description: data.business.description.trim(),
-      greeting: data.agent.greeting.trim(),
-      tone: data.agent.tone,
-      customInstructions: data.agent.customInstructions,
-      slotMinutes: data.agent.slotMinutes,
-      timezone: data.business.timezone,
-      enabled: data.agent.enabled,
-      servicesJson: serializeServices(data.catalog.items, fx),
-    },
-  });
-  await tx.availabilityRule.deleteMany({ where: { tenantId } });
-  await tx.availabilityRule.createMany({ data: availabilityRows(tenantId, data) });
-  await tx.tenant.update({ where: { id: tenantId }, data: tenantPatch });
-  await tx.integration.updateMany({
-    where: { tenantId, channel: "whatsapp" },
-    data: {
-      enabled: false,
-      configJson: JSON.stringify({
-        source: "onboarding",
-        available: false,
-        interested: data.whatsapp.interested === true,
-        displayName: data.whatsapp.displayName.trim(),
-        language: data.whatsapp.language,
-      }),
-    },
-  });
-  await tx.integration.updateMany({
-    where: { tenantId, channel: "phone" },
-    data: {
-      enabled: false,
-      configJson: JSON.stringify({
-        source: "onboarding",
-        available: false,
-        interested: data.phone.interested === true,
-        forwardNumber: data.phone.forwardNumber.trim(),
-        voice: data.phone.voice,
-      }),
-    },
-  });
+  const agentData: Record<string, unknown> = {};
+  if (!isStepSkipped(skips, "business")) {
+    agentData.businessName = data.business.businessName.trim();
+    agentData.description = data.business.description.trim();
+    agentData.timezone = data.business.timezone;
+  }
+  if (!isStepSkipped(skips, "agent")) {
+    agentData.greeting = data.agent.greeting.trim();
+    agentData.tone = data.agent.tone;
+    agentData.customInstructions = data.agent.customInstructions;
+    agentData.slotMinutes = data.agent.slotMinutes;
+    agentData.enabled = data.agent.enabled;
+  }
+  if (!isStepSkipped(skips, "catalog")) {
+    agentData.servicesJson = serializeServices(data.catalog.items, fx);
+  }
+  if (Object.keys(agentData).length > 0) {
+    await tx.agentProfile.updateMany({ where: { tenantId }, data: agentData });
+  }
+  if (!isStepSkipped(skips, "hours")) {
+    await tx.availabilityRule.deleteMany({ where: { tenantId } });
+    await tx.availabilityRule.createMany({ data: availabilityRows(tenantId, data) });
+  }
+  if (!isStepSkipped(skips, "business")) {
+    await tx.tenant.update({ where: { id: tenantId }, data: tenantFieldsFromOnboarding(data) });
+  }
+  if (!isStepSkipped(skips, "whatsapp")) {
+    await tx.integration.updateMany({
+      where: { tenantId, channel: "whatsapp" },
+      data: {
+        enabled: false,
+        configJson: JSON.stringify({
+          source: "onboarding",
+          available: false,
+          interested: data.whatsapp.interested === true,
+          displayName: data.whatsapp.displayName.trim(),
+          language: data.whatsapp.language,
+        }),
+      },
+    });
+  }
+  if (!isStepSkipped(skips, "phone")) {
+    await tx.integration.updateMany({
+      where: { tenantId, channel: "phone" },
+      data: {
+        enabled: false,
+        configJson: JSON.stringify({
+          source: "onboarding",
+          available: false,
+          interested: data.phone.interested === true,
+          forwardNumber: data.phone.forwardNumber.trim(),
+          voice: data.phone.voice,
+        }),
+      },
+    });
+  }
   const draft = {
     tenantId,
     sessionKey: progress.sessionKey,
@@ -156,7 +170,7 @@ export async function applyOnboardingSetupWith(
     furthestId: progress.furthestId,
     status: "ready_for_checkout",
     revision: decision.revision,
-    dataJson: JSON.stringify(progress.data),
+    dataJson: draftDataJson({ data: progress.data, skips }),
   };
   await tx.onboardingDraft.upsert({
     where: { tenantId },

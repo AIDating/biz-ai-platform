@@ -65,6 +65,8 @@ export const ONBOARDING_ACTIONS = {
   save: "onboarding.save",
   checkout: "onboarding.prepareCheckout",
   render: "onboarding.step.render",
+  skip: "onboarding.skip",
+  skipAll: "onboarding.skipAll",
 } as const;
 
 export type OnboardingActionName = (typeof ONBOARDING_ACTIONS)[keyof typeof ONBOARDING_ACTIONS];
@@ -136,10 +138,21 @@ export type OnboardingData = {
 
 export type OnboardingStatus = "draft" | "ready_for_checkout";
 
+/** Steps 1–9. Payment is excluded on purpose. */
+export type SkippableStepId = Exclude<OnboardingStepId, "checkout">;
+
+/** Skip record stored with the draft JSON. Checkout is never a key. */
+export type OnboardingSkips = {
+  steps: Partial<Record<SkippableStepId, string>>;
+  /** When skip-all was last used. Null if it has not been used. */
+  skipAllAt: string | null;
+};
+
 export type OnboardingState = {
   stepId: OnboardingStepId;
   furthestId: OnboardingStepId;
   data: OnboardingData;
   errors: FieldErrors;
   status: OnboardingStatus;
+  skips: OnboardingSkips;
 };

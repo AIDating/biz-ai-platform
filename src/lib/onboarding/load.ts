@@ -10,6 +10,7 @@ import {
   parsePersisted,
   type PersistedOnboarding,
 } from "@/lib/onboarding/persistence";
+import { emptyOnboardingSkips } from "@/lib/onboarding/skips";
 
 export async function loadOnboardingProgress(tenantId: string): Promise<PersistedOnboarding | null> {
   try {
@@ -95,6 +96,7 @@ export async function loadOnboardingSeed(input: {
     furthestId: "plan",
     status: "draft",
     data,
+    skips: emptyOnboardingSkips(),
     updatedAt: new Date(0).toISOString(),
   };
 }

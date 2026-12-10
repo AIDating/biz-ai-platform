@@ -1,5 +1,12 @@
 import { defaultOnboardingData } from "@/lib/onboarding/defaults";
 import {
+  emptyOnboardingSkips,
+  normalizeOnboardingSkips,
+  skipAllRemainingSteps,
+  skipCurrentStep,
+  withoutStepSkipped,
+} from "@/lib/onboarding/skips";
+import {
   isOnboardingStepId,
   laterStep,
   nextStepId,
@@ -7,6 +14,7 @@ import {
   stepIndex,
   type FieldErrors,
   type OnboardingData,
+  type OnboardingSkips,
   type OnboardingState,
   type OnboardingStatus,
   type OnboardingStepId,
@@ -19,6 +27,7 @@ export type OnboardingAction =
       furthestId: OnboardingStepId;
       data: OnboardingData;
       status: OnboardingStatus;
+      skips?: OnboardingSkips;
     }
   | {
       type: "patch";
@@ -29,6 +38,8 @@ export type OnboardingAction =
   | { type: "next" }
   | { type: "back" }
   | { type: "goto"; stepId: OnboardingStepId }
+  | { type: "skip"; at: string }
+  | { type: "skipAll"; at: string }
   | { type: "markReady" }
   | { type: "resetSection"; section: keyof OnboardingData };
 
@@ -39,6 +50,7 @@ export function createOnboardingState(partial?: Partial<OnboardingState>): Onboa
     data: partial?.data ?? defaultOnboardingData(),
     errors: partial?.errors ?? {},
     status: partial?.status ?? "draft",
+    skips: partial?.skips ? normalizeOnboardingSkips(partial.skips) : emptyOnboardingSkips(),
   };
 }
 
@@ -53,12 +65,14 @@ export function onboardingReducer(state: OnboardingState, action: OnboardingActi
         data: action.data,
         errors: {},
         status: action.status === "ready_for_checkout" ? "ready_for_checkout" : "draft",
+        skips: normalizeOnboardingSkips(action.skips),
       };
     }
     case "patch":
       return {
         ...state,
         status: "draft",
+        skips: withoutStepSkipped(state.skips, action.section),
         data: { ...state.data, [action.section]: action.value },
       };
     case "resetSection":
@@ -66,18 +80,38 @@ export function onboardingReducer(state: OnboardingState, action: OnboardingActi
         ...state,
         status: "draft",
         errors: {},
+        skips: withoutStepSkipped(state.skips, action.section),
         data: { ...state.data, [action.section]: defaultOnboardingData()[action.section] },
       };
     case "setErrors":
       return { ...state, errors: action.errors };
     case "next": {
+      const skips = withoutStepSkipped(state.skips, state.stepId);
       const stepId = nextStepId(state.stepId);
-      if (!stepId) return { ...state, errors: {} };
+      if (!stepId) return { ...state, errors: {}, skips };
       return {
         ...state,
         stepId,
         furthestId: laterStep(state.furthestId, stepId),
         errors: {},
+        skips,
+      };
+    }
+    case "skip": {
+      const move = skipCurrentStep(state, action.at);
+      if (!move) return state;
+      return { ...state, ...move, errors: {}, status: "draft" };
+    }
+    case "skipAll": {
+      const move = skipAllRemainingSteps(state, action.at);
+      if (!move) return state;
+      return {
+        ...state,
+        stepId: move.stepId,
+        furthestId: move.furthestId,
+        skips: move.skips,
+        errors: {},
+        status: "draft",
       };
     }
     case "back": {

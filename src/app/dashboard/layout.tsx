@@ -14,6 +14,7 @@ import { hasPremiumPlan } from "@/lib/billing";
 import { basePrisma } from "@/lib/db";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
+import { onboardingBlocksApp } from "@/lib/onboarding/skips";
 import { tenantDb } from "@/lib/tenant-db";
 
 export const instant = false;
@@ -32,6 +33,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     if (isPlatformAdmin(user)) redirect("/admin");
     redirect("/login");
   }
+  if (onboardingBlocksApp()) redirect("/onboarding");
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
   const [agent, tenant] = await Promise.all([
     tenantDb(user.tenantId).agentProfile.findFirst(),

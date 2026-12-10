@@ -8,6 +8,8 @@ import {
   serializeLogEvent,
   summarizeStoredLog,
   type OnboardingLogEvent,
+  type StepSkipAllEvent,
+  type StepSkipEvent,
 } from "@/lib/onboarding/log-events";
 import { REDACTED, redactForLog, summarizeForLog } from "@/lib/onboarding/redact";
 import { ONBOARDING_ACTIONS, STEP_COMPONENT_PATHS } from "@/lib/onboarding/types";
@@ -119,6 +121,57 @@ describe("log serialization", () => {
     expect(row.errorCode).toBe("plan_step_failed");
     expect(row.componentPath).toBe(STEP_COMPONENT_PATHS.plan);
     expect(row.requestId).toBe("req_abc123abc123abc123");
+  });
+
+  it("keeps skip and skip-all events and refuses a skipped payment step", () => {
+    const skip: StepSkipEvent = {
+      ...context,
+      type: "step.skip",
+      severity: "info",
+      stepId: "whatsapp",
+      action: ONBOARDING_ACTIONS.skip,
+      fromStepId: "whatsapp",
+      toStepId: "phone",
+      skippedAt: context.occurredAt,
+      validation: "skipped",
+    };
+    const parsedSkip = parseLogEvent(serializeLogEvent(skip));
+    expect(parsedSkip).toMatchObject({ type: "step.skip", fromStepId: "whatsapp", toStepId: "phone", validation: "skipped" });
+
+    const skipAll: StepSkipAllEvent = {
+      ...context,
+      type: "step.skipAll",
+      severity: "info",
+      stepId: "business",
+      action: ONBOARDING_ACTIONS.skipAll,
+      fromStepId: "business",
+      toStepId: "checkout",
+      skippedStepIds: ["business", "catalog", "agent", "hours", "marketing", "website", "whatsapp", "phone"],
+      skipAllAt: context.occurredAt,
+      validation: "skipped",
+    };
+    const parsedAll = parseLogEvent(serializeLogEvent(skipAll));
+    expect(parsedAll?.type).toBe("step.skipAll");
+    if (parsedAll?.type === "step.skipAll") {
+      expect(parsedAll.skippedStepIds).not.toContain("checkout");
+      expect(parsedAll.skipAllAt).toBe(context.occurredAt);
+    }
+    const row = summarizeStoredLog({
+      id: "log_skip",
+      createdAt: context.occurredAt,
+      sessionKey: context.sessionKey,
+      correlationId: context.correlationId,
+      severity: "info",
+      eventType: "step.skipAll",
+      stepId: "business",
+      userId: context.userId,
+      tenantId: context.tenantId,
+      payloadJson: serializeLogEvent(skipAll),
+    });
+    expect(row.transition).toBe("skipAll");
+    expect(row.action).toBe(ONBOARDING_ACTIONS.skipAll);
+    expect(parseLogEvent({ ...skip, fromStepId: "checkout", stepId: "checkout" })).toBeNull();
+    expect(parseLogEvent({ ...skipAll, skippedStepIds: ["business", "checkout"] })).toBeNull();
   });
 
   it("parses admin filters without opening a database", () => {
