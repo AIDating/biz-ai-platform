@@ -82,6 +82,11 @@ export function ChatPanel({
   }) {
     setPending(true);
     setError("");
+    const plainMessage = !extra?.slotStartsAt && !extra?.workerId;
+    if (plainMessage) {
+      setChosenWorker(null);
+      setPendingSlot(null);
+    }
     const response = await fetch(`/api/widget/${publicKey}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

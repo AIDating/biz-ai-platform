@@ -37,10 +37,10 @@ CREATE INDEX "WorkerHours_tenantId_idx" ON "WorkerHours"("tenantId");
 CREATE INDEX "Appointment_tenantId_workerId_startsAt_idx" ON "Appointment"("tenantId", "workerId", "startsAt");
 CREATE INDEX "Appointment_workerId_idx" ON "Appointment"("workerId");
 
-CREATE UNIQUE INDEX "Appointment_no_double_book_unassigned" ON "Appointment"("tenantId", "startsAt") WHERE "status" <> 'cancelled' AND "workerId" IS NULL;
+CREATE INDEX "Appointment_unassigned_startsAt_idx" ON "Appointment"("tenantId", "startsAt") WHERE "status" <> 'cancelled' AND "workerId" IS NULL;
 CREATE UNIQUE INDEX "Appointment_no_double_book_worker" ON "Appointment"("tenantId", "workerId", "startsAt") WHERE "status" <> 'cancelled' AND "workerId" IS NOT NULL;
 
 ALTER TABLE "Worker" ADD CONSTRAINT "Worker_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "WorkerHours" ADD CONSTRAINT "WorkerHours_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "WorkerHours" ADD CONSTRAINT "WorkerHours_workerId_fkey" FOREIGN KEY ("workerId") REFERENCES "Worker"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Appointment" ADD CONSTRAINT "Appointment_workerId_fkey" FOREIGN KEY ("workerId") REFERENCES "Worker"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Appointment" ADD CONSTRAINT "Appointment_workerId_fkey" FOREIGN KEY ("workerId") REFERENCES "Worker"("id") ON DELETE SET NULL ON UPDATE CASCADE;
