@@ -3,7 +3,8 @@ import { PLAN_IDS } from "@/lib/billing";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
 import { isMarketingPlatform } from "@/lib/marketing-platforms";
 import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS } from "@/lib/services";
-import type { FieldErrors, OnboardingData, OnboardingStepId } from "@/lib/onboarding/types";
+import { isStepSkipped } from "@/lib/onboarding/skips";
+import type { FieldErrors, OnboardingData, OnboardingSkips, OnboardingStepId } from "@/lib/onboarding/types";
 
 const ERROR_CODES = new Set([
   "required",
@@ -233,7 +234,10 @@ export function validateStep(stepId: OnboardingStepId, data: OnboardingData): St
   }
 }
 
-export function validateAll(data: OnboardingData): StepValidation & { stepId?: OnboardingStepId } {
+export function validateAll(
+  data: OnboardingData,
+  skips?: OnboardingSkips,
+): StepValidation & { stepId?: OnboardingStepId } {
   for (const stepId of [
     "plan",
     "business",
@@ -246,6 +250,7 @@ export function validateAll(data: OnboardingData): StepValidation & { stepId?: O
     "phone",
     "checkout",
   ] as const) {
+    if (skips && isStepSkipped(skips, stepId)) continue;
     const result = validateStep(stepId, data);
     if (!result.ok) return { ...result, stepId };
   }

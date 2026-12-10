@@ -12,7 +12,7 @@ import {
 } from "@/lib/onboarding/checkout";
 import type { ApiRequestEvent, ApiResponseEvent } from "@/lib/onboarding/log-events";
 import { persistOnboardingLogs, takeLogEvents } from "@/lib/onboarding/log-store";
-import { createRequestId, decideDraftWrite, parsePersisted, type PersistedOnboarding } from "@/lib/onboarding/persistence";
+import { createRequestId, decideDraftWrite, draftDataJson, parsePersisted, type PersistedOnboarding } from "@/lib/onboarding/persistence";
 import { checkoutResultFromSetup, isSellablePlan } from "@/lib/onboarding/setup-write";
 import { validateAll } from "@/lib/onboarding/schemas";
 import { ONBOARDING_ACTIONS, type FieldErrors, type OnboardingStepId } from "@/lib/onboarding/types";
@@ -118,7 +118,7 @@ async function saveDraft(tenantId: string, progress: PersistedOnboarding): Promi
       furthestId: progress.furthestId,
       status: progress.status,
       revision: decision.revision,
-      dataJson: JSON.stringify(progress.data),
+      dataJson: draftDataJson(progress),
     };
     await tx.onboardingDraft.upsert({
       where: { tenantId },
@@ -209,7 +209,15 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
     return { ok: false, errors: { _: "required" }, errorCode: "invalid_progress", stored: "local", requestId, revision: progress?.revision ?? 0 };
   }
   if (!isSellablePlan(progress.data.plan.planId)) {
-    return { ok: false, errors: { planId: "invalid_plan" }, errorCode: "invalid_plan", stored: "local", requestId, revision: progress.revision };
+    return {
+      ok: false,
+      errors: { planId: "invalid_plan" },
+      stepId: "plan",
+      errorCode: "invalid_plan",
+      stored: "local",
+      requestId,
+      revision: progress.revision,
+    };
   }
   if (!rateLimit(`onboarding-checkout:${user.id}`, 10, 60_000).ok) {
     await persistOnboardingLogs({
@@ -219,7 +227,7 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
     });
     return { ok: false, errors: { _: "required" }, errorCode: "rate", stored: "local", requestId, revision: progress.revision };
   }
-  const valid = validateAll(progress.data);
+  const valid = validateAll(progress.data, progress.skips);
   if (!valid.ok) {
     await persistOnboardingLogs({
       tenantId: user.tenantId,
@@ -245,7 +253,7 @@ export async function prepareCheckoutAction(input: unknown): Promise<PrepareChec
       revision: progress.revision,
     };
   }
-  const payload = buildCheckoutPayload({ tenantId: user.tenantId, data: progress.data });
+  const payload = buildCheckoutPayload({ tenantId: user.tenantId, data: progress.data, skips: progress.skips });
   if (!payload) {
     return { ok: false, errors: { _: "required" }, errorCode: "invalid_plan", stored: "local", requestId, revision: progress.revision };
   }

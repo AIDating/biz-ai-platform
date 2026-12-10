@@ -26,9 +26,17 @@ import {
   tenantFieldsFromOnboarding,
   type OnboardingSetupTx,
 } from "@/lib/onboarding/setup-write";
+import { ro } from "@/i18n/ro";
 import { createOnboardingState, onboardingReducer } from "@/lib/onboarding/reducer";
 import { validateAll, validateStep } from "@/lib/onboarding/schemas";
-import { ONBOARDING_STEP_IDS, type OnboardingData } from "@/lib/onboarding/types";
+import {
+  emptyOnboardingSkips,
+  isSkippableStep,
+  normalizeOnboardingSkips,
+  onboardingBlocksApp,
+  wizardFinished,
+} from "@/lib/onboarding/skips";
+import { ONBOARDING_STEP_IDS, type OnboardingData, type OnboardingSkips, type SkippableStepId } from "@/lib/onboarding/types";
 
 function ready(plan: "business" | "premium" = "business"): OnboardingData {
   const data = defaultOnboardingData();
@@ -69,9 +77,18 @@ function persisted(partial: Partial<PersistedOnboarding> = {}): PersistedOnboard
     furthestId: "business",
     status: "draft",
     data: ready(),
+    skips: emptyOnboardingSkips(),
     updatedAt: "2026-12-10T10:00:00.000Z",
     ...partial,
   };
+}
+
+const at = "2026-12-10T18:00:00.000Z";
+
+function skipped(ids: SkippableStepId[], skipAllAt: string | null = null): OnboardingSkips {
+  const steps: OnboardingSkips["steps"] = {};
+  for (const id of ids) steps[id] = at;
+  return { steps, skipAllAt };
 }
 
 describe("onboarding reducer", () => {
@@ -104,6 +121,49 @@ describe("onboarding reducer", () => {
     expect(next.furthestId).toBe("checkout");
     expect(next.errors).toEqual({});
     expect(next.data.business.businessName).toBe("Salon Iris");
+  });
+
+  it("skips one step without skipping payment", () => {
+    const skippedPlan = onboardingReducer(createOnboardingState(), { type: "skip", at });
+    expect(skippedPlan.stepId).toBe("business");
+    expect(skippedPlan.furthestId).toBe("business");
+    expect(skippedPlan.status).toBe("draft");
+    expect(skippedPlan.skips.steps.plan).toBe(at);
+    expect(skippedPlan.skips.skipAllAt).toBeNull();
+    expect(wizardFinished(skippedPlan.status)).toBe(false);
+
+    const checkout = createOnboardingState({ stepId: "checkout", furthestId: "checkout" });
+    expect(onboardingReducer(checkout, { type: "skip", at })).toBe(checkout);
+    expect(onboardingReducer(checkout, { type: "skipAll", at })).toBe(checkout);
+    expect(isSkippableStep("checkout")).toBe(false);
+    expect(isSkippableStep("phone")).toBe(true);
+  });
+
+  it("skip-all marks the remaining steps, stops on checkout, and stays resumable", () => {
+    const started = onboardingReducer(createOnboardingState(), { type: "next" });
+    const all = onboardingReducer(started, { type: "skipAll", at });
+    expect(started.stepId).toBe("business");
+    expect(all.stepId).toBe("checkout");
+    expect(all.furthestId).toBe("checkout");
+    expect(all.status).toBe("draft");
+    expect(all.skips.skipAllAt).toBe(at);
+    expect(all.skips.steps.plan).toBeUndefined();
+    expect(all.skips.steps.business).toBe(at);
+    expect(all.skips.steps.phone).toBe(at);
+    expect(all.skips.steps).not.toHaveProperty("checkout");
+    expect(onboardingBlocksApp()).toBe(false);
+    expect(wizardFinished(all.status)).toBe(false);
+
+    const revisited = onboardingReducer(all, { type: "goto", stepId: "catalog" });
+    expect(revisited.stepId).toBe("catalog");
+    expect(revisited.skips.steps.catalog).toBe(at);
+    const filled = onboardingReducer(revisited, {
+      type: "patch",
+      section: "catalog",
+      value: ready().catalog,
+    });
+    expect(filled.skips.steps.catalog).toBeUndefined();
+    expect(filled.status).toBe("draft");
   });
 
   it("editing after ready returns the draft to draft status", () => {
@@ -147,6 +207,34 @@ describe("onboarding validation", () => {
     if (!hoursResult.ok) expect(hoursResult.errors.openings).toBe("hours_empty");
   });
 
+  it("bypasses skipped steps and still rejects an unfinished payment", () => {
+    const data = defaultOnboardingData();
+    data.plan.planId = "business";
+    data.checkout = { billingName: "Ana Pop", billingEmail: "ana@salon.example", acceptTerms: true };
+    const skips = skipped(
+      ["business", "catalog", "agent", "hours", "marketing", "website", "whatsapp", "phone"],
+      at,
+    );
+    expect(validateStep("business", data).ok).toBe(false);
+    expect(validateAll(data, skips)).toEqual({ ok: true });
+    expect(validateAll(data)).toMatchObject({ ok: false, stepId: "business" });
+    expect(buildCheckoutPayload({ tenantId: "ten_1", data, skips })?.planId).toBe("business");
+    expect(buildCheckoutPayload({ tenantId: "ten_1", data })?.planId).toBeUndefined();
+
+    data.checkout.acceptTerms = false;
+    const payment = validateAll(data, skips);
+    expect(payment.ok).toBe(false);
+    if (!payment.ok) expect(payment.stepId).toBe("checkout");
+
+    const tampered = normalizeOnboardingSkips({
+      steps: { checkout: at, plan: at, hours: "not-a-date" },
+      skipAllAt: "yesterday",
+    });
+    expect(tampered.steps).toEqual({ plan: at });
+    expect(tampered.skipAllAt).toBeNull();
+    expect(validateAll(ready(), tampered).ok).toBe(true);
+  });
+
   it("stops the wizard on an invalid step and accepts a complete draft", () => {
     const data = ready("premium");
     data.website = { hasWebsite: true, websiteUrl: "not a url", placement: "footer" };
@@ -185,6 +273,17 @@ describe("onboarding persistence", () => {
       sessionKey: progress.sessionKey,
       data: { plan: { planId: "business" } },
     });
+    const withSkips = persisted({
+      stepId: "checkout",
+      furthestId: "checkout",
+      skips: skipped(["plan", "whatsapp", "phone"], at),
+    });
+    writeStoredProgress(store, withSkips);
+    expect(readStoredProgress(store, withSkips.tenantId)?.skips).toEqual(withSkips.skips);
+    const legacy = persisted();
+    const legacyRaw = JSON.parse(JSON.stringify(legacy)) as { skips?: unknown };
+    delete legacyRaw.skips;
+    expect(parsePersisted(legacyRaw)?.skips).toEqual(emptyOnboardingSkips());
     expect(parsePersisted("{")).toBeNull();
     expect(parsePersisted({ version: 2, stepId: "plan" })).toBeNull();
     expect(parsePersisted({ version: 1, stepId: "start", updatedAt: "2026-12-10T10:00:00.000Z" })).toBeNull();
@@ -253,6 +352,11 @@ describe("checkout handoff", () => {
   it("builds the two plan prices and refuses to claim a payment", async () => {
     expect(ONBOARDING_STEP_IDS[0]).toBe("plan");
     expect(ONBOARDING_STEP_IDS.at(-1)).toBe("checkout");
+    expect(ro.onboarding.skip).toBe("Sari peste");
+    expect(ro.onboarding.skipAll).toBe("Sari peste tot");
+    expect(ro.onboarding.soon).toBe("În curând");
+    expect(ro.onboarding.steps.whatsapp.description).toContain("fără conectare");
+    expect(ro.onboarding.steps.phone.label).toBe("Phone AI");
     const business = buildCheckoutPayload({ tenantId: "ten_1", data: ready("business") });
     const premium = buildCheckoutPayload({ tenantId: "ten_1", data: ready("premium") });
     expect(business?.amountPence).toBe(PLAN_MONTHLY_PENCE.business);
@@ -361,5 +465,54 @@ describe("checkout handoff", () => {
       OnboardingSetupError,
     );
     expect(staleCalls).toEqual([]);
+  });
+
+  it("does not overwrite sections the user skipped", async () => {
+    const calls: string[] = [];
+    let draftJson = "";
+    const tx: OnboardingSetupTx = {
+      onboardingDraft: {
+        findUnique: async () => ({ revision: 1 }),
+        upsert: async (args) => {
+          calls.push("draft");
+          draftJson = String(args.create.dataJson);
+        },
+      },
+      agentProfile: {
+        findFirst: async () => ({ servicesJson: "[]" }),
+        updateMany: async () => {
+          calls.push("agent");
+        },
+      },
+      availabilityRule: {
+        deleteMany: async () => {
+          calls.push("deleteHours");
+        },
+        createMany: async () => {
+          calls.push("createHours");
+        },
+      },
+      tenant: {
+        update: async () => {
+          calls.push("tenant");
+        },
+      },
+      integration: {
+        updateMany: async (args) => {
+          calls.push(args.where.channel);
+        },
+      },
+    };
+    const progress = persisted({
+      revision: 1,
+      stepId: "checkout",
+      furthestId: "checkout",
+      skips: skipped(["hours", "phone"], at),
+    });
+    await applyOnboardingSetupWith(tx, "ten_salon", ready("business"), progress);
+    expect(calls).toEqual(["agent", "tenant", "whatsapp", "draft"]);
+    expect(draftJson).toContain("skipAllAt");
+    expect(JSON.parse(draftJson).skips.steps.hours).toBe(at);
+    expect(JSON.parse(draftJson).skips.steps).not.toHaveProperty("checkout");
   });
 });

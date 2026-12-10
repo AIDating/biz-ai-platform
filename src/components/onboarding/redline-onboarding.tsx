@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { appendOnboardingLogsAction, prepareCheckoutAction, saveOnboardingAction } from "@/app/onboarding/actions";
 import { StepErrorBoundary } from "@/components/onboarding/step-error-boundary";
 import { AgentStep } from "@/components/onboarding/steps/agent-step";
@@ -29,6 +30,7 @@ import {
 } from "@/lib/onboarding/persistence";
 import { createOnboardingState, onboardingReducer } from "@/lib/onboarding/reducer";
 import { validateStep } from "@/lib/onboarding/schemas";
+import { isSkippableStep, isStepSkipped, remainingSkippableSteps } from "@/lib/onboarding/skips";
 import {
   ONBOARDING_ACTIONS,
   ONBOARDING_STEP_IDS,
@@ -50,6 +52,7 @@ export function RedlineOnboarding({
   snippet: string;
 }) {
   const copy = dict.onboarding;
+  const router = useRouter();
   const [serverInitial] = useState(initial);
   const [state, dispatch] = useReducer(
     onboardingReducer,
@@ -58,6 +61,7 @@ export function RedlineOnboarding({
       furthestId: initial.furthestId,
       data: initial.data,
       status: initial.status,
+      skips: initial.skips,
     }),
   );
   const [sessionKey, setSessionKey] = useState(initial.sessionKey);
@@ -69,6 +73,7 @@ export function RedlineOnboarding({
   const [boundaryNonce, setBoundaryNonce] = useState(0);
   const queue = useRef<OnboardingLogEvent[]>([]);
   const revisionRef = useRef(initial.revision);
+  const holdSave = useRef(false);
   const tenantId = initial.tenantId;
   const sessionRef = useRef({
     sessionKey: initial.sessionKey,
@@ -77,6 +82,7 @@ export function RedlineOnboarding({
     data: initial.data,
     furthestId: initial.furthestId,
     status: initial.status,
+    skips: initial.skips,
   });
 
   function progressNow(): PersistedOnboarding {
@@ -90,6 +96,7 @@ export function RedlineOnboarding({
       furthestId: sessionRef.current.furthestId,
       status: sessionRef.current.status,
       data: sessionRef.current.data,
+      skips: sessionRef.current.skips,
       updatedAt: new Date().toISOString(),
     };
   }
@@ -123,6 +130,7 @@ export function RedlineOnboarding({
       furthestId: chosen.furthestId,
       data: chosen.data,
       status: chosen.status,
+      skips: chosen.skips,
     };
     // localStorage is read after mount so the server render and the first client render match.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -134,6 +142,7 @@ export function RedlineOnboarding({
       furthestId: chosen.furthestId,
       data: chosen.data,
       status: chosen.status,
+      skips: chosen.skips,
     });
     setReady(true);
   }, [serverInitial]);
@@ -146,11 +155,12 @@ export function RedlineOnboarding({
       furthestId: state.furthestId,
       data: state.data,
       status: state.status,
+      skips: state.skips,
     };
   }, [sessionKey, correlationId, state]);
 
   useEffect(() => {
-    if (!ready || !sessionKey || !correlationId) return;
+    if (!ready || !sessionKey || !correlationId || holdSave.current) return;
     const progress: PersistedOnboarding = {
       version: 1,
       tenantId,
@@ -161,6 +171,7 @@ export function RedlineOnboarding({
       furthestId: state.furthestId,
       status: state.status,
       data: state.data,
+      skips: state.skips,
       updatedAt: new Date().toISOString(),
     };
     writeStoredProgress(window.localStorage, progress);
@@ -182,6 +193,7 @@ export function RedlineOnboarding({
               furthestId: latest.furthestId,
               status: latest.status,
               data: latest.data,
+              skips: latest.skips,
               updatedAt: new Date().toISOString(),
             },
             requestId: createRequestId(),
@@ -257,6 +269,118 @@ export function RedlineOnboarding({
       logFailure(failureFrom(error), ONBOARDING_ACTIONS.checkout, requestId);
     } finally {
       setPending(false);
+    }
+  }
+
+  async function saveProgress(progress: PersistedOnboarding) {
+    writeStoredProgress(window.localStorage, progress);
+    const result = await saveOnboardingAction({ progress, requestId: createRequestId() });
+    if (result.stale) {
+      revisionRef.current = result.revision;
+      const retry = await saveOnboardingAction({
+        progress: { ...progress, revision: result.revision, updatedAt: new Date().toISOString() },
+        requestId: createRequestId(),
+      });
+      if (!retry.stale) revisionRef.current = retry.revision;
+      setStored(retry.stored);
+      return;
+    }
+    revisionRef.current = result.revision;
+    setStored(result.stored);
+  }
+
+  function handleSkip() {
+    if (!isSkippableStep(state.stepId)) return;
+    const at = new Date().toISOString();
+    const next = onboardingReducer(state, { type: "skip", at });
+    if (next === state) return;
+    emit(
+      stamp({
+        type: "step.skip",
+        severity: "info",
+        occurredAt: "",
+        correlationId: "",
+        sessionKey: "",
+        userId: "",
+        tenantId: "",
+        stepId: state.stepId,
+        action: ONBOARDING_ACTIONS.skip,
+        fromStepId: state.stepId,
+        toStepId: next.stepId,
+        skippedAt: at,
+        validation: "skipped",
+      }),
+    );
+    dispatch({ type: "skip", at });
+  }
+
+  async function handleSkipAll() {
+    if (!isSkippableStep(state.stepId)) return;
+    const at = new Date().toISOString();
+    const next = onboardingReducer(state, { type: "skipAll", at });
+    if (next === state) return;
+    const skippedStepIds = remainingSkippableSteps(state.stepId);
+    emit(
+      stamp({
+        type: "step.skipAll",
+        severity: "info",
+        occurredAt: "",
+        correlationId: "",
+        sessionKey: "",
+        userId: "",
+        tenantId: "",
+        stepId: state.stepId,
+        action: ONBOARDING_ACTIONS.skipAll,
+        fromStepId: state.stepId,
+        toStepId: "checkout",
+        skippedStepIds,
+        skipAllAt: at,
+        validation: "skipped",
+      }),
+    );
+    holdSave.current = true;
+    setPending(true);
+    dispatch({ type: "skipAll", at });
+    try {
+      await saveProgress({
+        version: 1,
+        tenantId,
+        revision: revisionRef.current,
+        sessionKey: sessionRef.current.sessionKey,
+        correlationId: sessionRef.current.correlationId,
+        stepId: next.stepId,
+        furthestId: next.furthestId,
+        status: next.status,
+        data: next.data,
+        skips: next.skips,
+        updatedAt: at,
+      });
+    } catch (error) {
+      logFailure(failureFrom(error), ONBOARDING_ACTIONS.skipAll, createRequestId());
+      writeStoredProgress(window.localStorage, {
+        version: 1,
+        tenantId,
+        revision: revisionRef.current,
+        sessionKey: sessionRef.current.sessionKey,
+        correlationId: sessionRef.current.correlationId,
+        stepId: next.stepId,
+        furthestId: next.furthestId,
+        status: next.status,
+        data: next.data,
+        skips: next.skips,
+        updatedAt: at,
+      });
+    } finally {
+      const batch = queue.current.splice(0, 20);
+      if (batch.length > 0) {
+        try {
+          await appendOnboardingLogsAction(batch);
+        } catch {
+          queue.current.unshift(...batch);
+        }
+      }
+      setPending(false);
+      router.push("/dashboard");
     }
   }
 
@@ -407,6 +531,7 @@ export function RedlineOnboarding({
     label: copy.steps[id].label,
     description: copy.steps[id].description,
     badge: isComingSoonStep(id) ? copy.soon : undefined,
+    skippedLabel: isStepSkipped(state.skips, id) ? copy.skipped : undefined,
   }));
   const stepProps = { data: state.data, errors: state.errors, copy, dict, onPatch };
   let body = <PlanStep {...stepProps} />;
@@ -438,6 +563,13 @@ export function RedlineOnboarding({
         .replaceAll("{current}", String(stepIndex(state.stepId) + 1))
         .replaceAll("{total}", String(ONBOARDING_STEP_IDS.length))}
       savedLabel={savedLabel}
+      notice={isStepSkipped(state.skips, state.stepId) ? copy.skippedNote : undefined}
+      skipLabel={copy.skip}
+      onSkip={handleSkip}
+      showSkip={isSkippableStep(state.stepId)}
+      skipAllLabel={copy.skipAll}
+      onSkipAll={() => void handleSkipAll()}
+      showSkipAll={isSkippableStep(state.stepId)}
     >
       <StepErrorBoundary
         key={`${state.stepId}:${boundaryNonce}`}

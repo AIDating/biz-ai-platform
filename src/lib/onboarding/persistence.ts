@@ -1,11 +1,13 @@
 import { isMarketingPlatform, type MarketingPlatform } from "@/lib/marketing-platforms";
 import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS, type ToneKey } from "@/lib/services";
 import { defaultOnboardingData, defaultOpenings } from "@/lib/onboarding/defaults";
+import { emptyOnboardingSkips, normalizeOnboardingSkips } from "@/lib/onboarding/skips";
 import {
   isOnboardingStepId,
   laterStep,
   type CatalogDraftItem,
   type OnboardingData,
+  type OnboardingSkips,
   type OnboardingStatus,
   type OnboardingStepId,
   type OpeningDraft,
@@ -28,6 +30,8 @@ export type PersistedOnboarding = {
   furthestId: OnboardingStepId;
   status: OnboardingStatus;
   data: OnboardingData;
+  /** Which steps were skipped, and when skip-all was used. Lives in the draft JSON. */
+  skips: OnboardingSkips;
   updatedAt: string;
 };
 
@@ -229,6 +233,18 @@ export function normalizeOnboardingData(value: unknown): OnboardingData {
   };
 }
 
+/** Draft JSON keeps section fields and the skip record together. Older rows have no skips. */
+export function draftDataJson(progress: Pick<PersistedOnboarding, "data" | "skips">): string {
+  return JSON.stringify({ ...progress.data, skips: normalizeOnboardingSkips(progress.skips) });
+}
+
+function skipsFromDraft(record: Record<string, unknown>): OnboardingSkips {
+  if (record.skips !== undefined) return normalizeOnboardingSkips(record.skips);
+  const data = asRecord(record.data);
+  if (data?.skips !== undefined) return normalizeOnboardingSkips(data.skips);
+  return emptyOnboardingSkips();
+}
+
 export function parsePersisted(raw: unknown): PersistedOnboarding | null {
   let value = raw;
   if (typeof raw === "string") {
@@ -261,6 +277,7 @@ export function parsePersisted(raw: unknown): PersistedOnboarding | null {
     furthestId,
     status: record.status === "ready_for_checkout" ? "ready_for_checkout" : "draft",
     data: normalizeOnboardingData(record.data),
+    skips: skipsFromDraft(record),
     updatedAt: record.updatedAt,
   };
 }

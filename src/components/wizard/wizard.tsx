@@ -7,6 +7,7 @@ export type WizardStep = {
   label: string;
   description: string;
   badge?: string;
+  skippedLabel?: string;
 };
 
 export function Wizard({
@@ -23,6 +24,13 @@ export function Wizard({
   pending,
   progressLabel,
   savedLabel,
+  notice,
+  skipLabel,
+  onSkip,
+  showSkip,
+  skipAllLabel,
+  onSkipAll,
+  showSkipAll,
 }: {
   steps: readonly WizardStep[];
   currentId: string;
@@ -37,6 +45,13 @@ export function Wizard({
   pending?: boolean;
   progressLabel: string;
   savedLabel?: string;
+  notice?: string;
+  skipLabel?: string;
+  onSkip?: () => void;
+  showSkip?: boolean;
+  skipAllLabel?: string;
+  onSkipAll?: () => void;
+  showSkipAll?: boolean;
 }) {
   const currentIndex = Math.max(0, steps.findIndex((step) => step.id === currentId));
   const current = steps[currentIndex];
@@ -67,6 +82,7 @@ export function Wizard({
                     {step.badge ? ` · ${step.badge}` : ""}
                   </span>
                   <span className="text-sm font-medium">{step.label}</span>
+                  {step.skippedLabel ? <span className="text-[11px] text-muted-foreground">{step.skippedLabel}</span> : null}
                 </button>
               </li>
             );
@@ -76,10 +92,23 @@ export function Wizard({
       <section className="border border-[#ececec] border-t-2 border-t-[#E10600] bg-white p-5 sm:p-6">
         <h2 className="font-display text-3xl">{current?.label}</h2>
         {current?.description ? <p className="mt-2 text-sm text-muted-foreground">{current.description}</p> : null}
+        {notice ? <p className="mt-3 text-sm text-muted-foreground">{notice}</p> : null}
         <div className="mt-6">{children}</div>
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-muted-foreground">{savedLabel}</div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-xs text-muted-foreground">{savedLabel}</div>
+            {showSkipAll && onSkipAll && skipAllLabel ? (
+              <button
+                type="button"
+                onClick={onSkipAll}
+                disabled={pending}
+                className="h-11 px-2 text-sm font-medium underline disabled:opacity-50"
+              >
+                {skipAllLabel}
+              </button>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
             {showBack ? (
               <button
                 type="button"
@@ -87,6 +116,16 @@ export function Wizard({
                 className="h-11 border border-[#dedede] bg-white px-4 text-sm font-medium"
               >
                 {backLabel}
+              </button>
+            ) : null}
+            {showSkip && onSkip && skipLabel ? (
+              <button
+                type="button"
+                onClick={onSkip}
+                disabled={pending}
+                className="h-11 border border-[#dedede] bg-white px-4 text-sm font-medium disabled:opacity-50"
+              >
+                {skipLabel}
               </button>
             ) : null}
             <button

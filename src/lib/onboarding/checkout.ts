@@ -1,6 +1,6 @@
 import { PLAN_MONTHLY_PENCE, type PlanId } from "@/lib/billing";
 import { validateAll } from "@/lib/onboarding/schemas";
-import type { OnboardingData } from "@/lib/onboarding/types";
+import type { OnboardingData, OnboardingSkips } from "@/lib/onboarding/types";
 
 export const CHECKOUT_CURRENCY = "GBP" as const;
 export const CHECKOUT_INTERVAL = "month" as const;
@@ -52,9 +52,13 @@ export interface CheckoutHandoff {
   prepare(payload: CheckoutPayload): Promise<CheckoutHandoffResult>;
 }
 
-export function buildCheckoutPayload(input: { tenantId: string; data: OnboardingData }): CheckoutPayload | null {
+export function buildCheckoutPayload(input: {
+  tenantId: string;
+  data: OnboardingData;
+  skips?: OnboardingSkips;
+}): CheckoutPayload | null {
   if (!input.tenantId.trim()) return null;
-  const valid = validateAll(input.data);
+  const valid = validateAll(input.data, input.skips);
   if (!valid.ok) return null;
   const planId = input.data.plan.planId;
   if (planId !== "business" && planId !== "premium") return null;

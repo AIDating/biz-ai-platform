@@ -1,4 +1,5 @@
 import { summarizeForLog } from "@/lib/onboarding/redact";
+import { isSkippableStep, type SkippableStepId } from "@/lib/onboarding/skips";
 import {
   isOnboardingStepId,
   type OnboardingActionName,
@@ -12,6 +13,8 @@ export const LOG_EVENT_TYPES = [
   "step.transition",
   "step.validation",
   "step.submit",
+  "step.skip",
+  "step.skipAll",
   "api.request",
   "api.response",
   "step.error",
@@ -88,10 +91,33 @@ export type StepErrorEvent = LogContext & {
   stateSnapshot: unknown;
 };
 
+export type StepSkipEvent = LogContext & {
+  type: "step.skip";
+  severity: "info";
+  action: string;
+  fromStepId: SkippableStepId;
+  toStepId: OnboardingStepId;
+  skippedAt: string;
+  validation: "skipped";
+};
+
+export type StepSkipAllEvent = LogContext & {
+  type: "step.skipAll";
+  severity: "info";
+  action: string;
+  fromStepId: SkippableStepId;
+  toStepId: "checkout";
+  skippedStepIds: SkippableStepId[];
+  skipAllAt: string;
+  validation: "skipped";
+};
+
 export type OnboardingLogEvent =
   | StepTransitionEvent
   | StepValidationEvent
   | StepSubmitEvent
+  | StepSkipEvent
+  | StepSkipAllEvent
   | ApiRequestEvent
   | ApiResponseEvent
   | StepErrorEvent;
@@ -100,6 +126,8 @@ const SEVERITY_FOR_TYPE: Record<LogEventType, readonly LogSeverity[]> = {
   "step.transition": ["info"],
   "step.validation": ["info", "warn"],
   "step.submit": ["info"],
+  "step.skip": ["info"],
+  "step.skipAll": ["info"],
   "api.request": ["info"],
   "api.response": ["info", "warn", "error"],
   "step.error": ["error"],
@@ -155,6 +183,15 @@ export function prepareLogEvent(event: OnboardingLogEvent): OnboardingLogEvent {
       return { ...event, fieldErrors: fieldErrorMap(event.fieldErrors) };
     case "step.submit":
       return { ...event, action: event.action.slice(0, 80), data: summarizeForLog(event.data) };
+    case "step.skip":
+      return { ...event, action: event.action.slice(0, 80), skippedAt: event.skippedAt.slice(0, 40) };
+    case "step.skipAll":
+      return {
+        ...event,
+        action: event.action.slice(0, 80),
+        skipAllAt: event.skipAllAt.slice(0, 40),
+        skippedStepIds: event.skippedStepIds.filter(isSkippableStep).slice(0, 9),
+      };
     case "api.request":
       return {
         ...event,
@@ -244,6 +281,51 @@ export function parseLogEvent(raw: unknown): OnboardingLogEvent | null {
       severity: "info",
       action: text(record.action, 80),
       data: record.data ?? null,
+    };
+  }
+
+  if (type === "step.skip") {
+    const fromStepId = record.fromStepId;
+    const toStepId = record.toStepId;
+    const skippedAt = text(record.skippedAt, 40);
+    if (typeof fromStepId !== "string" || !isOnboardingStepId(fromStepId) || !isSkippableStep(fromStepId)) return null;
+    if (typeof toStepId !== "string" || !isOnboardingStepId(toStepId)) return null;
+    if (Number.isNaN(Date.parse(skippedAt))) return null;
+    return {
+      ...base,
+      type,
+      severity: "info",
+      action: text(record.action, 80),
+      fromStepId,
+      toStepId,
+      skippedAt,
+      validation: "skipped",
+    };
+  }
+
+  if (type === "step.skipAll") {
+    const fromStepId = record.fromStepId;
+    const skippedAt = text(record.skipAllAt, 40);
+    if (typeof fromStepId !== "string" || !isOnboardingStepId(fromStepId) || !isSkippableStep(fromStepId)) return null;
+    if (record.toStepId !== "checkout") return null;
+    if (Number.isNaN(Date.parse(skippedAt))) return null;
+    if (!Array.isArray(record.skippedStepIds) || record.skippedStepIds.length === 0) return null;
+    const skippedStepIds: SkippableStepId[] = [];
+    for (const id of record.skippedStepIds) {
+      if (typeof id !== "string" || !isOnboardingStepId(id) || !isSkippableStep(id)) return null;
+      if (!skippedStepIds.includes(id)) skippedStepIds.push(id);
+    }
+    if (skippedStepIds.length === 0 || skippedStepIds.length > 9) return null;
+    return {
+      ...base,
+      type,
+      severity: "info",
+      action: text(record.action, 80),
+      fromStepId,
+      toStepId: "checkout",
+      skippedStepIds,
+      skipAllAt: skippedAt,
+      validation: "skipped",
     };
   }
 
@@ -393,7 +475,14 @@ export function summarizeStoredLog(row: StoredLogRow): LogRowSummary {
     errorCode: record && "errorCode" in record ? record.errorCode : "",
     componentPath: record && record.type === "step.error" ? record.componentPath : "",
     validation: record && "validation" in record ? record.validation : "",
-    transition: record && record.type === "step.transition" ? record.transition : "",
+    transition:
+      record && record.type === "step.transition"
+        ? record.transition
+        : record?.type === "step.skip"
+          ? "skip"
+          : record?.type === "step.skipAll"
+            ? "skipAll"
+            : "",
     detail: row.payloadJson.slice(0, MAX_DETAIL),
   };
 }
