@@ -51,12 +51,19 @@ Before the live site can sign people in and store bookings:
 3. In the Vercel project env vars, set at least:
    - `DATABASE_URL` — the Postgres connection string
    - `SESSION_SECRET` — a long random string
+   - `CRON_SECRET` — a long random string. Required so the daily appointment purge accepts Vercel Cron.
    - optional: `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`
 4. After the first deploy, run migrations against that database (`npx prisma db push` with the production `DATABASE_URL`, then seed if you want the demo salons).
 
 SQLite (`file:./dev.db`) is for local runs only. Vercel’s filesystem is not a durable database.
 
 Session cookies use `Secure` automatically when `VERCEL=1` (HTTPS). Local `npm run start` over plain HTTP keeps them non-Secure so login still works on `127.0.0.1`.
+
+## Appointment retention
+
+Appointments stay for three calendar months after `startsAt`, then the daily job removes them. Vercel Cron calls `GET /api/cron/appointment-retention` every day at 04:00 UTC (`0 4 * * *` in `vercel.json`). The cutoff is that same UTC time minus three calendar months. A start earlier than the cutoff is deleted. A start equal to the cutoff stays until a later run moves the cutoff past it. Deletion runs in batches and removes `Appointment` rows only.
+
+Set `CRON_SECRET` on the Vercel project for Production. Vercel sends `Authorization: Bearer <CRON_SECRET>` with the cron request. The handler accepts that exact value. A missing or different value gets 401, and the purge does not run.
 
 ## Embed the widget
 
@@ -140,12 +147,19 @@ Folosiți **Publish** în Cursor sau conectați repo-ul în Vercel.
 3. În variabilele de mediu Vercel puneți cel puțin:
    - `DATABASE_URL` — connection string Postgres
    - `SESSION_SECRET` — șir lung aleator
+   - `CRON_SECRET` — șir lung aleator. Obligatoriu ca ștergerea zilnică a programărilor să accepte Vercel Cron.
    - opțional: `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`
 4. După primul deploy, rulați migrările pe acea bază (`npx prisma db push` cu `DATABASE_URL` de producție, apoi seed dacă vreți saloanele demo).
 
 SQLite (`file:./dev.db`) e doar pentru local. Pe Vercel filesystem-ul nu e bază de date.
 
 Cookie-urile de sesiune sunt `Secure` automat când `VERCEL=1` (HTTPS). Local, pe HTTP, rămân fără Secure ca să meargă loginul pe `127.0.0.1`.
+
+## Păstrarea programărilor
+
+Programările rămân trei luni calendaristice după `startsAt`, apoi jobul zilnic le șterge. Vercel Cron apelează `GET /api/cron/appointment-retention` în fiecare zi la 04:00 UTC (`0 4 * * *` în `vercel.json`). Limita este acel moment UTC minus trei luni calendaristice. O programare cu începutul înainte de limită este ștearsă. Una cu începutul exact pe limită rămâne până când o rulare ulterioară mută limita. Ștergerea se face în loturi și elimină doar rândurile `Appointment`.
+
+Setați `CRON_SECRET` în proiectul Vercel, pentru Production. Vercel trimite `Authorization: Bearer <CRON_SECRET>` cu cererea cron. Handlerul acceptă exact acea valoare. Dacă lipsește sau diferă, răspunsul este 401 și ștergerea nu pornește.
 
 ## Widgetul
 
