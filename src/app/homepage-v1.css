@@ -840,10 +840,11 @@ html:has(.rl-v1).demo-locked body{overflow:hidden}
 .rl-v1 .rl-locale-switch button.is-current{box-shadow:inset 0 -2px 0 #e10600}
 .rl-v1 .rl-locale-switch button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 .rl-v1 .rl-locale-switch:hover{background:#000}
-@media (max-width:340px){
-  .rl-v1 .header-inner{height:auto;min-height:72px;padding-block:8px;align-items:center}
-  .rl-v1 .header-cta{flex-direction:column;align-items:flex-end;gap:0}
-  .rl-v1 .header-cta .rl-locale{order:-1}
-  .rl-v1 .site-header .header-cta .btn-ghost{min-height:32px;padding:2px 4px 0;font-size:13px}
+/* Phones: login sits in the old signup slot, with RO/EN directly under it. */
+@media (max-width:640px){
+  .rl-v1 .header-inner{height:auto;min-height:72px;padding-block:8px;align-items:center;gap:12px}
+  .rl-v1 .header-cta{flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0}
+  .rl-v1 .site-header .logo,
+  .rl-v1 .site-header .header-cta .btn{flex-shrink:0}
 }
 body:has(.rl-v1)::before{display:none}
