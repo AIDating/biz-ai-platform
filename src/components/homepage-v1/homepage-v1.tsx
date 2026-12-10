@@ -37,7 +37,7 @@ export function HomepageV1({
       {loggedIn ? (
         <Link className="btn btn-dark" href="/dashboard">{dict.nav.dashboard}</Link>
       ) : (
-        <Link className="btn btn-ghost" href="/login">{dict.nav.login}</Link>
+        <Link className="btn btn-red" href="/login">{dict.nav.login}</Link>
       )}
       <div className="rl-locale"><LocaleSwitch locale={locale} label={dict.localeLabel} prominent /></div>
     </div>

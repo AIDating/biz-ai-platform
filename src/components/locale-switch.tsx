@@ -8,7 +8,7 @@ export function LocaleSwitch({
 }: {
   locale: Locale;
   label: string;
-  /** Dark header control. Text links stay the default everywhere else. */
+  /** Outlined header control. Text links stay the default everywhere else. */
   prominent?: boolean;
 }) {
   const classFor = (code: Locale) =>
@@ -25,14 +25,14 @@ export function LocaleSwitch({
       className={prominent ? "rl-locale-switch" : "flex items-center gap-4 text-[11px] font-medium tracking-[0.16em]"}
       aria-label={label}
     >
-      <form action={setLocale.bind(null, "ro")}>
-        <button type="submit" className={classFor("ro")} aria-pressed={locale === "ro"}>
-          RO
-        </button>
-      </form>
       <form action={setLocale.bind(null, "en")}>
         <button type="submit" className={classFor("en")} aria-pressed={locale === "en"}>
           EN
+        </button>
+      </form>
+      <form action={setLocale.bind(null, "ro")}>
+        <button type="submit" className={classFor("ro")} aria-pressed={locale === "ro"}>
+          RO
         </button>
       </form>
     </div>
