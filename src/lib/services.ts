@@ -445,4 +445,35 @@ export const TIMEZONES = [
   "Europe/Berlin",
 ] as const;
 
+/// Legacy list kept for older profiles and for the quick-pick chips.
 export const SLOT_LENGTHS = [15, 20, 30, 45, 60, 90] as const;
+
+/**
+ * Slot lengths a business can pick in Settings. The service keeps its duration
+ * in minutes; this value decides how the day is cut into bookable intervals.
+ * 120 and 180 stay in the list so long jobs (paint, detail, repairs) fit.
+ */
+export const BUSINESS_SLOT_PRESETS = [30, 60, 120, 180] as const;
+export type BusinessSlotPreset = (typeof BUSINESS_SLOT_PRESETS)[number];
+
+export function isBusinessSlotPreset(value: number): value is BusinessSlotPreset {
+  return (BUSINESS_SLOT_PRESETS as readonly number[]).includes(value);
+}
+
+/** Every value the settings form may store: the four presets plus the older lengths. */
+export function isAcceptedSlotMinutes(value: number) {
+  return isBusinessSlotPreset(value) || (SLOT_LENGTHS as readonly number[]).includes(value);
+}
+
+/** Falls back to the first preset so a missing or odd value never breaks the day. */
+export function normalizeSlotMinutes(value: number | null | undefined): BusinessSlotPreset {
+  if (typeof value === "number" && isBusinessSlotPreset(value)) return value;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    let best: BusinessSlotPreset = BUSINESS_SLOT_PRESETS[0];
+    for (const preset of BUSINESS_SLOT_PRESETS) {
+      if (Math.abs(preset - value) < Math.abs(best - value)) best = preset;
+    }
+    return best;
+  }
+  return BUSINESS_SLOT_PRESETS[0];
+}

@@ -71,6 +71,16 @@ In the dashboard, open Widget and copy the snippet. It looks like this:
 
 When the agent is paused, the chat says the business will reply later and stores the message.
 
+## Team and slot length
+
+Under **Services** the owner manages the team that takes bookings:
+
+- **Workers** — name, role (doctor, barber, waiter, table, other) and a weekly schedule. A weekday without a tick is a day off, so nobody is booked then.
+- **Slot length** — every business picks 30, 60, 120 or 180 minutes. The day is cut into slots of that length; services keep their own duration in minutes.
+- **Appointments** — each booking carries a worker dropdown. A worker can hold only one booking at a time, and an empty value leaves the slot business-wide.
+
+Deleting a worker keeps the appointments: they fall back to Unassigned.
+
 ## Tests
 
 ```bash
@@ -160,6 +170,16 @@ Cookie-urile de sesiune sunt `Secure` automat când `VERCEL=1` (HTTPS). Local, p
 `data-lang="en"` trece cadrul chatului în engleză. Implicit este româna.
 
 Când agentul este oprit, chatul spune că afacerea răspunde mai târziu și păstrează mesajul.
+
+## Echipă și durata intervalului
+
+În **Servicii** proprietarul își administrează echipa care preia programările:
+
+- **Lucrători** — nume, rol (doctor, frizer, ospătar, masă, altul) și program săptămânal. O zi fără bifă este zi de odihnă, deci nimeni nu primește programări atunci.
+- **Durata intervalului** — fiecare afacere alege 30, 60, 120 sau 180 de minute. Ziua este împărțită în intervale de această durată; serviciile își păstrează durata lor în minute.
+- **Programări** — fiecare programare are un dropdown cu lucrătorul. Un lucrător poate avea o singură programare la un moment dat, iar valoarea goală lasă intervalul la nivelul afacerii.
+
+Ștergerea unui lucrător păstrează programările: ele trec pe „Nealocat”.
 
 ## Teste
 

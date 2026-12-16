@@ -1,7 +1,8 @@
 import { BUSINESS_TYPES } from "@/lib/billing";
 import { z } from "zod";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
-import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS } from "@/lib/services";
+import { WORKER_ROLES } from "@/lib/booking-plan";
+import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS } from "@/lib/services";
 
 const email = z
   .string()
@@ -58,7 +59,7 @@ export const agentFormSchema = z.object({
   greeting: z.string().max(300),
   tone: z.enum(TONE_KEYS),
   customInstructions: z.string().max(4000),
-  slotMinutes: z.coerce.number().refine((value) => (SLOT_LENGTHS as readonly number[]).includes(value)),
+  slotMinutes: z.coerce.number().refine((value) => isAcceptedSlotMinutes(value)),
   timezone: z.enum(TIMEZONES),
   enabled: z.boolean(),
   services: z
@@ -96,6 +97,37 @@ export const appointmentSchema = z.object({
 export const leadStatusSchema = z.object({
   id: z.string().min(1).max(40),
   status: z.enum(["new", "handled"]),
+});
+
+/** Worker settings form: name, role, and the seven weekday rows (day off = enabled false). */
+export const workerSchema = z.object({
+  id: z.string().trim().max(40).optional(),
+  customName: z.string().trim().max(60).default(""),
+  role: z.enum(WORKER_ROLES),
+  hours: z
+    .array(
+      z.object({
+        dayOfWeek: z.number().int().min(0).max(6),
+        enabled: z.boolean(),
+        startMin: z.number().int().min(0).max(24 * 60),
+        endMin: z.number().int().min(0).max(24 * 60),
+      }),
+    )
+    .length(7)
+    .refine((hours) => new Set(hours.map((hour) => hour.dayOfWeek)).size === 7, "seven distinct days")
+    .refine(
+      (hours) => hours.every((hour) => !hour.enabled || hour.endMin > hour.startMin),
+      "end after start",
+    ),
+});
+
+export const slotPresetSchema = z.object({
+  slotMinutes: z.coerce.number().refine((value) => isAcceptedSlotMinutes(value)),
+});
+
+export const assignWorkerSchema = z.object({
+  appointmentId: z.string().trim().min(1).max(40),
+  workerId: z.string().trim().max(40).default(""),
 });
 
 export function hasReachableContact(phone: string, email: string) {

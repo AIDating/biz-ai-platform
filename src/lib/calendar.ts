@@ -1,3 +1,4 @@
+import { workerDisplayName } from "@/lib/booking-plan";
 import { formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
 import { tenantDb } from "@/lib/tenant-db";
@@ -20,6 +21,9 @@ export type CalendarAppointment = {
   service: string;
   notes: string;
   status: string;
+  /** Null means the booking sits in the business-wide slot and can take any worker. */
+  workerId: string | null;
+  workerName: string;
 };
 
 export type CalendarSlot = {
@@ -66,9 +70,15 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       status: { not: "cancelled" },
       startsAt: { gte: anchor, lt: end },
     },
+    include: { worker: true },
     orderBy: { startsAt: "asc" },
   });
   const byStart = new Map(appointments.map((item) => [item.startsAt.toISOString(), item]));
+  const workerRows = await db.worker.findMany({ orderBy: { position: "asc" } });
+  const workers = workerRows.map((worker) => ({
+    id: worker.id,
+    name: workerDisplayName(worker, locale),
+  }));
   const today = dayKey(new Date(), timezone);
   const days: CalendarDay[] = [];
 
@@ -87,7 +97,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
           startsAt: slot.startsAt.toISOString(),
           endsAt: slot.endsAt.toISOString(),
           timeLabel: formatTime(slot.startsAt, timezone, locale),
-          appointment: appointment ? toCard(appointment) : null,
+          appointment: appointment ? toCard(appointment, locale) : null,
         };
       });
     for (const appointment of appointments) {
@@ -97,7 +107,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
         startsAt: appointment.startsAt.toISOString(),
         endsAt: appointment.endsAt.toISOString(),
         timeLabel: formatTime(appointment.startsAt, timezone, locale),
-        appointment: toCard(appointment),
+        appointment: toCard(appointment, locale),
       });
     }
     daySlots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -116,6 +126,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     weekStart: dayKey(anchor, timezone),
     prevWeek: dayKey(addZonedDays(anchor, -7, timezone), timezone),
     nextWeek: dayKey(addZonedDays(anchor, 7, timezone), timezone),
+    workers,
     services: quoted.services.map((service) => ({
       name: service.name,
       priceLabel: serviceMoney(service, locale, quoted.quote.ronPerGbp).label,
@@ -141,7 +152,9 @@ function toCard(appointment: {
   service: string;
   notes: string;
   status: string;
-}): CalendarAppointment {
+  workerId: string | null;
+  worker?: { customName: string; position: number } | null;
+}, locale: "ro" | "en"): CalendarAppointment {
   return {
     id: appointment.id,
     clientName: appointment.clientName,
@@ -150,5 +163,7 @@ function toCard(appointment: {
     service: appointment.service,
     notes: appointment.notes,
     status: appointment.status,
+    workerId: appointment.workerId,
+    workerName: appointment.worker ? workerDisplayName(appointment.worker, locale) : "",
   };
 }
