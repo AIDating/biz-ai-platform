@@ -125,6 +125,25 @@ export const slotPresetSchema = z.object({
   slotMinutes: z.coerce.number().refine((value) => isAcceptedSlotMinutes(value)),
 });
 
+/** WhatsApp Cloud API credentials. Empty secrets keep the stored value. */
+export const whatsAppChannelSchema = z.object({
+  wabaId: z.string().trim().max(60).default(""),
+  phoneNumberId: z.string().trim().max(60).default(""),
+  displayPhoneNumber: z.string().trim().max(40).default(""),
+  accessToken: z.string().trim().max(600).default(""),
+  appSecret: z.string().trim().max(200).default(""),
+  verifyToken: z.string().trim().max(200).default(""),
+  enabled: z.boolean(),
+});
+
+/** Twilio-compatible voice credentials. */
+export const phoneChannelSchema = z.object({
+  accountSid: z.string().trim().max(80).default(""),
+  phoneNumber: z.string().trim().max(40).default(""),
+  authToken: z.string().trim().max(200).default(""),
+  enabled: z.boolean(),
+});
+
 export const assignWorkerSchema = z.object({
   appointmentId: z.string().trim().min(1).max(40),
   workerId: z.string().trim().max(40).default(""),

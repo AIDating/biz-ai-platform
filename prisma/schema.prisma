@@ -38,6 +38,7 @@ model Tenant {
   aiVideoJobs      AiVideoJob[]
   onboardingDraft  OnboardingDraft?
   onboardingLogs   OnboardingLogEvent[]
+  channelEvents    ChannelEvent[]
 
   /// Platform plan: business = RedLine Business Store (£99), premium = RedLine Premium Services (£199).
   /// Legacy "start" (£49) rows are treated as Business Store in code (see normalizePlan).
@@ -239,6 +240,26 @@ model WorkerHours {
 
   @@unique([workerId, dayOfWeek])
   @@index([tenantId])
+}
+
+/// One inbound event from a messaging or telephony provider.
+/// externalId is the provider id (a WhatsApp message id, a call turn) and keeps
+/// retries from creating the same booking twice.
+model ChannelEvent {
+  id         String   @id @default(cuid())
+  tenantId   String
+  channel    String
+  externalId String
+  /// message | call | status
+  kind       String   @default("message")
+  /// received | replied | ignored | failed
+  status     String   @default("received")
+  detail     String   @default("")
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, channel, externalId])
+  @@index([tenantId, createdAt])
 }
 
 /// Per-channel connection for a later phase. Rows are created disabled.

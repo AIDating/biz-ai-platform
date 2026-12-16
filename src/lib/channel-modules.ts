@@ -2,7 +2,7 @@ import type { Dictionary } from "@/i18n/ro";
 
 /**
  * Dashboard structure for the WhatsApp and Phone AI modules.
- * Routes and labels only; no integration is implemented at this stage.
+ * Routes and labels; the adapters live in src/lib/channels.
  */
 export type ChannelModuleId = "whatsapp" | "phoneAi";
 
@@ -17,7 +17,7 @@ export const CHANNEL_MODULE_ROOTS: Record<ChannelModuleId, string> = {
   phoneAi: "/dashboard/phone-ai",
 };
 
-/** Page where the owner learns what is needed to connect the module. */
+/** Page where the owner enters the credentials and copies the webhook URL. */
 export const CHANNEL_SETUP_HREFS: Record<ChannelModuleId, string> = {
   whatsapp: "/dashboard/whatsapp/settings",
   phoneAi: "/dashboard/phone-ai/voice",

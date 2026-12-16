@@ -1,6 +1,8 @@
 import { CircleDashed } from "lucide-react";
 import Link from "next/link";
 
+import { disconnectChannelAction } from "@/app/dashboard/actions";
+import { ChannelConnectForm } from "@/components/channels/channel-connect-form";
 import { ConnectionStatus, type IntegrationRecordState } from "@/components/channels/connection-status";
 import { EmptyState } from "@/components/channels/empty-state";
 import { SectionTabs } from "@/components/channels/section-tabs";
@@ -9,7 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDictionary } from "@/i18n";
+import { requestBaseUrl } from "@/lib/base-url";
 import { requireUser } from "@/lib/auth";
+import { readChannelStats } from "@/lib/channels/stats";
+import { readChannelConfig } from "@/lib/channels/store";
 import {
   CHANNEL_INTEGRATION_KEYS,
   CHANNEL_MODULE_ROOTS,
@@ -43,15 +48,19 @@ export async function ChannelModuleLayout({
   module: ChannelModuleId;
   children: React.ReactNode;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const dict = await getDictionary();
   const copy = module === "whatsapp" ? dict.whatsapp : dict.phoneAi;
+  const config = await readChannelConfig(user.tenantId, CHANNEL_INTEGRATION_KEYS[module]);
+  const connected = config.enabled;
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="max-w-3xl">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-4xl">{copy.title}</h1>
-          <Badge tone="warn">{dict.channels.notConnected}</Badge>
+          <Badge tone={connected ? "good" : "warn"}>
+            {connected ? dict.channels.connect.statusOn : dict.channels.notConnected}
+          </Badge>
         </div>
         <p className="mt-2 max-w-2xl text-muted-foreground">{copy.subtitle}</p>
       </div>
@@ -73,23 +82,24 @@ export async function ChannelOverview({ module }: { module: ChannelModuleId }) {
   const recordStateLabel =
     record === "enabled" ? c.recordEnabled : record === "disabled" ? c.recordDisabled : c.recordMissing;
   const setupHref = CHANNEL_SETUP_HREFS[module];
-  const stats =
+  const stats: { key: string; label: string }[] =
     module === "whatsapp"
       ? [
-          dict.whatsapp.stats.conversations,
-          dict.whatsapp.stats.messages,
-          dict.whatsapp.stats.contacts,
-          dict.whatsapp.stats.campaigns,
+          { key: "conversations", label: dict.whatsapp.stats.conversations },
+          { key: "messages", label: dict.whatsapp.stats.messages },
+          { key: "contacts", label: dict.whatsapp.stats.contacts },
+          { key: "campaigns", label: dict.whatsapp.stats.campaigns },
         ]
       : [
-          dict.phoneAi.stats.total,
-          dict.phoneAi.stats.aiHandled,
-          dict.phoneAi.stats.transferred,
-          dict.phoneAi.stats.missed,
-          dict.phoneAi.stats.avgDuration,
-          dict.phoneAi.stats.bookings,
-          dict.phoneAi.stats.autoResolution,
+          { key: "total", label: dict.phoneAi.stats.total },
+          { key: "aiHandled", label: dict.phoneAi.stats.aiHandled },
+          { key: "transferred", label: dict.phoneAi.stats.transferred },
+          { key: "missed", label: dict.phoneAi.stats.missed },
+          { key: "avgDuration", label: dict.phoneAi.stats.avgDuration },
+          { key: "bookings", label: dict.phoneAi.stats.bookings },
+          { key: "autoResolution", label: dict.phoneAi.stats.autoResolution },
         ];
+  const values = await readChannelStats(user.tenantId, module === "whatsapp" ? "whatsapp" : "phone");
   const sections = channelSections(module, dict).filter((section) => section.id !== "overview");
   const sectionCopy = module === "whatsapp" ? dict.whatsapp.sections : dict.phoneAi.sections;
   const sectionsTitle = module === "whatsapp" ? dict.whatsapp.sectionsTitle : dict.phoneAi.sectionsTitle;
@@ -108,8 +118,8 @@ export async function ChannelOverview({ module }: { module: ChannelModuleId }) {
       />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((label) => (
-          <StatCard key={label} label={label} hint={c.noDataHint} />
+        {stats.map((stat) => (
+          <StatCard key={stat.key} label={stat.label} value={values[stat.key] ?? null} hint={c.noDataHint} />
         ))}
       </section>
 
@@ -216,11 +226,14 @@ function CredentialChecklist({ title, items, stateLabel }: { title: string; item
   );
 }
 
-/** Integration settings (WhatsApp) / Voice settings (Phone AI): explains required credentials, no form. */
+/** WhatsApp settings / Phone AI voice: real credentials, webhook URL, on-off. */
 export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) {
   const user = await requireUser();
   const dict = await getDictionary();
-  const record = await readIntegrationRecord(user.tenantId, module);
+  const baseUrl = await requestBaseUrl();
+  const channel = CHANNEL_INTEGRATION_KEYS[module];
+  const config = await readChannelConfig(user.tenantId, channel);
+  const record = config.enabled ? "enabled" : config.updatedAt ? "disabled" : "missing";
   const c = dict.channels;
   const recordStateLabel =
     record === "enabled" ? c.recordEnabled : record === "disabled" ? c.recordDisabled : c.recordMissing;
@@ -237,10 +250,15 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
           dict.phoneAi.credentials.accountSid,
           dict.phoneAi.credentials.apiKey,
           dict.phoneAi.credentials.phoneNumber,
-          dict.phoneAi.credentials.voiceProvider,
         ];
   const pageTitle = module === "whatsapp" ? dict.whatsapp.tabs.settings : dict.phoneAi.tabs.voice;
   const pageBody = module === "whatsapp" ? dict.whatsapp.settingsExtra : dict.phoneAi.settingsExtra;
+  const webhookUrl = `${baseUrl}/api/channels/${channel}/${user.publicKey}`;
+  const lastEvent = await tenantDb(user.tenantId).channelEvent.findFirst({
+    where: { channel },
+    orderBy: { createdAt: "desc" },
+    select: { kind: true, status: true, createdAt: true },
+  });
 
   return (
     <div className="space-y-6">
@@ -259,6 +277,36 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
         recordNote={c.recordNote}
       />
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">{c.connect.title}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <ChannelConnectForm
+            channel={channel}
+            dict={dict}
+            webhookUrl={webhookUrl}
+            fields={config.fields}
+            secretHints={config.secretHints}
+            enabled={config.enabled}
+          />
+          <p className="text-xs text-muted-foreground">{c.secureNote}</p>
+          <div className="flex flex-wrap items-center gap-3 border-t pt-3">
+            <p className="text-xs text-muted-foreground">
+              {c.connect.lastEvent}: {lastEvent ? `${lastEvent.kind} · ${lastEvent.status}` : c.connect.noEvent}
+            </p>
+            {config.updatedAt ? (
+              <form action={disconnectChannelAction}>
+                <input type="hidden" name="channel" value={channel} />
+                <Button type="submit" size="sm" variant="ghost">
+                  {c.connect.disconnect}
+                </Button>
+              </form>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <CredentialChecklist title={c.credentialsTitle} items={credentials} stateLabel={c.checkLater} />
         <Card>
@@ -267,7 +315,7 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">{c.secureNote}</p>
-            <p className="border-l-2 border-[#e10600] pl-3 text-sm">{c.noFormNote}</p>
+            <p className="border-l-2 border-[#e10600] pl-3 text-sm">{c.checklistTitle}</p>
           </CardContent>
         </Card>
       </div>

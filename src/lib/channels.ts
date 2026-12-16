@@ -1,8 +1,11 @@
 /**
- * Channel seam. Phase 1 implements web_widget only.
- * Later adapters (WhatsApp, phone, TikTok, Facebook, Instagram, YouTube, Google Ads) translate
- * their webhooks into InboundMessage and call handleInbound(). Replies go
- * back out through ChannelAdapter.send. No adapter here publishes or spends.
+ * Channel seam.
+ *
+ * Implemented: web_widget, dashboard, whatsapp (Cloud API) and phone
+ * (Twilio-compatible voice). Both adapters live in src/lib/channels, translate
+ * their provider payloads into handleInbound() calls, and answer with the
+ * tenant's own credentials. TikTok, Facebook, Instagram, YouTube and Google Ads
+ * are still marketing-only placeholders; none of them publishes or spends.
  */
 export const CHANNELS = [
   "web_widget",
