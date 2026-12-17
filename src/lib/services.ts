@@ -84,6 +84,54 @@ export function formatStoredDetail(service: Pick<ServiceItem, "durationMin" | "p
   return parts.join(" · ").slice(0, 160);
 }
 
+const NOT_LETTER = String.raw`(?!\p{L})`;
+
+/** Duration only at the start of a stored detail, so a later note cannot replace it. */
+function leadingDuration(detail: string): { minutes: number; index: number; length: number } | null {
+  const patterns: { pattern: RegExp; minutes: (match: RegExpExecArray) => number }[] = [
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*hours?${NOT_LETTER}(?:\s+(\d+)\s*min${NOT_LETTER})?(?:\s*\(\s*1\s*day\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*h${NOT_LETTER}(?:\s*(\d+)\s*m${NOT_LETTER})?(?:\s*\(\s*1\s*day\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*or(?:ă|a|e)${NOT_LETTER}(?:\s+(\d+)\s*min${NOT_LETTER})?(?:\s*\(\s*1\s*zi\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*(?:zile|days|zi|day)${NOT_LETTER}(?:\s+(\d+)\s*(?:hours?|h|or(?:ă|a|e))${NOT_LETTER})?(?:\s+(\d+)\s*(?:min|m)${NOT_LETTER})?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 24 * 60 + (match[2] ? Number(match[2]) * 60 : 0) + (match[3] ? Number(match[3]) : 0),
+    },
+    {
+      pattern: new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minut|min)${NOT_LETTER}`, "iu"),
+      minutes: (match) => parseDurationValue(match[1]) ?? Number.NaN,
+    },
+  ];
+  for (const candidate of patterns) {
+    const match = candidate.pattern.exec(detail);
+    if (!match || match.index == null) continue;
+    const minutes = candidate.minutes(match);
+    if (!Number.isFinite(minutes)) continue;
+    return { minutes, index: match.index, length: match[0].length };
+  }
+  return null;
+}
+
 export function parseLegacyDetail(detail: string): {
   durationMin: number | null;
   price: number | null;
@@ -92,36 +140,10 @@ export function parseLegacyDetail(detail: string): {
 } {
   let rest = detail;
   let durationMin: number | null = null;
-  const durationPatterns: { pattern: RegExp; minutes: (match: RegExpExecArray) => number }[] = [
-    {
-      pattern: /(\d+)\s*hours?(?:\s*(\d+)\s*min)?\b(?:\s*\(\s*1\s*day\s*\))?/i,
-      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
-    },
-    {
-      pattern: /(\d+)\s*h(?:\s*(\d+)\s*m)?\b(?:\s*\(\s*1\s*day\s*\))?/i,
-      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
-    },
-    {
-      pattern: /(\d+)\s*or(?:ă|a|e)(?:\s*(\d+)\s*min)?\b(?:\s*\(\s*1\s*zi\s*\))?/i,
-      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
-    },
-    {
-      pattern: /(\d+)\s*(?:zile|days|zi|day)\b/i,
-      minutes: (match) => Number(match[1]) * 24 * 60,
-    },
-    {
-      pattern: /(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minut|min)\b/i,
-      minutes: (match) => parseDurationValue(match[1]) ?? Number.NaN,
-    },
-  ];
-  for (const candidate of durationPatterns) {
-    const match = candidate.pattern.exec(rest);
-    if (!match || match.index == null) continue;
-    const minutes = candidate.minutes(match);
-    if (!Number.isFinite(minutes)) continue;
-    durationMin = minutes;
-    rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
-    break;
+  const leading = leadingDuration(detail);
+  if (leading) {
+    durationMin = leading.minutes;
+    rest = `${detail.slice(0, leading.index)} ${detail.slice(leading.index + leading.length)}`;
   }
 
   const prefixed = /£\s*(\d+(?:[.,]\d+)?)/.exec(rest);

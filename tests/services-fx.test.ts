@@ -125,6 +125,26 @@ describe("serializeServices", () => {
   });
 });
 
+describe("leading duration text", () => {
+  it("reads Romanian one-hour labels and keeps a later note from replacing the length", () => {
+    expect(parseServices(JSON.stringify([{ name: "Ora", detail: "1 oră · 120 lei" }]))[0]).toMatchObject({
+      durationMin: 60,
+      price: 120,
+    });
+    expect(parseServices(JSON.stringify([{ name: "Ora", detail: "1 oră 30 min · 120 lei" }]))[0]?.durationMin).toBe(90);
+    expect(parseServices(JSON.stringify([{ name: "Ore", detail: "2 ore" }]))[0]?.durationMin).toBe(120);
+    expect(parseServices(JSON.stringify([{ name: "Stay", detail: "1 day 1 hour · 10 lei" }]))[0]?.durationMin).toBe(1500);
+    expect(parseServices(JSON.stringify([{ name: "Stay", detail: "1 zi 30 min · 10 lei" }]))[0]?.durationMin).toBe(1470);
+    expect(parseServices(JSON.stringify([{ name: "Cut", detail: "45 min · open 1 day" }]))[0]).toMatchObject({
+      durationMin: 45,
+      note: expect.stringContaining("open"),
+    });
+    expect(parseServices(JSON.stringify([{ name: "Day", detail: "24 hours (1 day) · 100 lei" }]))[0]?.durationMin).toBe(
+      1440,
+    );
+  });
+});
+
 describe("currency conversion", () => {
   const cut = { durationMin: 45, price: 120, currency: "RON" as const, note: "" };
   const colour = { durationMin: 30, price: 20, currency: "GBP" as const, note: "" };
