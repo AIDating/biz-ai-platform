@@ -6,6 +6,7 @@ import { getAvailableSlots, rangesOverlap } from "@/lib/slots";
 import {
   endsAtFromMinutes,
   isAllowedDuration,
+  isKeptLegacyMinutes,
   readStayRequest,
   stayDayCount,
   stayWithinOpenings,
@@ -40,12 +41,16 @@ export type BookingDraft = {
   workerId?: string | null;
 };
 
-function assertRange(startsAt: Date, endsAt: Date, timeZone?: string) {
+function assertRange(startsAt: Date, endsAt: Date, timeZone?: string, keepLegacyDuration = false) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt.getTime() <= startsAt.getTime()) {
     throw new SlotUnavailableError();
   }
   if (timeZone && stayDayCount(startsAt, endsAt, timeZone) != null) return;
   const minutes = (endsAt.getTime() - startsAt.getTime()) / 60_000;
+  if (keepLegacyDuration) {
+    if (!isKeptLegacyMinutes(minutes) && !isAllowedDuration(minutes)) throw new SlotUnavailableError();
+    return;
+  }
   if (!isAllowedDuration(minutes)) throw new SlotUnavailableError();
 }
 
@@ -157,7 +162,7 @@ async function openingsForStay(tenantId: string, workerId?: string | null): Prom
 /** Book or move a visit of any allowed length, including a 24-hour day or a 1–7 day stay. */
 export async function bookStay(
   tenantId: string,
-  input: BookingDraft & { ignoreAppointmentId?: string; allowPast?: boolean },
+  input: BookingDraft & { ignoreAppointmentId?: string; allowPast?: boolean; keepLegacyDuration?: boolean },
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
   if (!input.allowPast && input.startsAt.getTime() <= Date.now()) throw new SlotUnavailableError();
@@ -171,16 +176,23 @@ export async function bookStay(
   }
   const schedule = await openingsForStay(tenantId, workerId);
   if (!schedule) throw new SlotUnavailableError();
-  assertRange(input.startsAt, input.endsAt, schedule.timezone);
+  assertRange(input.startsAt, input.endsAt, schedule.timezone, input.keepLegacyDuration);
   const fits = stayWithinOpenings({
     startsAt: input.startsAt,
     endsAt: input.endsAt,
     timezone: schedule.timezone,
     openings: schedule.openings,
+    minMinutes: input.keepLegacyDuration ? 1 : undefined,
   });
   if (!fits) throw new SlotUnavailableError();
   if (input.ignoreAppointmentId) {
-    const moved = await moveAppointment(tenantId, input.ignoreAppointmentId, { ...input, workerId }, schedule.timezone);
+    const moved = await moveAppointment(
+      tenantId,
+      input.ignoreAppointmentId,
+      { ...input, workerId },
+      schedule.timezone,
+      { keepLegacyDuration: input.keepLegacyDuration },
+    );
     if (!moved) throw new SlotUnavailableError();
     return moved;
   }
@@ -221,9 +233,10 @@ export async function moveAppointment(
   id: string,
   input: BookingDraft,
   timeZone?: string,
+  options?: { keepLegacyDuration?: boolean },
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  assertRange(input.startsAt, input.endsAt, timeZone);
+  assertRange(input.startsAt, input.endsAt, timeZone, options?.keepLegacyDuration);
   try {
     return await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;

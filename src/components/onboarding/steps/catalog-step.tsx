@@ -35,7 +35,17 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
               error={copy.errors.catalog_duration_range}
               onChange={(minutes, invalid) => update(index, { durationMin: invalid ? 0 : minutes })}
             />
-            <ErrorLine code={errors[`items.${index}.durationMin`]} errors={copy.errors} />
+            {/* The field owns the range message and clears it as soon as the value is valid.
+                Step errors stay until the next submit, so showing them here would duplicate
+                the message and leave it up after the duration is fixed. */}
+            <ErrorLine
+              code={
+                errors[`items.${index}.durationMin`] === "catalog_duration_range"
+                  ? undefined
+                  : errors[`items.${index}.durationMin`]
+              }
+              errors={copy.errors}
+            />
           </Field>
           <Field label={copy.catalog.price}>
             <TextControl

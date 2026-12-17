@@ -3,16 +3,23 @@ import { handleInbound } from "@/lib/chat";
 import { basePrisma } from "@/lib/db";
 import { hasPremiumPlan } from "@/lib/billing";
 import { getTenantPlan } from "@/lib/plan-access";
+import { synthesizeElevenLabs } from "@/lib/channels/elevenlabs";
+import type { HttpFetcher } from "@/lib/channels/fetch-bounded";
 import { readChannelSecrets } from "@/lib/channels/store";
+import { storeTtsClip } from "@/lib/channels/tts-audio";
+import { ttsPlaybackUrl } from "@/lib/channels/tts-sign";
 import { findTenantByPublicKey } from "@/lib/tenants";
+import { publicSiteOrigin } from "@/lib/site-origin";
 
 /**
  * Phone AI adapter, Twilio-compatible.
  *
  * Twilio (or any gateway that speaks the same form) posts each speech turn to
  * /api/channels/phone/<publicKey> with X-Twilio-Signature. We answer with TwiML:
- * speak the agent reply, then listen for the next sentence. The booking plan is
- * the shared one — bookingChannel("phone") and the same handleInbound() call.
+ * speak the agent reply, then listen for the next sentence. When the tenant has
+ * an ElevenLabs API key and Voice ID, the reply is an mp3 played with <Play>.
+ * If ElevenLabs is missing, slow, or returns an error, the reply falls back to
+ * Twilio <Say> so the call still completes. The booking plan is the shared one.
  */
 
 const MAX_SPEECH_CHARS = 2000;
@@ -87,6 +94,19 @@ export function twimlReply(reply: string, options?: { language?: string; gather?
   ].join("");
 }
 
+/** Plays a signed audio URL, then keeps the line open for the next sentence. */
+export function twimlPlay(url: string, options?: { language?: string; gather?: boolean }) {
+  const language = options?.language ?? "ro-RO";
+  const gather = options?.gather === false ? "" : `<Gather input="speech" language="${language}" speechTimeout="auto" />`;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<Response>",
+    `<Play>${escapeXml(url)}</Play>`,
+    gather,
+    "</Response>",
+  ].join("");
+}
+
 export function hangupTwiml(message: string, options?: { language?: string }) {
   const language = options?.language ?? "ro-RO";
   return [
@@ -104,11 +124,47 @@ function twiml(status: number, body: string): PhoneWebhookResult {
   return { status, body, contentType: "text/xml; charset=utf-8" };
 }
 
+async function spokenTwiml(input: {
+  reply: string;
+  tenantId: string;
+  publicKey: string;
+  requestUrl: string;
+  apiKey: string;
+  voiceId: string;
+  fetcher?: HttpFetcher;
+}) {
+  if (!input.apiKey || !input.voiceId) return twimlReply(input.reply);
+  try {
+    // Tests set this so a hung provider falls back without waiting out the live-call budget.
+    const override = Number(process.env.ELEVENLABS_CALL_TIMEOUT_MS);
+    const audio = await synthesizeElevenLabs({
+      apiKey: input.apiKey,
+      voiceId: input.voiceId,
+      text: input.reply,
+      timeoutMs: Number.isFinite(override) && override > 0 ? override : undefined,
+      fetcher: input.fetcher,
+    });
+    if (!audio.ok) return twimlReply(input.reply);
+    const clip = await storeTtsClip({ tenantId: input.tenantId, audio: audio.audio });
+    if (!clip) return twimlReply(input.reply);
+    const playUrl = ttsPlaybackUrl({
+      origin: publicSiteOrigin(input.requestUrl),
+      publicKey: input.publicKey,
+      nonce: clip.nonce,
+      exp: clip.exp,
+    });
+    return twimlPlay(playUrl);
+  } catch {
+    return twimlReply(input.reply);
+  }
+}
+
 export async function handlePhoneWebhook(input: {
   publicKey: string;
   url: string;
   rawBody: string;
   signature: string | null;
+  fetcher?: HttpFetcher;
 }): Promise<PhoneWebhookResult> {
   const tenant = await findTenantByPublicKey(input.publicKey);
   if (!tenant) return twiml(404, hangupTwiml("Numărul nu este configurat."));
@@ -162,7 +218,18 @@ export async function handlePhoneWebhook(input: {
       where: { tenantId: tenant.id, channel: "phone", externalId },
       data: { status: "replied" },
     });
-    return twiml(200, twimlReply(result.reply));
+    return twiml(
+      200,
+      await spokenTwiml({
+        reply: result.reply,
+        tenantId: tenant.id,
+        publicKey: tenant.publicKey,
+        requestUrl: input.url,
+        apiKey: config.secrets.elevenLabsApiKey ?? "",
+        voiceId: config.fields.elevenLabsVoiceId ?? "",
+        fetcher: input.fetcher,
+      }),
+    );
   } catch {
     await basePrisma.channelEvent.updateMany({
       where: { tenantId: tenant.id, channel: "phone", externalId },

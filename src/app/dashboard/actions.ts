@@ -13,7 +13,7 @@ import {
 } from "@/lib/booking";
 import { normalizeWorkerRole } from "@/lib/booking-plan";
 import { minutesFieldFromParts } from "@/lib/service-duration";
-import { DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
+import { appointmentUpdateMinutes, DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -246,19 +246,21 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
   if (!parsed.success || !hasReachableContact(parsed.data.clientPhone, parsed.data.clientEmail)) {
     return { ok: false, error: dict.appointments.missing };
   }
+  const postedText = String(formData.get("durationMinutes") ?? "").trim();
+  const postedMinutes = /^\d+$/.test(postedText) ? Number(postedText) : null;
   const request = readStayRequest({ durationMinutes: formData.get("durationMinutes") });
-  if (request.kind === "invalid") return { ok: false, error: dict.appointments.unavailable };
   const db = tenantDb(user.tenantId);
   const existing = await db.appointment.findFirst({ where: { id } });
   const profile = await db.agentProfile.findFirst();
   if (!existing || !profile) return { ok: false, error: dict.appointments.unavailable };
   const preservedDays = stayDayCount(existing.startsAt, existing.endsAt, profile.timezone);
-  const minutes =
-    request.kind === "minutes"
-      ? request.minutes
-      : preservedDays != null
-        ? preservedDays * DAY_MINUTES
-        : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+  const existingMinutes =
+    preservedDays != null
+      ? preservedDays * DAY_MINUTES
+      : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+  const decision = appointmentUpdateMinutes({ requested: request, postedMinutes, existingMinutes });
+  if (!decision.ok) return { ok: false, error: dict.appointments.unavailable };
+  const minutes = decision.minutes;
   const startsAt = new Date(parsed.data.startsAt);
   try {
     const updated = await bookStay(user.tenantId, {
@@ -271,6 +273,7 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
       notes: parsed.data.notes,
       ignoreAppointmentId: id,
       allowPast: true,
+      keepLegacyDuration: decision.keepLegacyDuration,
     });
     if (!updated) return { ok: false, error: dict.appointments.unavailable };
   } catch (error) {
@@ -431,9 +434,15 @@ export async function savePhoneChannelAction(_prev: ActionState, formData: FormD
     accountSid: String(formData.get("accountSid") ?? ""),
     phoneNumber: String(formData.get("phoneNumber") ?? ""),
     authToken: String(formData.get("authToken") ?? ""),
+    elevenLabsApiKey: String(formData.get("elevenLabsApiKey") ?? ""),
+    elevenLabsVoiceId: String(formData.get("elevenLabsVoiceId") ?? ""),
+    clearElevenLabsApiKey: formData.get("clearElevenLabsApiKey") === "on",
     enabled: formData.get("channelEnabled") === "on",
   });
   if (!parsed.success) return { ok: false, error: dict.channels.connect.invalid };
+  if (parsed.data.elevenLabsVoiceId && !/^[A-Za-z0-9]{10,40}$/.test(parsed.data.elevenLabsVoiceId)) {
+    return { ok: false, error: dict.phoneAi.elevenLabs.invalid };
+  }
 
   const current = await readChannelSecrets(user.tenantId, "phone");
   const ready = Boolean(parsed.data.accountSid) && Boolean(parsed.data.authToken || current.secrets.authToken);
@@ -443,8 +452,13 @@ export async function savePhoneChannelAction(_prev: ActionState, formData: FormD
     fields: {
       accountSid: parsed.data.accountSid,
       phoneNumber: parsed.data.phoneNumber,
+      elevenLabsVoiceId: parsed.data.elevenLabsVoiceId,
     },
-    secrets: { authToken: parsed.data.authToken },
+    secrets: {
+      authToken: parsed.data.authToken,
+      elevenLabsApiKey: parsed.data.elevenLabsApiKey,
+    },
+    clearSecrets: parsed.data.clearElevenLabsApiKey ? ["elevenLabsApiKey"] : [],
     enabled: parsed.data.enabled && ready,
   });
   revalidatePath("/dashboard/phone-ai");

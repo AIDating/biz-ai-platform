@@ -108,6 +108,40 @@ export function readStayRequest(input: { durationMinutes?: unknown; stayDays?: u
   return { kind: "default" };
 }
 
+/** A stored visit from before the 10-minute minimum. New input still cannot choose this. */
+export function isKeptLegacyMinutes(minutes: number) {
+  return Number.isInteger(minutes) && minutes >= 1 && minutes < MIN_APPOINTMENT_MINUTES;
+}
+
+/**
+ * Minutes to save when an appointment is edited.
+ * A legacy 1–9 minute length is kept only when the submitted length is that same value.
+ */
+export function appointmentUpdateMinutes(input: {
+  requested: StayRequest;
+  postedMinutes: number | null;
+  existingMinutes: number;
+}): { ok: true; minutes: number; keepLegacyDuration: boolean } | { ok: false } {
+  if (input.requested.kind === "minutes") {
+    return { ok: true, minutes: input.requested.minutes, keepLegacyDuration: false };
+  }
+  if (input.requested.kind === "invalid") {
+    if (
+      input.postedMinutes != null &&
+      input.postedMinutes === input.existingMinutes &&
+      isKeptLegacyMinutes(input.postedMinutes)
+    ) {
+      return { ok: true, minutes: input.postedMinutes, keepLegacyDuration: true };
+    }
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    minutes: input.existingMinutes,
+    keepLegacyDuration: isKeptLegacyMinutes(input.existingMinutes),
+  };
+}
+
 export function bookingDurationChoices(currentMinutes: number) {
   const ordered = appointmentDurationChoices();
   // Keep a stored length on the list, including a legacy visit shorter than 10 minutes,
@@ -197,10 +231,13 @@ export function stayWithinOpenings(input: {
   endsAt: Date;
   timezone: string;
   openings: OpeningWindow[];
+  /** Lower bound for a same-day visit. Defaults to the 10-minute booking minimum. */
+  minMinutes?: number;
 }) {
   const days = stayDayCount(input.startsAt, input.endsAt, input.timezone);
   const elapsed = (input.endsAt.getTime() - input.startsAt.getTime()) / 60_000;
-  if (days == null && (!Number.isInteger(elapsed) || !isAllowedDuration(elapsed))) return false;
+  const minimum = input.minMinutes ?? MIN_APPOINTMENT_MINUTES;
+  if (days == null && (!Number.isInteger(elapsed) || elapsed < minimum || elapsed > MAX_APPOINTMENT_MINUTES)) return false;
 
   const startRule = openingOn(input.openings, input.startsAt, input.timezone);
   if (!openFor(startRule) || !startRule) return false;

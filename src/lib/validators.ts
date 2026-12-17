@@ -140,17 +140,20 @@ export const whatsAppChannelSchema = z.object({
   wabaId: z.string().trim().max(60).default(""),
   phoneNumberId: z.string().trim().max(60).default(""),
   displayPhoneNumber: z.string().trim().max(40).default(""),
-  accessToken: z.string().trim().max(600).default(""),
+  accessToken: z.string().trim().max(1000).default(""),
   appSecret: z.string().trim().max(200).default(""),
   verifyToken: z.string().trim().max(200).default(""),
   enabled: z.boolean(),
 });
 
-/** Twilio-compatible voice credentials. */
+/** Twilio-compatible voice credentials. ElevenLabs voice is optional. */
 export const phoneChannelSchema = z.object({
   accountSid: z.string().trim().max(80).default(""),
   phoneNumber: z.string().trim().max(40).default(""),
   authToken: z.string().trim().max(200).default(""),
+  elevenLabsApiKey: z.string().trim().max(400).default(""),
+  elevenLabsVoiceId: z.string().trim().max(80).default(""),
+  clearElevenLabsApiKey: z.boolean(),
   enabled: z.boolean(),
 });
 

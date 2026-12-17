@@ -245,4 +245,42 @@ describe("multi-day bookings", () => {
     expect(zonedParts(autumn.endsAt, "Europe/London")).toMatchObject({ month: 10, day: 31, hour: 10, minute: 0 });
     expect(autumn.endsAt.getTime() - autumn.startsAt.getTime()).toBe((7 * DAY_MINUTES + 60) * 60_000);
   });
+
+  it("saves a legacy 5-minute appointment when the length is unchanged and rejects a new short length", async () => {
+    const tenant = await createTenant("Legacy short");
+    const startsAt = monday;
+    const endsAt = new Date(startsAt.getTime() + 5 * 60_000);
+    const created = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        clientName: "Ana",
+        clientPhone: "0722000000",
+        startsAt,
+        endsAt,
+        service: "Scurt",
+      },
+    });
+    const saved = await bookStay(tenant.id, {
+      startsAt,
+      endsAt,
+      clientName: "Ana Pop",
+      clientPhone: "0722000000",
+      service: "Scurt",
+      ignoreAppointmentId: created.id,
+      allowPast: true,
+      keepLegacyDuration: true,
+    });
+    expect(saved?.clientName).toBe("Ana Pop");
+    expect(saved && saved.endsAt.getTime() - saved.startsAt.getTime()).toBe(5 * 60_000);
+    await expect(
+      bookStay(tenant.id, {
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 7 * 60_000),
+        clientName: "Ana",
+        clientPhone: "0722000000",
+        ignoreAppointmentId: created.id,
+        allowPast: true,
+      }),
+    ).rejects.toBeInstanceOf(SlotUnavailableError);
+  });
 });

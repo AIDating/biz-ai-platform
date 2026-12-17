@@ -18,6 +18,7 @@ const GUARDED = new Set([
   "Worker",
   "WorkerHours",
   "Integration",
+  "ChannelEvent",
   "ContentProposal",
   "AiVideoJob",
 ]);

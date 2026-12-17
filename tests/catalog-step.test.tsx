@@ -70,18 +70,27 @@ describe("catalog duration rows", () => {
     expect(host.querySelector<HTMLInputElement>('[data-catalog-id="row-b"] input[inputmode="numeric"]')?.value).toBe("45");
   });
 
-  it("shows the range error for an invalid duration after the field remounts empty", async () => {
+  it("shows the range error once and clears it as soon as the duration is valid", async () => {
     const data = defaultOnboardingData();
     data.plan.planId = "premium";
     data.catalog.items = [{ id: "row-a", name: "Tuns", durationMin: 0, price: 80, currency: "RON", note: "" }];
     const message = ro.onboarding.errors.catalog_duration_range;
-    const hidden = await render(data, { "items.0.durationMin": "catalog_duration_range" });
-    expect(hidden.host.textContent).toContain(message);
+    const view = await render(data, { "items.0.durationMin": "catalog_duration_range" });
+    const alerts = () => [...view.host.querySelectorAll('[role="alert"]')].map((node) => node.textContent);
+    expect(alerts()).toEqual([message]);
+    const input = view.host.querySelector<HTMLInputElement>('input[inputmode="numeric"]');
+    expect(input?.value).toBe("");
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "30");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(alerts()).toEqual([]);
     act(() => root?.unmount());
     root = null;
     document.body.innerHTML = "";
     const remounted = await render(data, {});
+    expect(remounted.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(remounted.host.querySelector('[role="alert"]')?.textContent).toBe(message);
-    expect(remounted.host.querySelector<HTMLInputElement>('input[inputmode="numeric"]')?.value).toBe("");
   });
 });
