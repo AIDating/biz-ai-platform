@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { disconnectChannelAction } from "@/app/dashboard/actions";
 import { ChannelConnectForm } from "@/components/channels/channel-connect-form";
+import { ChannelSetupGuide } from "@/components/channels/setup-guide";
 import { ConnectionStatus, type IntegrationRecordState } from "@/components/channels/connection-status";
 import { EmptyState } from "@/components/channels/empty-state";
 import { SectionTabs } from "@/components/channels/section-tabs";
@@ -201,7 +202,17 @@ export async function ChannelSectionPage({
   );
 }
 
-function CredentialChecklist({ title, items, stateLabel }: { title: string; items: string[]; stateLabel: string }) {
+function CredentialChecklist({
+  title,
+  items,
+  filledLabel,
+  missingLabel,
+}: {
+  title: string;
+  items: { label: string; filled: boolean }[];
+  filledLabel: string;
+  missingLabel: string;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -210,13 +221,13 @@ function CredentialChecklist({ title, items, stateLabel }: { title: string; item
       <CardContent>
         <ul className="divide-y divide-border">
           {items.map((item) => (
-            <li key={item} className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0">
+            <li key={item.label} className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0">
               <span className="flex min-w-0 items-start gap-2 text-sm">
                 <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-[#6d6d6d]" aria-hidden />
-                <span>{item}</span>
+                <span>{item.label}</span>
               </span>
-              <Badge tone="neutral" className="shrink-0">
-                {stateLabel}
+              <Badge tone={item.filled ? "good" : "warn"} className="shrink-0">
+                {item.filled ? filledLabel : missingLabel}
               </Badge>
             </li>
           ))}
@@ -240,19 +251,20 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
   const credentials =
     module === "whatsapp"
       ? [
-          dict.whatsapp.credentials.wabaId,
-          dict.whatsapp.credentials.phoneNumberId,
-          dict.whatsapp.credentials.systemUserToken,
-          dict.whatsapp.credentials.appSecret,
-          dict.whatsapp.credentials.verifyToken,
+          { label: dict.whatsapp.credentials.wabaId, filled: Boolean(config.fields.wabaId) },
+          { label: dict.whatsapp.credentials.phoneNumberId, filled: Boolean(config.fields.phoneNumberId) },
+          { label: dict.whatsapp.credentials.systemUserToken, filled: Boolean(config.secretHints.accessToken) },
+          { label: dict.whatsapp.credentials.appSecret, filled: Boolean(config.secretHints.appSecret) },
+          { label: dict.whatsapp.credentials.verifyToken, filled: Boolean(config.secretHints.verifyToken) },
         ]
       : [
-          dict.phoneAi.credentials.accountSid,
-          dict.phoneAi.credentials.apiKey,
-          dict.phoneAi.credentials.phoneNumber,
+          { label: dict.phoneAi.credentials.accountSid, filled: Boolean(config.fields.accountSid) },
+          { label: dict.phoneAi.credentials.apiKey, filled: Boolean(config.secretHints.authToken) },
+          { label: dict.phoneAi.credentials.phoneNumber, filled: Boolean(config.fields.phoneNumber) },
         ];
   const pageTitle = module === "whatsapp" ? dict.whatsapp.tabs.settings : dict.phoneAi.tabs.voice;
   const pageBody = module === "whatsapp" ? dict.whatsapp.settingsExtra : dict.phoneAi.settingsExtra;
+  const guide = module === "whatsapp" ? dict.whatsapp.guide : dict.phoneAi.guide;
   const webhookUrl = `${baseUrl}/api/channels/${channel}/${user.publicKey}`;
   const lastEvent = await tenantDb(user.tenantId).channelEvent.findFirst({
     where: { channel },
@@ -266,6 +278,17 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
         <h2 className="font-display text-3xl">{pageTitle}</h2>
         <p className="mt-2 text-muted-foreground">{pageBody}</p>
       </div>
+
+      <ChannelSetupGuide
+        title={guide.title}
+        intro={guide.intro}
+        steps={guide.steps}
+        webhookUrl={webhookUrl}
+        webhookLabel={c.connect.webhook}
+        webhookHint={module === "whatsapp" ? c.connect.webhookHintWhatsApp : c.connect.webhookHintPhone}
+        copyLabel={c.connect.copy}
+        copiedLabel={c.connect.copied}
+      />
 
       <ConnectionStatus
         title={module === "whatsapp" ? dict.whatsapp.statusTitle : dict.phoneAi.statusTitle}
@@ -308,7 +331,12 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CredentialChecklist title={c.credentialsTitle} items={credentials} stateLabel={c.checkLater} />
+        <CredentialChecklist
+          title={c.credentialsTitle}
+          items={credentials}
+          filledLabel={c.checkFilled}
+          missingLabel={c.checkMissing}
+        />
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">{c.secureTitle}</CardTitle>
