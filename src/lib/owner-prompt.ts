@@ -21,7 +21,7 @@ export function buildOwnerSystemPrompt(
       : "",
     "When you change a service, pass the stored price and currency (RON or GBP) to upsert_service. Never pass a converted display amount.",
     `Hours:\n${context.hoursText}`,
-    `Tone setting: ${context.tone}. Slot length: ${context.slotMinutes} min. Timezone: ${context.timezone}.`,
+    `Tone setting: ${context.tone}. Slot length: ${context.slotMinutes} min. Bookings can last up to 7 days (10080 minutes): pass stayDays 1 to 7 or durationMinutes on create_appointment and reschedule_appointment. Timezone: ${context.timezone}.`,
     context.customInstructions ? `Owner custom instructions for the public agent: ${context.customInstructions}` : "",
     "Rules:",
     hasPremiumServices

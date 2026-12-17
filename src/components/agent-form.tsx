@@ -14,6 +14,7 @@ import {
   type ServiceItem,
 } from "@/lib/services";
 import type { Dictionary } from "@/i18n/ro";
+import { formatSlotPreset } from "@/lib/stay";
 
 type Row = {
   key: string;
@@ -190,10 +191,16 @@ export function AgentForm({
           <select name="slotMinutes" defaultValue={slotMinutes} className="h-11 w-full rounded-xl border bg-card px-3 text-sm">
             {slotLengths.map((length) => (
               <option key={length} value={length}>
-                {length} {dict.agent.minutes}
+                {formatSlotPreset(length, {
+                  minutes: dict.agent.minutes,
+                  hour: dict.agent.slotHour,
+                  hours: dict.agent.slotHours,
+                  day: dict.agent.slotDay,
+                })}
               </option>
             ))}
           </select>
+          <p className="text-xs text-muted-foreground">{dict.agent.slotHint}</p>
         </Field>
         <Field label={dict.agent.timezone}>
           <select name="timezone" defaultValue={timezone} className="h-11 w-full rounded-xl border bg-card px-3 text-sm">

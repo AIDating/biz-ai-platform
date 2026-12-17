@@ -2,7 +2,8 @@ import { workerDisplayName } from "@/lib/booking-plan";
 import { formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
 import { tenantDb } from "@/lib/tenant-db";
-import { generateSlots } from "@/lib/slots";
+import { generateSlots, rangesOverlap } from "@/lib/slots";
+import { formatStaySpan, overlapsRange, stayDayCount } from "@/lib/stay";
 import {
   addZonedDays,
   dayKey,
@@ -24,7 +25,13 @@ export type CalendarAppointment = {
   /** Null means the booking sits in the business-wide slot and can take any worker. */
   workerId: string | null;
   workerName: string;
+  startsAt: string;
+  endsAt: string;
+  stayLabel: string;
+  stayDays: number | null;
 };
+
+export type CalendarStay = CalendarAppointment & { continues: boolean };
 
 export type CalendarSlot = {
   startsAt: string;
@@ -45,6 +52,7 @@ export type CalendarDay = {
   closed: boolean;
   isToday: boolean;
   slots: CalendarSlot[];
+  stays: CalendarStay[];
 };
 
 export async function buildWeek(tenantId: string, weekParam: string | undefined, locale: "ro" | "en") {
@@ -68,12 +76,11 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
   const appointments = await db.appointment.findMany({
     where: {
       status: { not: "cancelled" },
-      startsAt: { gte: anchor, lt: end },
+      ...overlapsRange(anchor, end),
     },
     include: { worker: true },
     orderBy: { startsAt: "asc" },
   });
-  const byStart = new Map(appointments.map((item) => [item.startsAt.toISOString(), item]));
   const workerRows = await db.worker.findMany({ orderBy: { position: "asc" } });
   const workers = workerRows.map((worker) => ({
     id: worker.id,
@@ -84,30 +91,39 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
 
   for (let index = 0; index < 7; index += 1) {
     const day = addZonedDays(anchor, index, timezone);
+    const dayEnd = addZonedDays(day, 1, timezone);
     const key = dayKey(day, timezone);
     const weekday = zonedWeekday(day, timezone);
     const rule = openings.find((item) => item.dayOfWeek === weekday);
     const closed = !rule?.enabled;
-    const daySlots = slots
-      .filter((slot) => dayKey(slot.startsAt, timezone) === key)
-      .map((slot) => {
-        const appointment = byStart.get(slot.startsAt.toISOString()) ?? null;
-        if (appointment) byStart.delete(slot.startsAt.toISOString());
-        return {
-          startsAt: slot.startsAt.toISOString(),
-          endsAt: slot.endsAt.toISOString(),
-          timeLabel: formatTime(slot.startsAt, timezone, locale),
-          appointment: appointment ? toCard(appointment, locale) : null,
-        };
+    const covering = appointments.filter((appointment) => appointment.startsAt < dayEnd && appointment.endsAt > day);
+    const stayRows = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt) != null);
+    const visits = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt) == null);
+    const daySlots: CalendarSlot[] = [];
+    for (const slot of slots.filter((item) => dayKey(item.startsAt, timezone) === key)) {
+      if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
+      const visit = visits.find((appointment) =>
+        rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, appointment.endsAt),
+      );
+      if (visit) {
+        const shown = daySlots.some((item) => item.appointment?.id === visit.id);
+        const startsHere = visit.startsAt.getTime() === slot.startsAt.getTime();
+        if (shown || !startsHere) continue;
+      }
+      daySlots.push({
+        startsAt: slot.startsAt.toISOString(),
+        endsAt: slot.endsAt.toISOString(),
+        timeLabel: formatTime(slot.startsAt, timezone, locale),
+        appointment: visit ? toCard(visit, timezone, locale) : null,
       });
-    for (const appointment of appointments) {
-      if (dayKey(appointment.startsAt, timezone) !== key) continue;
+    }
+    for (const appointment of visits) {
       if (daySlots.some((slot) => slot.appointment?.id === appointment.id)) continue;
       daySlots.push({
         startsAt: appointment.startsAt.toISOString(),
         endsAt: appointment.endsAt.toISOString(),
         timeLabel: formatTime(appointment.startsAt, timezone, locale),
-        appointment: toCard(appointment, locale),
+        appointment: toCard(appointment, timezone, locale),
       });
     }
     daySlots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -117,6 +133,10 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       closed,
       isToday: key === today,
       slots: daySlots,
+      stays: stayRows.map((appointment) => ({
+        ...toCard(appointment, timezone, locale),
+        continues: appointment.startsAt < day,
+      })),
     });
   }
 
@@ -144,17 +164,24 @@ function startOfWeek(date: Date, timeZone: string) {
   return addZonedDays(start, delta, timeZone);
 }
 
-function toCard(appointment: {
-  id: string;
-  clientName: string;
-  clientPhone: string;
-  clientEmail: string;
-  service: string;
-  notes: string;
-  status: string;
-  workerId: string | null;
-  worker?: { customName: string; position: number } | null;
-}, locale: "ro" | "en"): CalendarAppointment {
+function toCard(
+  appointment: {
+    id: string;
+    clientName: string;
+    clientPhone: string;
+    clientEmail: string;
+    service: string;
+    notes: string;
+    status: string;
+    workerId: string | null;
+    startsAt: Date;
+    endsAt: Date;
+    worker?: { customName: string; position: number } | null;
+  },
+  timezone: string,
+  locale: "ro" | "en",
+): CalendarAppointment {
+  const stayDays = stayDayCount(appointment.startsAt, appointment.endsAt);
   return {
     id: appointment.id,
     clientName: appointment.clientName,
@@ -165,5 +192,9 @@ function toCard(appointment: {
     status: appointment.status,
     workerId: appointment.workerId,
     workerName: appointment.worker ? workerDisplayName(appointment.worker, locale) : "",
+    startsAt: appointment.startsAt.toISOString(),
+    endsAt: appointment.endsAt.toISOString(),
+    stayDays,
+    stayLabel: stayDays ? formatStaySpan(appointment.startsAt, appointment.endsAt, timezone, locale) : "",
   };
 }

@@ -1,5 +1,5 @@
 import { isVisitorBookingTool, planAllowsVisitorBookingTool, PLAN_NOT_INCLUDED } from "@/lib/billing";
-import { bookAvailableSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookRequestedSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
 import { bookingChannel } from "@/lib/booking-plan";
 import { offerBooking } from "@/lib/booking-flow";
 import { getTenantPlan } from "@/lib/plan-access";
@@ -140,9 +140,11 @@ export async function executeTool(
       return { ok: false, error: "missing_contact" };
     }
     try {
-      const appointment = await bookAvailableSlot(tenantId, {
+      const appointment = await bookRequestedSlot(tenantId, {
         startsAt,
         endsAt: startsAt,
+        durationMinutes: call.arguments.durationMinutes,
+        stayDays: call.arguments.stayDays,
         clientName: visitor.name,
         clientPhone: visitor.phone,
         clientEmail: visitor.email,
@@ -151,11 +153,15 @@ export async function executeTool(
         source: bookingChannel(channel),
         workerId: workerId || null,
       });
+      const durationMinutes = Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000);
       return {
         ok: true,
         appointment: {
           id: appointment.id,
           startsAt: appointment.startsAt.toISOString(),
+          endsAt: appointment.endsAt.toISOString(),
+          durationMinutes,
+          stayDays: durationMinutes % (24 * 60) === 0 ? durationMinutes / (24 * 60) : null,
           service: appointment.service,
           workerId: appointment.workerId,
         },

@@ -20,7 +20,7 @@ async function Appointments({ searchParams }: { searchParams: Promise<{ week?: s
   const [dict, locale, params] = await Promise.all([getDictionary(), getLocale(), searchParams]);
   const week = await buildWeek(user.tenantId, params.week, locale);
   if (!week) return null;
-  const hasSlots = week.days.some((day) => day.slots.length > 0);
+  const hasSlots = week.days.some((day) => day.slots.length > 0 || day.stays.length > 0);
 
   return (
     <div className="space-y-5">

@@ -6,11 +6,12 @@ import { getDictionary, getLocale } from "@/i18n";
 import { requireUser, destroySession } from "@/lib/auth";
 import {
   BookingConflictError,
-  bookAvailableSlot,
+  bookRequestedSlot,
+  bookStay,
   setAppointmentStatus,
   SlotUnavailableError,
-  updateAppointmentDetails,
 } from "@/lib/booking";
+import { endsAtFromMinutes, readStayRequest } from "@/lib/stay";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -185,9 +186,10 @@ export async function createAppointmentAction(_prev: ActionState, formData: Form
   }
   const startsAt = new Date(parsed.data.startsAt);
   try {
-    await bookAvailableSlot(user.tenantId, {
+    await bookRequestedSlot(user.tenantId, {
       startsAt,
       endsAt: startsAt,
+      durationMinutes: formData.get("durationMinutes"),
       clientName: parsed.data.clientName,
       clientPhone: parsed.data.clientPhone,
       clientEmail: parsed.data.clientEmail,
@@ -234,8 +236,33 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
   if (!parsed.success || !hasReachableContact(parsed.data.clientPhone, parsed.data.clientEmail)) {
     return { ok: false, error: dict.appointments.missing };
   }
-  const updated = await updateAppointmentDetails(user.tenantId, id, parsed.data);
-  if (!updated) return { ok: false, error: dict.appointments.unavailable };
+  const request = readStayRequest({ durationMinutes: formData.get("durationMinutes") });
+  if (request.kind === "invalid") return { ok: false, error: dict.appointments.unavailable };
+  const existing = await tenantDb(user.tenantId).appointment.findFirst({ where: { id } });
+  if (!existing) return { ok: false, error: dict.appointments.unavailable };
+  const minutes =
+    request.kind === "minutes"
+      ? request.minutes
+      : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+  const startsAt = new Date(parsed.data.startsAt);
+  try {
+    const updated = await bookStay(user.tenantId, {
+      startsAt,
+      endsAt: endsAtFromMinutes(startsAt, minutes),
+      clientName: parsed.data.clientName,
+      clientPhone: parsed.data.clientPhone,
+      clientEmail: parsed.data.clientEmail,
+      service: parsed.data.service,
+      notes: parsed.data.notes,
+      ignoreAppointmentId: id,
+      allowPast: true,
+    });
+    if (!updated) return { ok: false, error: dict.appointments.unavailable };
+  } catch (error) {
+    if (error instanceof BookingConflictError) return { ok: false, error: dict.appointments.conflict };
+    if (error instanceof SlotUnavailableError) return { ok: false, error: dict.appointments.unavailable };
+    throw error;
+  }
   revalidatePath("/dashboard/programari");
   revalidatePath("/dashboard");
   return { ok: true, error: "" };

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Dictionary } from "@/i18n/ro";
+import { formatSlotPreset } from "@/lib/stay";
 import { workerDisplayName, type WorkerRole } from "@/lib/booking-plan";
 import type { WorkerRow } from "@/lib/workers";
 
@@ -134,7 +135,12 @@ export function WorkersSettings({
             >
               {slotPresets.map((preset) => (
                 <option key={preset} value={preset}>
-                  {preset} {dict.workers.minutes}
+                  {formatSlotPreset(preset, {
+                    minutes: dict.workers.minutes,
+                    hour: dict.agent.slotHour,
+                    hours: dict.agent.slotHours,
+                    day: dict.agent.slotDay,
+                  })}
                 </option>
               ))}
             </select>

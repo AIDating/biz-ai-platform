@@ -197,10 +197,12 @@ describe("assigning a worker to an appointment", () => {
 });
 
 describe("slot length presets per business", () => {
-  it("offers exactly 30, 60, 120 and 180 minutes", () => {
-    expect([...BUSINESS_SLOT_PRESETS]).toEqual([30, 60, 120, 180]);
+  it("offers 30, 60, 120, 180 minutes and a 24-hour day", () => {
+    expect([...BUSINESS_SLOT_PRESETS]).toEqual([30, 60, 120, 180, 24 * 60]);
     expect(isBusinessSlotPreset(120)).toBe(true);
+    expect(isBusinessSlotPreset(24 * 60)).toBe(true);
     expect(isBusinessSlotPreset(45)).toBe(false);
+    expect(isBusinessSlotPreset(2 * 24 * 60)).toBe(false);
     // Older stored values stay accepted so a save does not break them.
     expect(isAcceptedSlotMinutes(45)).toBe(true);
     expect(isAcceptedSlotMinutes(180)).toBe(true);
@@ -211,6 +213,7 @@ describe("slot length presets per business", () => {
     expect(normalizeSlotMinutes(60)).toBe(60);
     expect(normalizeSlotMinutes(15)).toBe(30);
     expect(normalizeSlotMinutes(90)).toBe(60);
+    expect(normalizeSlotMinutes(24 * 60)).toBe(24 * 60);
     expect(normalizeSlotMinutes(null)).toBe(30);
   });
 

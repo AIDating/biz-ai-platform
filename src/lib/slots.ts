@@ -1,4 +1,5 @@
 import { tenantDb } from "@/lib/tenant-db";
+import { MAX_GRID_SLOT_MINUTES } from "@/lib/stay";
 import {
   minutesToTime,
   startOfZonedDay,
@@ -42,7 +43,7 @@ export function generateSlots(options: {
   includePast?: boolean;
 }) {
   const slotMinutes = options.slotMinutes;
-  if (slotMinutes < 10 || slotMinutes > 240) return [];
+  if (!Number.isInteger(slotMinutes) || slotMinutes < 10 || slotMinutes > MAX_GRID_SLOT_MINUTES) return [];
   const now = options.now ?? new Date();
   const slots: Slot[] = [];
   let cursor = startOfZonedDay(options.from, options.timezone);

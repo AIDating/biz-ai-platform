@@ -1,4 +1,5 @@
 import { convertAmount, normalizeCurrency, parseRonPerGbp, type FxSettings, type ServiceCurrency } from "@/lib/fx";
+import { MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
 
 export type { FxSettings, ServiceCurrency };
 export { SERVICE_CURRENCIES } from "@/lib/fx";
@@ -53,7 +54,7 @@ export function parseDurationValue(value: unknown): number | null {
   const text = String(value).trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const numeric = Number(text);
-  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 24 * 60) return null;
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_APPOINTMENT_MINUTES) return null;
   return Math.round(numeric);
 }
 
@@ -340,7 +341,7 @@ function readFormDuration(raw: string): number | null | "invalid" {
   if (!text) return null;
   if (!/^\d+$/.test(text)) return "invalid";
   const numeric = Number(text);
-  if (numeric < 1 || numeric > 24 * 60) return "invalid";
+  if (numeric < 1 || numeric > MAX_APPOINTMENT_MINUTES) return "invalid";
   return numeric;
 }
 
@@ -451,16 +452,17 @@ export const SLOT_LENGTHS = [15, 20, 30, 45, 60, 90] as const;
 /**
  * Slot lengths a business can pick in Settings. The service keeps its duration
  * in minutes; this value decides how the day is cut into bookable intervals.
- * 120 and 180 stay in the list so long jobs (paint, detail, repairs) fit.
+ * 120 and 180 cover long jobs. 1440 is one full day when the business is open all day.
+ * Stays of 2–7 days are chosen on the appointment, not as a repeating grid slot.
  */
-export const BUSINESS_SLOT_PRESETS = [30, 60, 120, 180] as const;
+export const BUSINESS_SLOT_PRESETS = [30, 60, 120, 180, 24 * 60] as const;
 export type BusinessSlotPreset = (typeof BUSINESS_SLOT_PRESETS)[number];
 
 export function isBusinessSlotPreset(value: number): value is BusinessSlotPreset {
   return (BUSINESS_SLOT_PRESETS as readonly number[]).includes(value);
 }
 
-/** Every value the settings form may store: the four presets plus the older lengths. */
+/** Every value the settings form may store: the presets plus the older lengths. */
 export function isAcceptedSlotMinutes(value: number) {
   return isBusinessSlotPreset(value) || (SLOT_LENGTHS as readonly number[]).includes(value);
 }

@@ -10,7 +10,7 @@ import { quoteServices } from "@/lib/fx-rate";
 import { formatOpenings } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { executeTool, saveLeadFromVisitor } from "@/lib/tools";
-import { bookAvailableSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookRequestedSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
 import { bookingChannel, workerDisplayName } from "@/lib/booking-plan";
 import { offerBooking } from "@/lib/booking-flow";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
@@ -23,6 +23,8 @@ export type HandleInboundInput = {
   slotStartsAt?: string | null;
   workerId?: string | null;
   day?: string | null;
+  durationMinutes?: number;
+  stayDays?: number;
   locale?: "ro" | "en";
   contact?: { name?: string; phone?: string; email?: string; service?: string };
 };
@@ -170,9 +172,11 @@ export async function handleInbound(input: HandleInboundInput) {
       return finish(dict.chat.needContact, { needContact: true });
     }
     try {
-      const appointment = await bookAvailableSlot(input.tenantId, {
+      const appointment = await bookRequestedSlot(input.tenantId, {
         startsAt,
         endsAt: startsAt,
+        durationMinutes: input.durationMinutes,
+        stayDays: input.stayDays,
         clientName: fresh.name,
         clientPhone: fresh.phone,
         clientEmail: fresh.email,

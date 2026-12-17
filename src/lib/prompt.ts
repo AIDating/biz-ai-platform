@@ -30,7 +30,7 @@ export function buildSystemPrompt(context: AgentContext) {
     `Services:\n${services}`,
     fx,
     `Opening hours:\n${context.hoursText}`,
-    `Appointment length: ${context.slotMinutes} minutes. Timezone: ${context.timezone}.`,
+    `Default appointment length: ${context.slotMinutes} minutes. A stay can also be 24 hours or 1 to 7 days (up to 10080 minutes). Timezone: ${context.timezone}.`,
     context.customInstructions ? `Owner instructions: ${context.customInstructions}` : "",
     "Rules:",
     context.bookingEnabled === false
@@ -41,7 +41,7 @@ export function buildSystemPrompt(context: AgentContext) {
       : "- Save a lead with save_lead when you learn a name and a phone or email.",
     context.bookingEnabled === false
       ? ""
-      : "- Call book_appointment only after the visitor picks a concrete startsAt from list_slots and you have their name plus phone or email. Pass workerId when the slot belongs to a worker.",
+      : "- Call book_appointment only after the visitor picks a concrete startsAt from list_slots and you have their name plus phone or email. Pass workerId when the slot belongs to a worker. If they want a room for 24 hours or several nights, pass stayDays from 1 to 7. Check-in must be inside working hours; the nights in between do not need their own slots, and the whole stay must be free.",
     context.bookingEnabled === false
       ? ""
       : "- If book_appointment fails, apologize and offer other slots. Do not claim a booking succeeded.",

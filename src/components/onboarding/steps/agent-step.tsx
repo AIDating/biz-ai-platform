@@ -2,7 +2,8 @@
 
 import { ErrorLine, Field, TextControl, selectClass } from "@/components/onboarding/fields";
 import type { StepProps } from "@/components/onboarding/step-props";
-import { SLOT_LENGTHS, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { BUSINESS_SLOT_PRESETS, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { formatSlotPreset } from "@/lib/stay";
 
 export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
   const agent = data.agent;
@@ -46,12 +47,18 @@ export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
           value={agent.slotMinutes}
           onChange={(event) => patch({ slotMinutes: Number(event.target.value) })}
         >
-          {SLOT_LENGTHS.map((minutes) => (
+          {[...new Set<number>([...BUSINESS_SLOT_PRESETS, agent.slotMinutes])].sort((a, b) => a - b).map((minutes) => (
             <option key={minutes} value={minutes}>
-              {minutes} {dict.agent.minutes}
+              {formatSlotPreset(minutes, {
+                minutes: dict.agent.minutes,
+                hour: dict.agent.slotHour,
+                hours: dict.agent.slotHours,
+                day: dict.agent.slotDay,
+              })}
             </option>
           ))}
         </select>
+        <p className="text-xs text-muted-foreground">{dict.agent.slotHint}</p>
         <ErrorLine code={errors.slotMinutes} errors={copy.errors} />
       </Field>
       <label className="flex items-center gap-2 text-sm">
