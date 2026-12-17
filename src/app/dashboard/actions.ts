@@ -11,7 +11,7 @@ import {
   setAppointmentStatus,
   SlotUnavailableError,
 } from "@/lib/booking";
-import { endsAtFromMinutes, readStayRequest } from "@/lib/stay";
+import { DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -23,7 +23,7 @@ import {
   TONE_KEYS,
   TIMEZONES,
 } from "@/lib/services";
-import { timeToMinutes } from "@/lib/time";
+import { closingTimeToMinutes, timeToMinutes } from "@/lib/time";
 import { assignAppointmentWorker, createWorker, deleteWorker, updateWorker } from "@/lib/workers";
 import {
   disconnectChannel,
@@ -112,7 +112,7 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
     dayOfWeek: day,
     enabled: openDays.has(String(day)),
     startMin: timeToMinutes(String(formData.get(`start-${day}`) ?? "")) ?? 9 * 60,
-    endMin: timeToMinutes(String(formData.get(`end-${day}`) ?? "")) ?? 17 * 60,
+    endMin: closingTimeToMinutes(String(formData.get(`end-${day}`) ?? "")) ?? 17 * 60,
   }));
   const parsed = agentFormSchema.safeParse({
     businessName: formData.get("businessName"),
@@ -238,17 +238,22 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
   }
   const request = readStayRequest({ durationMinutes: formData.get("durationMinutes") });
   if (request.kind === "invalid") return { ok: false, error: dict.appointments.unavailable };
-  const existing = await tenantDb(user.tenantId).appointment.findFirst({ where: { id } });
-  if (!existing) return { ok: false, error: dict.appointments.unavailable };
+  const db = tenantDb(user.tenantId);
+  const existing = await db.appointment.findFirst({ where: { id } });
+  const profile = await db.agentProfile.findFirst();
+  if (!existing || !profile) return { ok: false, error: dict.appointments.unavailable };
+  const preservedDays = stayDayCount(existing.startsAt, existing.endsAt, profile.timezone);
   const minutes =
     request.kind === "minutes"
       ? request.minutes
-      : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+      : preservedDays != null
+        ? preservedDays * DAY_MINUTES
+        : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
   const startsAt = new Date(parsed.data.startsAt);
   try {
     const updated = await bookStay(user.tenantId, {
       startsAt,
-      endsAt: endsAtFromMinutes(startsAt, minutes),
+      endsAt: endsAtFromMinutes(startsAt, minutes, profile.timezone),
       clientName: parsed.data.clientName,
       clientPhone: parsed.data.clientPhone,
       clientEmail: parsed.data.clientEmail,
@@ -300,7 +305,7 @@ export async function saveWorkerAction(_prev: ActionState, formData: FormData): 
     dayOfWeek: day,
     enabled: formData.get(`day-${day}-enabled`) === "on",
     startMin: timeToMinutes(String(formData.get(`day-${day}-start`) ?? "")) ?? 9 * 60,
-    endMin: timeToMinutes(String(formData.get(`day-${day}-end`) ?? "")) ?? 17 * 60,
+    endMin: closingTimeToMinutes(String(formData.get(`day-${day}-end`) ?? "")) ?? 17 * 60,
   }));
   const parsed = workerSchema.safeParse({
     id: String(formData.get("workerId") ?? "").trim() || undefined,

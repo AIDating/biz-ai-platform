@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { bookAppointment, bookStay, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookAppointment, bookRequestedSlot, bookStay, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
 import { buildWeek } from "@/lib/calendar";
 import { basePrisma } from "@/lib/db";
 import { DAY_MINUTES } from "@/lib/stay";
+import { zonedParts, zonedWallTime } from "@/lib/time";
 import { createTenant } from "./helpers";
 
 const monday = new Date("2026-12-21T10:00:00.000Z");
@@ -210,5 +211,38 @@ describe("multi-day bookings", () => {
         allowPast: true,
       }),
     ).rejects.toBeInstanceOf(SlotUnavailableError);
+  });
+
+  it("books 1 and 7 local days across a daylight-saving change", async () => {
+    const tenant = await createTenant("London hotel");
+    await basePrisma.agentProfile.updateMany({
+      where: { tenantId: tenant.id },
+      data: { timezone: "Europe/London" },
+    });
+    await basePrisma.availabilityRule.updateMany({
+      where: { tenantId: tenant.id },
+      data: { startMin: 9 * 60, endMin: 17 * 60 },
+    });
+
+    const springIn = zonedWallTime(2026, 3, 28, 16, 30, "Europe/London");
+    const spring = await bookRequestedSlot(tenant.id, {
+      startsAt: springIn,
+      endsAt: springIn,
+      clientName: "Spring guest",
+      stayDays: 1,
+      allowPast: true,
+    });
+    expect(zonedParts(spring.endsAt, "Europe/London")).toMatchObject({ month: 3, day: 29, hour: 16, minute: 30 });
+
+    const autumnIn = zonedWallTime(2026, 10, 24, 10, 0, "Europe/London");
+    const autumn = await bookRequestedSlot(tenant.id, {
+      startsAt: autumnIn,
+      endsAt: autumnIn,
+      clientName: "Autumn guest",
+      stayDays: 7,
+      allowPast: true,
+    });
+    expect(zonedParts(autumn.endsAt, "Europe/London")).toMatchObject({ month: 10, day: 31, hour: 10, minute: 0 });
+    expect(autumn.endsAt.getTime() - autumn.startsAt.getTime()).toBe((7 * DAY_MINUTES + 60) * 60_000);
   });
 });

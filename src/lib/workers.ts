@@ -1,6 +1,7 @@
 import { basePrisma } from "@/lib/db";
 import { appointmentClashWhere, nextWorkerPosition, weekForWorker, type WorkerRole } from "@/lib/booking-plan";
 import { rangesOverlap } from "@/lib/slots";
+import { stayWithinOpenings } from "@/lib/stay";
 
 /**
  * Worker settings (name, role, weekly hours, day off) and appointment assignment.
@@ -173,12 +174,13 @@ export async function deleteWorker(tenantId: string, workerId: string) {
   return result.count > 0;
 }
 
-export type AssignResult = { ok: true } | { ok: false; error: "conflict" | "missing" };
+export type AssignResult = { ok: true } | { ok: false; error: "conflict" | "missing" | "hours" };
 
 /**
  * Puts one appointment on a worker, or clears it with workerId = null.
- * Unassigned appointments block every worker, so the same overlap predicate
- * that guards booking also guards this move.
+ * The lock is the same tenant lock bookStay uses, so a booking and an
+ * assignment cannot take the same worker at the same time.
+ * The worker must be open for the whole stay, check-in through check-out.
  */
 export async function assignAppointmentWorker(
   tenantId: string,
@@ -187,12 +189,24 @@ export async function assignAppointmentWorker(
 ): Promise<AssignResult> {
   if (!tenantId) return { ok: false, error: "missing" };
   return basePrisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${appointmentId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
     const current = await tx.appointment.findFirst({ where: { id: appointmentId, tenantId } });
     if (!current || current.status === "cancelled") return { ok: false as const, error: "missing" as const };
     if (workerId) {
-      const worker = await tx.worker.findFirst({ where: { id: workerId, tenantId }, select: { id: true } });
+      const worker = await tx.worker.findFirst({
+        where: { id: workerId, tenantId },
+        include: { hours: true },
+      });
       if (!worker) return { ok: false as const, error: "missing" as const };
+      const agent = await tx.agentProfile.findFirst({ where: { tenantId }, select: { timezone: true } });
+      if (!agent) return { ok: false as const, error: "missing" as const };
+      const fits = stayWithinOpenings({
+        startsAt: current.startsAt,
+        endsAt: current.endsAt,
+        timezone: agent.timezone,
+        openings: weekForWorker(worker.hours),
+      });
+      if (!fits) return { ok: false as const, error: "hours" as const };
       if (workerId !== current.workerId) {
         const clash = await tx.appointment.findFirst({
           where: appointmentClashWhere({

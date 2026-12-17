@@ -7,6 +7,7 @@ import {
   endsAtFromMinutes,
   isAllowedDuration,
   readStayRequest,
+  stayDayCount,
   stayWithinOpenings,
   type OpeningWindow,
 } from "@/lib/stay";
@@ -39,10 +40,11 @@ export type BookingDraft = {
   workerId?: string | null;
 };
 
-function assertRange(startsAt: Date, endsAt: Date) {
-  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+function assertRange(startsAt: Date, endsAt: Date, timeZone?: string) {
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt.getTime() <= startsAt.getTime()) {
     throw new SlotUnavailableError();
   }
+  if (timeZone && stayDayCount(startsAt, endsAt, timeZone) != null) return;
   const minutes = (endsAt.getTime() - startsAt.getTime()) / 60_000;
   if (!isAllowedDuration(minutes)) throw new SlotUnavailableError();
 }
@@ -67,9 +69,9 @@ async function assertFree(
   }
 }
 
-export async function bookAppointment(tenantId: string, input: BookingDraft) {
+export async function bookAppointment(tenantId: string, input: BookingDraft, timeZone?: string) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  assertRange(input.startsAt, input.endsAt);
+  assertRange(input.startsAt, input.endsAt, timeZone);
   const name = input.clientName.trim();
   if (!name) throw new SlotUnavailableError();
 
@@ -158,7 +160,6 @@ export async function bookStay(
   input: BookingDraft & { ignoreAppointmentId?: string; allowPast?: boolean },
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  assertRange(input.startsAt, input.endsAt);
   if (!input.allowPast && input.startsAt.getTime() <= Date.now()) throw new SlotUnavailableError();
   let workerId = input.workerId || null;
   if (input.ignoreAppointmentId && !workerId) {
@@ -170,6 +171,7 @@ export async function bookStay(
   }
   const schedule = await openingsForStay(tenantId, workerId);
   if (!schedule) throw new SlotUnavailableError();
+  assertRange(input.startsAt, input.endsAt, schedule.timezone);
   const fits = stayWithinOpenings({
     startsAt: input.startsAt,
     endsAt: input.endsAt,
@@ -178,11 +180,11 @@ export async function bookStay(
   });
   if (!fits) throw new SlotUnavailableError();
   if (input.ignoreAppointmentId) {
-    const moved = await moveAppointment(tenantId, input.ignoreAppointmentId, { ...input, workerId });
+    const moved = await moveAppointment(tenantId, input.ignoreAppointmentId, { ...input, workerId }, schedule.timezone);
     if (!moved) throw new SlotUnavailableError();
     return moved;
   }
-  return bookAppointment(tenantId, { ...input, workerId });
+  return bookAppointment(tenantId, { ...input, workerId }, schedule.timezone);
 }
 
 /**
@@ -201,12 +203,15 @@ export async function bookRequestedSlot(
 ) {
   const request = readStayRequest({ durationMinutes: input.durationMinutes, stayDays: input.stayDays });
   if (request.kind === "invalid") throw new SlotUnavailableError();
-  if (request.kind === "minutes") {
-    return bookStay(tenantId, { ...input, endsAt: endsAtFromMinutes(input.startsAt, request.minutes) });
-  }
-  if (input.preserveMinutes != null) {
-    if (!isAllowedDuration(input.preserveMinutes)) throw new SlotUnavailableError();
-    return bookStay(tenantId, { ...input, endsAt: endsAtFromMinutes(input.startsAt, input.preserveMinutes) });
+  if (request.kind === "minutes" || input.preserveMinutes != null) {
+    const minutes = request.kind === "minutes" ? request.minutes : input.preserveMinutes;
+    if (minutes == null || !isAllowedDuration(minutes)) throw new SlotUnavailableError();
+    const agent = await basePrisma.agentProfile.findFirst({
+      where: { tenantId },
+      select: { timezone: true },
+    });
+    if (!agent) throw new SlotUnavailableError();
+    return bookStay(tenantId, { ...input, endsAt: endsAtFromMinutes(input.startsAt, minutes, agent.timezone) });
   }
   return bookAvailableSlot(tenantId, input);
 }
@@ -215,9 +220,10 @@ export async function moveAppointment(
   tenantId: string,
   id: string,
   input: BookingDraft,
+  timeZone?: string,
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  assertRange(input.startsAt, input.endsAt);
+  assertRange(input.startsAt, input.endsAt, timeZone);
   try {
     return await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;

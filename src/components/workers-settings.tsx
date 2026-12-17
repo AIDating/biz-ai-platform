@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Dictionary } from "@/i18n/ro";
 import { formatSlotPreset } from "@/lib/stay";
+import { minutesToTimeInput } from "@/lib/time";
 import { workerDisplayName, type WorkerRole } from "@/lib/booking-plan";
 import type { WorkerRow } from "@/lib/workers";
 
@@ -233,7 +234,7 @@ function WorkerForm({
               <Input
                 type="time"
                 name={`day-${hour.dayOfWeek}-end`}
-                defaultValue={minutesToInput(hour.endMin)}
+                defaultValue={minutesToTimeInput(hour.endMin)}
                 className="w-28"
                 aria-label={`${dict.workers.to} ${dict.days[hour.dayOfWeek]}`}
               />

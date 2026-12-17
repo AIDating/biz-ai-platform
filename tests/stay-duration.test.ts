@@ -6,17 +6,20 @@ import {
   MAX_APPOINTMENT_MINUTES,
   appointmentDurationChoices,
   bookingDurationChoices,
+  endsAtFromMinutes,
   formatDurationChoice,
   formatDurationLabel,
   formatSlotPreset,
   formatStaySpan,
   halfHourDurations,
   isAllowedDuration,
+  openingEndMin,
   readStayRequest,
   stayDayCount,
   stayWithinOpenings,
   type OpeningWindow,
 } from "@/lib/stay";
+import { closingTimeToMinutes, minutesToTimeInput, timeToMinutes, zonedParts, zonedWallTime } from "@/lib/time";
 
 const week = (patch?: Partial<OpeningWindow> & { closed?: number[] }): OpeningWindow[] =>
   [0, 1, 2, 3, 4, 5, 6].map((day) => ({
@@ -320,5 +323,83 @@ describe("stay durations", () => {
     expect(rangesOverlap(stayStart, stayEnd, new Date("2026-12-22T10:00:00.000Z"), new Date("2026-12-23T10:00:00.000Z"))).toBe(
       true,
     );
+  });
+
+  it("treats 23:59 and 24:00 as the end of the day so a 24-hour slot fits", () => {
+    expect(timeToMinutes("24:00")).toBe(DAY_MINUTES);
+    expect(timeToMinutes("24:01")).toBeNull();
+    expect(timeToMinutes("23:59")).toBe(23 * 60 + 59);
+    expect(closingTimeToMinutes("23:59")).toBe(DAY_MINUTES);
+    expect(closingTimeToMinutes("24:00")).toBe(DAY_MINUTES);
+    expect(closingTimeToMinutes("17:00")).toBe(17 * 60);
+    expect(minutesToTimeInput(DAY_MINUTES)).toBe("23:59");
+    expect(openingEndMin(23 * 60 + 59)).toBe(DAY_MINUTES);
+
+    const from = new Date("2026-12-21T00:00:00.000Z");
+    const savedAs2359 = week({ startMin: 0, endMin: 23 * 60 + 59 });
+    const slots = generateSlots({
+      from,
+      to: new Date("2026-12-22T00:00:00.000Z"),
+      timezone: "UTC",
+      slotMinutes: DAY_MINUTES,
+      openings: savedAs2359,
+      busy: [],
+      now: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    expect(slots).toHaveLength(1);
+    expect(slots[0]?.startsAt.toISOString()).toBe(from.toISOString());
+    expect(slots[0]?.endsAt.toISOString()).toBe("2026-12-22T00:00:00.000Z");
+    expect(
+      stayWithinOpenings({
+        startsAt: from,
+        endsAt: new Date("2026-12-22T00:00:00.000Z"),
+        timezone: "UTC",
+        openings: savedAs2359,
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps the local clock across a daylight-saving change", () => {
+    const london = "Europe/London";
+    const springIn = zonedWallTime(2026, 3, 28, 16, 30, london);
+    const springOut = endsAtFromMinutes(springIn, DAY_MINUTES, london);
+    expect(zonedParts(springOut, london)).toMatchObject({ month: 3, day: 29, hour: 16, minute: 30 });
+    expect(springOut.getTime() - springIn.getTime()).toBe(23 * 60 * 60_000);
+    expect(stayDayCount(springIn, springOut, london)).toBe(1);
+    expect(formatStaySpan(springIn, springOut, london, "en").startsWith("24 hours (1 day)")).toBe(true);
+    expect(formatStaySpan(springIn, springOut, london, "ro").startsWith("24 ore (1 zi)")).toBe(true);
+
+    const reception = week();
+    expect(
+      stayWithinOpenings({ startsAt: springIn, endsAt: springOut, timezone: london, openings: reception }),
+    ).toBe(true);
+    const drifted = new Date(springIn.getTime() + DAY_MINUTES * 60_000);
+    expect(zonedParts(drifted, london).hour).toBe(17);
+    expect(
+      stayWithinOpenings({ startsAt: springIn, endsAt: drifted, timezone: london, openings: reception }),
+    ).toBe(false);
+
+    const autumnIn = zonedWallTime(2026, 10, 24, 10, 0, london);
+    const autumnOut = endsAtFromMinutes(autumnIn, 7 * DAY_MINUTES, london);
+    expect(zonedParts(autumnOut, london)).toMatchObject({ month: 10, day: 31, hour: 10, minute: 0 });
+    expect(autumnOut.getTime() - autumnIn.getTime()).toBe((7 * DAY_MINUTES + 60) * 60_000);
+    expect(stayDayCount(autumnIn, autumnOut, london)).toBe(7);
+    expect(
+      stayWithinOpenings({ startsAt: autumnIn, endsAt: autumnOut, timezone: london, openings: week() }),
+    ).toBe(true);
+
+    const from = zonedWallTime(2026, 3, 29, 0, 0, london);
+    const daySlots = generateSlots({
+      from,
+      to: zonedWallTime(2026, 3, 30, 0, 0, london),
+      timezone: london,
+      slotMinutes: DAY_MINUTES,
+      openings: week({ startMin: 0, endMin: DAY_MINUTES }),
+      busy: [],
+      now: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    expect(daySlots).toHaveLength(1);
+    expect(zonedParts(daySlots[0]!.endsAt, london)).toMatchObject({ month: 3, day: 30, hour: 0, minute: 0 });
+    expect(daySlots[0]!.endsAt.getTime() - daySlots[0]!.startsAt.getTime()).toBe(23 * 60 * 60_000);
   });
 });

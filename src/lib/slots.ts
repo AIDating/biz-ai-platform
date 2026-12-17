@@ -1,5 +1,5 @@
 import { tenantDb } from "@/lib/tenant-db";
-import { formatDurationLabel, MAX_GRID_SLOT_MINUTES } from "@/lib/stay";
+import { endsAtFromMinutes, formatDurationLabel, MAX_GRID_SLOT_MINUTES, openingEndMin } from "@/lib/stay";
 import {
   minutesToTime,
   startOfZonedDay,
@@ -55,8 +55,9 @@ export function generateSlots(options: {
     const parts = zonedParts(cursor, options.timezone);
     const weekday = zonedWeekday(cursor, options.timezone);
     const rule = options.openings.find((item) => item.dayOfWeek === weekday);
-    if (rule?.enabled && rule.endMin > rule.startMin) {
-      for (let minute = rule.startMin; minute + slotMinutes <= rule.endMin; minute += slotMinutes) {
+    const endMin = rule ? openingEndMin(rule.endMin) : 0;
+    if (rule?.enabled && endMin > rule.startMin) {
+      for (let minute = rule.startMin; minute + slotMinutes <= endMin; minute += slotMinutes) {
         const startsAt = zonedWallTime(
           parts.year,
           parts.month,
@@ -65,7 +66,7 @@ export function generateSlots(options: {
           minute % 60,
           options.timezone,
         );
-        const endsAt = new Date(startsAt.getTime() + slotMinutes * 60_000);
+        const endsAt = endsAtFromMinutes(startsAt, slotMinutes, options.timezone);
         if (startsAt < options.from || startsAt >= horizon) continue;
         if (!options.includePast && startsAt <= now) continue;
         const overlaps = options.busy.some((busy) =>

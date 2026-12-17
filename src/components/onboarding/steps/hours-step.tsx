@@ -3,7 +3,7 @@
 import { ErrorLine } from "@/components/onboarding/fields";
 import type { StepProps } from "@/components/onboarding/step-props";
 import type { OpeningDraft } from "@/lib/onboarding/types";
-import { minutesToTime, timeToMinutes } from "@/lib/time";
+import { closingTimeToMinutes, minutesToTime, minutesToTimeInput, timeToMinutes } from "@/lib/time";
 
 export function HoursStep({ data, errors, copy, dict, onPatch }: StepProps) {
   const openings = data.hours.openings;
@@ -36,10 +36,10 @@ export function HoursStep({ data, errors, copy, dict, onPatch }: StepProps) {
             <input
               type="time"
               disabled={!opening.enabled}
-              value={minutesToTime(opening.endMin)}
+              value={minutesToTimeInput(opening.endMin)}
               className="h-11 border border-input px-2 text-sm"
               onChange={(event) => {
-                const minutes = timeToMinutes(event.target.value);
+                const minutes = closingTimeToMinutes(event.target.value);
                 if (minutes != null) update(index, { endMin: minutes });
               }}
             />

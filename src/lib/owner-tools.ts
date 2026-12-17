@@ -28,8 +28,14 @@ import {
 } from "@/lib/billing";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
-import { formatDurationLabel, overlapsRange, stayDayCount } from "@/lib/stay";
+import { DAY_MINUTES, formatDurationLabel, overlapsRange, stayDayCount } from "@/lib/stay";
 import { addZonedDays, formatWhen, parseDayKey } from "@/lib/time";
+
+function listedDurationMinutes(startsAt: Date, endsAt: Date, timeZone: string) {
+  const days = stayDayCount(startsAt, endsAt, timeZone);
+  if (days != null) return days * DAY_MINUTES;
+  return Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+}
 
 export type OwnerActionBadge = {
   label: string;
@@ -480,12 +486,9 @@ export async function executeOwnerTool(
             when: formatWhen(row.startsAt, timezone, locale),
             startsAt: row.startsAt.toISOString(),
             endsAt: row.endsAt.toISOString(),
-            durationMinutes: Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
-            durationLabel: formatDurationLabel(
-              Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
-              locale,
-            ),
-            stayDays: stayDayCount(row.startsAt, row.endsAt),
+            durationMinutes: listedDurationMinutes(row.startsAt, row.endsAt, timezone),
+            durationLabel: formatDurationLabel(listedDurationMinutes(row.startsAt, row.endsAt, timezone), locale),
+            stayDays: stayDayCount(row.startsAt, row.endsAt, timezone),
           })),
         };
       }

@@ -43,16 +43,44 @@ export function isAllowedDuration(minutes: number) {
   return Number.isInteger(minutes) && minutes >= MIN_APPOINTMENT_MINUTES && minutes <= MAX_APPOINTMENT_MINUTES;
 }
 
-export function stayDayCount(startsAt: Date, endsAt: Date) {
-  const minutes = (endsAt.getTime() - startsAt.getTime()) / 60_000;
-  if (!Number.isInteger(minutes) || minutes < DAY_MINUTES || minutes % DAY_MINUTES !== 0) return null;
-  const days = minutes / DAY_MINUTES;
-  if (days < 1 || days > MAX_STAY_DAYS) return null;
+/**
+ * Whole days in the business timezone, from 1 to 7.
+ * Check-out keeps the check-in clock, including across a daylight-saving change,
+ * so a spring-forward night (23 elapsed hours) is still one day.
+ */
+export function stayDayCount(startsAt: Date, endsAt: Date, timeZone = "UTC") {
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt.getTime() <= startsAt.getTime()) {
+    return null;
+  }
+  const start = zonedParts(startsAt, timeZone);
+  const end = zonedParts(endsAt, timeZone);
+  if (start.hour !== end.hour || start.minute !== end.minute) return null;
+  const endDay = startOfZonedDay(endsAt, timeZone);
+  let cursor = startOfZonedDay(startsAt, timeZone);
+  let days = 0;
+  while (cursor.getTime() < endDay.getTime() && days <= MAX_STAY_DAYS) {
+    cursor = addZonedDays(cursor, 1, timeZone);
+    days += 1;
+  }
+  if (cursor.getTime() !== endDay.getTime() || days < 1 || days > MAX_STAY_DAYS) return null;
   return days;
 }
 
-export function endsAtFromMinutes(startsAt: Date, minutes: number) {
+/**
+ * A length that is a whole number of days ends at the same local clock.
+ * Any other length is that many elapsed minutes, including a 12-hour overnight visit.
+ */
+export function endsAtFromMinutes(startsAt: Date, minutes: number, timeZone = "UTC") {
+  if (Number.isInteger(minutes) && minutes >= DAY_MINUTES && minutes % DAY_MINUTES === 0) {
+    return addZonedDays(startsAt, minutes / DAY_MINUTES, timeZone);
+  }
   return new Date(startsAt.getTime() + minutes * 60_000);
+}
+
+/** 23:59 is what a time input stores for "open until midnight". Treat it as 24:00. */
+export function openingEndMin(endMin: number) {
+  if (endMin === 23 * 60 + 59) return DAY_MINUTES;
+  return endMin;
 }
 
 function present(value: unknown) {
@@ -129,7 +157,8 @@ export function formatSlotPreset(minutes: number, locale: "ro" | "en") {
 
 export function formatStaySpan(startsAt: Date, endsAt: Date, timeZone: string, locale: "ro" | "en") {
   const range = `${formatWhen(startsAt, timeZone, locale)} – ${formatWhen(endsAt, timeZone, locale)}`;
-  const minutes = Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+  const days = stayDayCount(startsAt, endsAt, timeZone);
+  const minutes = days != null ? days * DAY_MINUTES : Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
   if (minutes >= 60) return `${formatDurationLabel(minutes, locale)} · ${range}`;
   return range;
 }
@@ -165,29 +194,31 @@ export function stayWithinOpenings(input: {
   timezone: string;
   openings: OpeningWindow[];
 }) {
-  const minutes = (input.endsAt.getTime() - input.startsAt.getTime()) / 60_000;
-  if (!isAllowedDuration(minutes)) return false;
+  const days = stayDayCount(input.startsAt, input.endsAt, input.timezone);
+  const elapsed = (input.endsAt.getTime() - input.startsAt.getTime()) / 60_000;
+  if (days == null && (!Number.isInteger(elapsed) || !isAllowedDuration(elapsed))) return false;
+
   const startRule = openingOn(input.openings, input.startsAt, input.timezone);
   if (!openFor(startRule) || !startRule) return false;
   const startClock = clockMinutes(input.startsAt, input.timezone);
-  if (startClock < startRule.startMin || startClock >= startRule.endMin) return false;
+  const startCloses = openingEndMin(startRule.endMin);
+  if (startClock < startRule.startMin || startClock >= startCloses) return false;
 
-  const startDay = startOfZonedDay(input.startsAt, input.timezone);
-  const endOffsetMin = (input.endsAt.getTime() - startDay.getTime()) / 60_000;
-  if (endOffsetMin <= DAY_MINUTES) {
-    return endOffsetMin <= startRule.endMin && endOffsetMin > startClock;
-  }
+  const startParts = zonedParts(input.startsAt, input.timezone);
+  const endParts = zonedParts(input.endsAt, input.timezone);
+  const sameDay = startParts.year === endParts.year && startParts.month === endParts.month && startParts.day === endParts.day;
+  const endClock = endParts.hour * 60 + endParts.minute;
+  if (sameDay) return endClock <= startCloses && endClock > startClock;
 
-  const lastDay = startOfZonedDay(new Date(input.endsAt.getTime() - 1), input.timezone);
-  let cursor = startDay;
+  const lastDay = startOfZonedDay(input.endsAt, input.timezone);
+  let cursor = startOfZonedDay(input.startsAt, input.timezone);
   let guard = 0;
-  while (cursor.getTime() <= lastDay.getTime() && guard < MAX_STAY_DAYS + 1) {
+  while (cursor.getTime() <= lastDay.getTime() && guard <= MAX_STAY_DAYS) {
     const rule = openingOn(input.openings, cursor, input.timezone);
     if (!openFor(rule) || !rule) return false;
-    const checkoutOnThisDay = cursor.getTime() === lastDay.getTime();
-    if (checkoutOnThisDay) {
-      const endClock = clockMinutes(input.endsAt, input.timezone);
-      if (endClock < rule.startMin || endClock > rule.endMin) return false;
+    if (cursor.getTime() === lastDay.getTime()) {
+      const closes = openingEndMin(rule.endMin);
+      if (endClock < rule.startMin || endClock > closes) return false;
     }
     cursor = addZonedDays(cursor, 1, input.timezone);
     guard += 1;

@@ -97,8 +97,8 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     const rule = openings.find((item) => item.dayOfWeek === weekday);
     const closed = !rule?.enabled;
     const covering = appointments.filter((appointment) => appointment.startsAt < dayEnd && appointment.endsAt > day);
-    const stayRows = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt) != null);
-    const visits = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt) == null);
+    const stayRows = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) != null);
+    const visits = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null);
     const daySlots: CalendarSlot[] = [];
     for (const slot of slots.filter((item) => dayKey(item.startsAt, timezone) === key)) {
       if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
@@ -181,7 +181,7 @@ function toCard(
   timezone: string,
   locale: "ro" | "en",
 ): CalendarAppointment {
-  const stayDays = stayDayCount(appointment.startsAt, appointment.endsAt);
+  const stayDays = stayDayCount(appointment.startsAt, appointment.endsAt, timezone);
   return {
     id: appointment.id,
     clientName: appointment.clientName,
