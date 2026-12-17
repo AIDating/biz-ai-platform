@@ -31,7 +31,7 @@ export function buildSystemPrompt(context: AgentContext) {
     `Services:\n${services}`,
     fx,
     `Opening hours:\n${context.hoursText}`,
-    `Default appointment length: ${formatDurationLabel(context.slotMinutes, context.locale)}. A stay can be any 30-minute step up to ${formatDurationLabel(24 * 60, context.locale)}, or 2 to 7 days. When you mention a length, use hours and days such as ${context.locale === "ro" ? "30 min, 1 oră, 1 oră 30 min, 24 ore (1 zi), 2 zile" : "30 min, 1h, 1h 30m, 24h (1 day), 2 days"}. Never say 90 min, 930 min, 1440 min, or 10080 min. Timezone: ${context.timezone}.`,
+    `Default appointment length: ${formatDurationLabel(context.slotMinutes, context.locale)}. A stay can be any 30-minute step up to ${formatDurationLabel(24 * 60, context.locale)}, or 2 to 7 days. When you mention a length, use the visitor's language. English: 30 min, 1 hour, 1 hour 30 min, 24 hours (1 day), 2 days. Romanian: 30 min, 1 oră, 1 oră 30 min, 24 ore (1 zi), 2 zile. Never say 90 min, 930 min, 1440 min, or 10080 min. Timezone: ${context.timezone}.`,
     context.customInstructions ? `Owner instructions: ${context.customInstructions}` : "",
     "Rules:",
     context.bookingEnabled === false

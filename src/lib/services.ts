@@ -94,6 +94,10 @@ export function parseLegacyDetail(detail: string): {
   let durationMin: number | null = null;
   const durationPatterns: { pattern: RegExp; minutes: (match: RegExpExecArray) => number }[] = [
     {
+      pattern: /(\d+)\s*hours?(?:\s*(\d+)\s*min)?\b(?:\s*\(\s*1\s*day\s*\))?/i,
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
       pattern: /(\d+)\s*h(?:\s*(\d+)\s*m)?\b(?:\s*\(\s*1\s*day\s*\))?/i,
       minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
     },

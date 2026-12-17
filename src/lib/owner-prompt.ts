@@ -22,7 +22,7 @@ export function buildOwnerSystemPrompt(
       : "",
     "When you change a service, pass the stored price and currency (RON or GBP) to upsert_service. Never pass a converted display amount.",
     `Hours:\n${context.hoursText}`,
-    `Tone setting: ${context.tone}. Slot length: ${formatDurationLabel(context.slotMinutes, context.locale)}. Bookings can last up to 7 days: pass stayDays 1 to 7 or durationMinutes on create_appointment and reschedule_appointment. When you mention a length, use hours and days such as ${context.locale === "ro" ? "30 min, 1 oră, 1 oră 30 min, 24 ore (1 zi), 2 zile" : "30 min, 1h, 1h 30m, 24h (1 day), 2 days"}. Never say 90 min, 930 min, 1440 min, or 10080 min. Timezone: ${context.timezone}.`,
+    `Tone setting: ${context.tone}. Slot length: ${formatDurationLabel(context.slotMinutes, context.locale)}. Bookings can last up to 7 days: pass stayDays 1 to 7 or durationMinutes on create_appointment and reschedule_appointment. When you mention a length, use the owner's language. English: 30 min, 1 hour, 1 hour 30 min, 24 hours (1 day), 2 days. Romanian: 30 min, 1 oră, 1 oră 30 min, 24 ore (1 zi), 2 zile. Never say 90 min, 930 min, 1440 min, or 10080 min. Timezone: ${context.timezone}.`,
     context.customInstructions ? `Owner custom instructions for the public agent: ${context.customInstructions}` : "",
     "Rules:",
     hasPremiumServices

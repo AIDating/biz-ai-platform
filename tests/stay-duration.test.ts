@@ -80,13 +80,13 @@ describe("stay durations", () => {
   it("labels half hours, whole hours, and day counts in English and Romanian", () => {
     expect(formatDurationChoice(45, "en")).toBe("45 min");
     expect(formatDurationChoice(30, "en")).toBe("30 min");
-    expect(formatDurationChoice(60, "en")).toBe("1h");
-    expect(formatDurationChoice(90, "en")).toBe("1h 30m");
-    expect(formatDurationChoice(150, "en")).toBe("2h 30m");
-    expect(formatDurationChoice(180, "en")).toBe("3h");
-    expect(formatDurationChoice(930, "en")).toBe("15h 30m");
-    expect(formatDurationChoice(1410, "en")).toBe("23h 30m");
-    expect(formatDurationChoice(DAY_MINUTES, "en")).toBe("24h (1 day)");
+    expect(formatDurationChoice(60, "en")).toBe("1 hour");
+    expect(formatDurationChoice(90, "en")).toBe("1 hour 30 min");
+    expect(formatDurationChoice(150, "en")).toBe("2 hours 30 min");
+    expect(formatDurationChoice(180, "en")).toBe("3 hours");
+    expect(formatDurationChoice(930, "en")).toBe("15 hours 30 min");
+    expect(formatDurationChoice(1410, "en")).toBe("23 hours 30 min");
+    expect(formatDurationChoice(DAY_MINUTES, "en")).toBe("24 hours (1 day)");
     expect(formatDurationChoice(3 * DAY_MINUTES, "en")).toBe("3 days");
     expect(formatDurationChoice(7 * DAY_MINUTES, "en")).toBe("7 days");
     expect(formatDurationChoice(60, "ro")).toBe("1 oră");
@@ -97,10 +97,10 @@ describe("stay durations", () => {
     expect(formatDurationChoice(DAY_MINUTES, "ro")).toBe("24 ore (1 zi)");
     expect(formatDurationChoice(2 * DAY_MINUTES, "ro")).toBe("2 zile");
     expect(formatDurationChoice(7 * DAY_MINUTES, "ro")).toBe("7 zile");
-    expect(formatSlotPreset(DAY_MINUTES, "en")).toBe("24h (1 day)");
-    expect(formatSlotPreset(90, "en")).toBe("1h 30m");
-    expect(formatSlotPreset(150, "en")).toBe("2h 30m");
-    expect(formatSlotPreset(120, "en")).toBe("2h");
+    expect(formatSlotPreset(DAY_MINUTES, "en")).toBe("24 hours (1 day)");
+    expect(formatSlotPreset(90, "en")).toBe("1 hour 30 min");
+    expect(formatSlotPreset(150, "en")).toBe("2 hours 30 min");
+    expect(formatSlotPreset(120, "en")).toBe("2 hours");
     expect(formatSlotPreset(30, "ro")).toBe("30 min");
     expect(formatSlotPreset(90, "ro")).toBe("1 oră 30 min");
     expect(formatSlotPreset(DAY_MINUTES, "ro")).toBe("24 ore (1 zi)");
@@ -110,7 +110,16 @@ describe("stay durations", () => {
     const choices = bookingDurationChoices(30);
     const enTail = choices.slice(-8).map((minutes) => formatDurationLabel(minutes, "en"));
     const roTail = choices.slice(-8).map((minutes) => formatDurationLabel(minutes, "ro"));
-    expect(enTail).toEqual(["23h 30m", "24h (1 day)", "2 days", "3 days", "4 days", "5 days", "6 days", "7 days"]);
+    expect(enTail).toEqual([
+      "23 hours 30 min",
+      "24 hours (1 day)",
+      "2 days",
+      "3 days",
+      "4 days",
+      "5 days",
+      "6 days",
+      "7 days",
+    ]);
     expect(roTail).toEqual([
       "23 ore 30 min",
       "24 ore (1 zi)",

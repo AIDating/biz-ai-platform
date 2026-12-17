@@ -97,15 +97,15 @@ export function bookingDurationChoices(currentMinutes: number) {
 export function formatDurationLabel(minutes: number, locale: "ro" | "en"): string {
   const whole = Math.round(minutes);
   if (!Number.isFinite(whole) || whole < 0) return "";
-  if (whole === DAY_MINUTES) return locale === "ro" ? "24 ore (1 zi)" : "24h (1 day)";
+  if (whole === DAY_MINUTES) return locale === "ro" ? "24 ore (1 zi)" : "24 hours (1 day)";
   if (whole > DAY_MINUTES && whole % DAY_MINUTES === 0) {
     const days = whole / DAY_MINUTES;
-    return locale === "ro" ? `${days} zile` : `${days} days`;
+    return locale === "ro" ? `${days} zile` : `${days} ${days === 1 ? "day" : "days"}`;
   }
   if (whole > DAY_MINUTES) {
     const days = Math.floor(whole / DAY_MINUTES);
     const rest: string = formatDurationLabel(whole % DAY_MINUTES, locale);
-    const dayLabel = locale === "ro" ? (days === 1 ? "1 zi" : `${days} zile`) : days === 1 ? "1 day" : `${days} days`;
+    const dayLabel = locale === "ro" ? (days === 1 ? "1 zi" : `${days} zile`) : `${days} ${days === 1 ? "day" : "days"}`;
     return rest ? `${dayLabel} ${rest}` : dayLabel;
   }
   if (whole < 60) return `${whole} min`;
@@ -115,7 +115,8 @@ export function formatDurationLabel(minutes: number, locale: "ro" | "en"): strin
     const hourWord = hours === 1 ? "oră" : "ore";
     return rest === 0 ? `${hours} ${hourWord}` : `${hours} ${hourWord} ${rest} min`;
   }
-  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+  const hourWord = hours === 1 ? "hour" : "hours";
+  return rest === 0 ? `${hours} ${hourWord}` : `${hours} ${hourWord} ${rest} min`;
 }
 
 export function formatDurationChoice(minutes: number, locale: "ro" | "en") {
