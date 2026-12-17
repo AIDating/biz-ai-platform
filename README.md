@@ -75,8 +75,8 @@ When the agent is paused, the chat says the business will reply later and stores
 
 Under **Services** the owner manages the team that takes bookings:
 
-- **Workers** — name, role (doctor, barber, waiter, table, other) and a weekly schedule. A weekday without a tick is a day off, so nobody is booked then.
-- **Slot length** — every business picks 30, 60, 120 or 180 minutes. The day is cut into slots of that length; services keep their own duration in minutes.
+- **Workers** — name, role (doctor, barber, waiter, table, room, other, or a custom label) and a weekly schedule. A weekday without a tick is a day off, so nobody is booked then.
+- **Slot length** — every business picks a length from 30 minutes to 24 hours, in 30-minute steps. Services keep their own duration, entered in minutes, hours, or days (stored as minutes, up to 7 days).
 - **Appointments** — each booking carries a worker dropdown. A worker can hold only one booking at a time, and an empty value leaves the slot business-wide.
 
 Deleting a worker keeps the appointments: they fall back to Unassigned.

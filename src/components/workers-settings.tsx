@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import type { Dictionary } from "@/i18n/ro";
 import { formatSlotPreset } from "@/lib/stay";
 import { minutesToTimeInput } from "@/lib/time";
-import { workerDisplayName, type WorkerRole } from "@/lib/booking-plan";
+import { WORKER_ROLES, workerDisplayName, workerRoleEditorState, workerRoleLabel, type WorkerRole } from "@/lib/booking-plan";
 import type { WorkerRow } from "@/lib/workers";
 
 const initialState: ActionState = { ok: false, error: "" };
@@ -89,7 +89,7 @@ export function WorkersSettings({
                   <p className="truncate text-sm font-medium">
                     {workerDisplayName(worker, locale)}
                     <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-                      {dict.workers.roles[worker.role as WorkerRole] ?? dict.workers.roles.other}
+                      {workerRoleLabel(worker.role, locale)}
                     </span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">{scheduleSummary(worker, dict)}</p>
@@ -163,7 +163,9 @@ function WorkerForm({
 }) {
   const [state, formAction, pending] = useActionState(saveWorkerAction, initialState);
   const [name, setName] = useState(worker?.customName ?? "");
-  const [role, setRole] = useState<WorkerRole>((worker?.role as WorkerRole) ?? "other");
+  const initialRole = workerRoleEditorState(worker?.role);
+  const [role, setRole] = useState<WorkerRole>(initialRole.role);
+  const [customRole, setCustomRole] = useState(initialRole.custom);
 
   useEffect(() => {
     if (state.ok) onClose();
@@ -201,13 +203,29 @@ function WorkerForm({
             onChange={(event) => setRole(event.target.value as WorkerRole)}
             className="h-11 w-full rounded-xl border bg-card px-3 text-sm"
           >
-            {(Object.keys(dict.workers.roles) as WorkerRole[]).map((key) => (
+            {WORKER_ROLES.map((key) => (
               <option key={key} value={key}>
                 {dict.workers.roles[key]}
               </option>
             ))}
           </select>
         </div>
+        {role === "other" ? (
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="worker-custom-role">{dict.workers.customRole}</Label>
+            <Input
+              id="worker-custom-role"
+              name="customRole"
+              value={customRole}
+              onChange={(event) => setCustomRole(event.target.value)}
+              maxLength={60}
+              placeholder={dict.workers.customRolePlaceholder}
+            />
+            <p className="text-xs text-muted-foreground">{dict.workers.customRoleHint}</p>
+          </div>
+        ) : (
+          <input type="hidden" name="customRole" value="" />
+        )}
       </div>
 
       <div>

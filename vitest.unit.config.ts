@@ -18,6 +18,8 @@ export default defineConfig({
       "tests/landing-copy.test.ts",
       "tests/bnr-rate.test.ts",
       "tests/worker-booking.test.ts",
+      "tests/worker-role.test.ts",
+      "tests/service-duration.test.ts",
       "tests/stay-duration.test.ts",
       "tests/channel-modules-nav.test.ts",
       "tests/plans-business-store-premium-services.test.ts",

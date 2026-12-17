@@ -4,12 +4,13 @@ import { ErrorLine, Field, TextControl, selectClass } from "@/components/onboard
 import type { StepProps } from "@/components/onboarding/step-props";
 import { emptyCatalogItem } from "@/lib/onboarding/defaults";
 import type { CatalogDraftItem } from "@/lib/onboarding/types";
+import { ServiceDurationField } from "@/components/service-duration-field";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
-import { formatDurationLabel } from "@/lib/stay";
 
 export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
   const items = data.catalog.items;
   const premium = data.plan.planId === "premium";
+  const locale = dict.appointments.durationDays.includes("zile") ? "ro" : "en";
   function commit(next: CatalogDraftItem[]) {
     onPatch("catalog", { items: next });
   }
@@ -27,20 +28,20 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
             <ErrorLine code={errors[`items.${index}.name`]} errors={copy.errors} />
           </Field>
           <Field label={copy.catalog.duration}>
-            <TextControl
-              inputMode="numeric"
-              value={item.durationMin ?? ""}
-              onChange={(event) => {
-                const raw = event.target.value.trim();
-                update(index, { durationMin: raw === "" ? null : Number(raw) });
-              }}
+            <ServiceDurationField
+              defaultMinutes={item.durationMin != null && item.durationMin >= 10 ? item.durationMin : null}
+              locale={locale}
+              error={copy.errors.catalog_duration_range}
+              onChange={(minutes, invalid) => update(index, { durationMin: invalid ? 0 : minutes })}
             />
-            {item.durationMin != null && item.durationMin >= 60 ? (
-              <p className="text-xs text-muted-foreground">
-                {formatDurationLabel(item.durationMin, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
-              </p>
-            ) : null}
-            <ErrorLine code={errors[`items.${index}.durationMin`]} errors={copy.errors} />
+            <ErrorLine
+              code={
+                errors[`items.${index}.durationMin`] === "catalog_duration_range"
+                  ? undefined
+                  : errors[`items.${index}.durationMin`]
+              }
+              errors={copy.errors}
+            />
           </Field>
           <Field label={copy.catalog.price}>
             <TextControl

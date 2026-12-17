@@ -11,6 +11,8 @@ import {
   setAppointmentStatus,
   SlotUnavailableError,
 } from "@/lib/booking";
+import { normalizeWorkerRole } from "@/lib/booking-plan";
+import { minutesFieldFromParts } from "@/lib/service-duration";
 import { DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
@@ -79,10 +81,16 @@ export async function setLeadStatusAction(formData: FormData) {
 export async function saveAgentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
+  const durationAmounts = formData.getAll("serviceDurationAmount").map(String);
+  const durationUnits = formData.getAll("serviceDurationUnit").map(String);
+  const legacyDurations = formData.getAll("serviceDuration").map(String);
+  const durations = durationAmounts.length
+    ? durationAmounts.map((amount, index) => minutesFieldFromParts(amount, durationUnits[index] ?? ""))
+    : legacyDurations;
   const built = servicesFromLocaleForm({
     locale,
     names: formData.getAll("serviceName").map(String),
-    durations: formData.getAll("serviceDuration").map(String),
+    durations,
     prices: formData.getAll("servicePrice").map(String),
     notes: formData.getAll("serviceNote").map(String),
     touched: formData.getAll("servicePriceTouched").map(String),
@@ -90,7 +98,9 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
     sourcePrices: formData.getAll("serviceSourcePrice").map(String),
     sourceCurrencies: formData.getAll("serviceSourceCurrency").map(String),
   });
-  if (!built.ok) return { ok: false, error: dict.agent.invalid };
+  if (!built.ok) {
+    return { ok: false, error: built.error === "duration" ? dict.agent.durationRange : dict.agent.invalid };
+  }
   const db = tenantDb(user.tenantId);
   const existing = await db.agentProfile.findFirst();
   const submittedMode = formData.get("fxMode");
@@ -310,14 +320,17 @@ export async function saveWorkerAction(_prev: ActionState, formData: FormData): 
   const parsed = workerSchema.safeParse({
     id: String(formData.get("workerId") ?? "").trim() || undefined,
     customName: String(formData.get("customName") ?? ""),
-    role: formData.get("role"),
+    role: String(formData.get("role") ?? ""),
+    customRole: String(formData.get("customRole") ?? ""),
     hours,
   });
   if (!parsed.success) return { ok: false, error: dict.workers.invalid };
+  const role = normalizeWorkerRole(parsed.data.role, parsed.data.customRole);
+  if (!role) return { ok: false, error: dict.workers.invalid };
 
   const input = {
     customName: parsed.data.customName,
-    role: parsed.data.role,
+    role,
     hours: parsed.data.hours,
   };
   const result = parsed.data.id

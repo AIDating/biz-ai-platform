@@ -323,6 +323,29 @@ describe("slot length presets per business", () => {
     expect(normalizeSlotMinutes(null)).toBe(30);
   });
 
+  it("saves the room role and a typed custom role", async () => {
+    const tenant = await createTenant("Team Roles");
+    const room = await createWorker(tenant.id, { customName: "101", role: "room", hours: week() });
+    const custom = await createWorker(tenant.id, { customName: "Teren 1", role: "  Teren  ", hours: week() });
+    const blank = await createWorker(tenant.id, { customName: "X", role: "   ", hours: week() });
+    expect(room.ok && room.worker.role).toBe("room");
+    expect(custom.ok && custom.worker.role).toBe("Teren");
+    expect(blank).toEqual({ ok: false, error: "invalid" });
+    if (!custom.ok) return;
+    const edited = await updateWorker(tenant.id, custom.worker.id, {
+      customName: "Teren 1",
+      role: "Apartament",
+      hours: week(),
+    });
+    expect(edited.ok && edited.worker.role).toBe("Apartament");
+    const cleared = await updateWorker(tenant.id, custom.worker.id, {
+      customName: "Teren 1",
+      role: "other",
+      hours: week(),
+    });
+    expect(cleared.ok && cleared.worker.role).toBe("other");
+  });
+
   it("cuts the working day into slots of the chosen length", async () => {
     const tenant = await createTenant("Slot 180", { slotMinutes: 180 });
     const from = new Date(Date.now() + 24 * 60 * 60 * 1000);

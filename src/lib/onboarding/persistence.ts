@@ -1,6 +1,6 @@
 import { isMarketingPlatform, type MarketingPlatform } from "@/lib/marketing-platforms";
 import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS, type ToneKey } from "@/lib/services";
-import { MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
+import { MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 import { defaultOnboardingData, defaultOpenings } from "@/lib/onboarding/defaults";
 import { emptyOnboardingSkips, normalizeOnboardingSkips } from "@/lib/onboarding/skips";
 import {
@@ -132,7 +132,7 @@ function normalizeItem(value: unknown): CatalogDraftItem | null {
   const currency = record.currency === "GBP" ? "GBP" : "RON";
   return {
     name: asString(record.name, 80),
-    durationMin: asNullableNumber(record.durationMin, 1, MAX_APPOINTMENT_MINUTES),
+    durationMin: asNullableNumber(record.durationMin, MIN_APPOINTMENT_MINUTES, MAX_APPOINTMENT_MINUTES),
     price: asNullableNumber(record.price, 0, 1_000_000),
     currency,
     note: asString(record.note, 160),

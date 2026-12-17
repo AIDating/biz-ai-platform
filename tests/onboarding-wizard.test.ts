@@ -200,6 +200,20 @@ describe("onboarding validation", () => {
     store.catalog.items[0]!.durationMin = null;
     expect(validateStep("catalog", store).ok).toBe(true);
 
+    const short = ready("premium");
+    short.catalog.items[0]!.durationMin = 9;
+    const shortResult = validateStep("catalog", short);
+    expect(shortResult.ok).toBe(false);
+    if (!shortResult.ok) expect(shortResult.errors["items.0.durationMin"]).toBe("catalog_duration_range");
+    short.catalog.items[0]!.durationMin = 10;
+    expect(validateStep("catalog", short).ok).toBe(true);
+    short.catalog.items[0]!.durationMin = 7 * 24 * 60;
+    expect(validateStep("catalog", short).ok).toBe(true);
+    short.catalog.items[0]!.durationMin = 7 * 24 * 60 + 1;
+    const longResult = validateStep("catalog", short);
+    expect(longResult.ok).toBe(false);
+    if (!longResult.ok) expect(longResult.errors["items.0.durationMin"]).toBe("catalog_duration_range");
+
     const hours = ready();
     hours.hours.openings = hours.hours.openings.map((opening) => ({ ...opening, enabled: false }));
     const hoursResult = validateStep("hours", hours);

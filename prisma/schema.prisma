@@ -206,7 +206,7 @@ model Appointment {
   @@index([workerId])
 }
 
-/// Someone who takes appointments for one business: a doctor, barber, waiter, or table.
+/// Someone who takes appointments for one business: a doctor, barber, waiter, table, room, or a custom role.
 model Worker {
   id         String   @id @default(cuid())
   tenantId   String
@@ -214,7 +214,7 @@ model Worker {
   position   Int
   /// Empty means the label follows the site language.
   customName String   @default("")
-  /// doctor | barber | waiter | table | other
+  /// Predefined key (doctor, barber, waiter, table, room, other) or a custom label, max 60 characters.
   role       String   @default("other")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
