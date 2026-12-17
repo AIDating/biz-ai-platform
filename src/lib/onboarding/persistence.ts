@@ -1,5 +1,6 @@
 import { isMarketingPlatform, type MarketingPlatform } from "@/lib/marketing-platforms";
-import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
 import { defaultOnboardingData, defaultOpenings } from "@/lib/onboarding/defaults";
 import { emptyOnboardingSkips, normalizeOnboardingSkips } from "@/lib/onboarding/skips";
 import {
@@ -131,7 +132,7 @@ function normalizeItem(value: unknown): CatalogDraftItem | null {
   const currency = record.currency === "GBP" ? "GBP" : "RON";
   return {
     name: asString(record.name, 80),
-    durationMin: asNullableNumber(record.durationMin, 1, 24 * 60),
+    durationMin: asNullableNumber(record.durationMin, 1, MAX_APPOINTMENT_MINUTES),
     price: asNullableNumber(record.price, 0, 1_000_000),
     currency,
     note: asString(record.note, 160),
@@ -178,7 +179,7 @@ export function normalizeOnboardingData(value: unknown): OnboardingData {
       ? String(business.timezone)
       : base.business.timezone;
   const slotRaw = agent ? Number(agent.slotMinutes) : base.agent.slotMinutes;
-  const slotMinutes = (SLOT_LENGTHS as readonly number[]).includes(slotRaw) ? slotRaw : base.agent.slotMinutes;
+  const slotMinutes = isAcceptedSlotMinutes(slotRaw) ? slotRaw : base.agent.slotMinutes;
   const items = Array.isArray(catalog?.items) ? catalog.items.map(normalizeItem).filter((item) => item != null).slice(0, 30) : [];
   const platforms = Array.isArray(marketing?.platforms)
     ? marketing.platforms.filter((item): item is MarketingPlatform => typeof item === "string" && isMarketingPlatform(item))

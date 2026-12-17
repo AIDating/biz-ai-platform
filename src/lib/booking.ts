@@ -1,8 +1,16 @@
 import { Prisma } from "@prisma/client";
 import { basePrisma } from "@/lib/db";
 import { TenantScopeError } from "@/lib/tenant-db";
-import { appointmentClashWhere } from "@/lib/booking-plan";
+import { appointmentClashWhere, weekForWorker } from "@/lib/booking-plan";
 import { getAvailableSlots, rangesOverlap } from "@/lib/slots";
+import {
+  endsAtFromMinutes,
+  isAllowedDuration,
+  readStayRequest,
+  stayDayCount,
+  stayWithinOpenings,
+  type OpeningWindow,
+} from "@/lib/stay";
 
 export class BookingConflictError extends Error {
   constructor() {
@@ -32,12 +40,13 @@ export type BookingDraft = {
   workerId?: string | null;
 };
 
-function assertRange(startsAt: Date, endsAt: Date) {
-  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+function assertRange(startsAt: Date, endsAt: Date, timeZone?: string) {
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt.getTime() <= startsAt.getTime()) {
     throw new SlotUnavailableError();
   }
+  if (timeZone && stayDayCount(startsAt, endsAt, timeZone) != null) return;
   const minutes = (endsAt.getTime() - startsAt.getTime()) / 60_000;
-  if (minutes < 10 || minutes > 8 * 60) throw new SlotUnavailableError();
+  if (!isAllowedDuration(minutes)) throw new SlotUnavailableError();
 }
 
 function isUniqueConflict(error: unknown) {
@@ -60,15 +69,15 @@ async function assertFree(
   }
 }
 
-export async function bookAppointment(tenantId: string, input: BookingDraft) {
+export async function bookAppointment(tenantId: string, input: BookingDraft, timeZone?: string) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  assertRange(input.startsAt, input.endsAt);
+  assertRange(input.startsAt, input.endsAt, timeZone);
   const name = input.clientName.trim();
   if (!name) throw new SlotUnavailableError();
 
   try {
     return await basePrisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${input.startsAt.toISOString()}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
       const clash = await tx.appointment.findFirst({
         where: appointmentClashWhere({
           tenantId,
@@ -127,16 +136,97 @@ export async function bookAvailableSlot(
   return bookAppointment(tenantId, { ...input, endsAt: match.endsAt });
 }
 
+async function openingsForStay(tenantId: string, workerId?: string | null): Promise<{
+  timezone: string;
+  openings: OpeningWindow[];
+} | null> {
+  const agent = await basePrisma.agentProfile.findFirst({ where: { tenantId } });
+  if (!agent) return null;
+  if (workerId) {
+    const worker = await basePrisma.worker.findFirst({
+      where: { id: workerId, tenantId },
+      include: { hours: true },
+    });
+    if (!worker) return null;
+    return { timezone: agent.timezone, openings: weekForWorker(worker.hours) };
+  }
+  const rules = await basePrisma.availabilityRule.findMany({ where: { tenantId } });
+  return { timezone: agent.timezone, openings: rules };
+}
+
+/** Book or move a visit of any allowed length, including a 24-hour day or a 1–7 day stay. */
+export async function bookStay(
+  tenantId: string,
+  input: BookingDraft & { ignoreAppointmentId?: string; allowPast?: boolean },
+) {
+  if (!tenantId) throw new TenantScopeError("A tenant id is required.");
+  if (!input.allowPast && input.startsAt.getTime() <= Date.now()) throw new SlotUnavailableError();
+  let workerId = input.workerId || null;
+  if (input.ignoreAppointmentId && !workerId) {
+    const current = await basePrisma.appointment.findFirst({
+      where: { id: input.ignoreAppointmentId, tenantId },
+      select: { workerId: true },
+    });
+    workerId = current?.workerId ?? null;
+  }
+  const schedule = await openingsForStay(tenantId, workerId);
+  if (!schedule) throw new SlotUnavailableError();
+  assertRange(input.startsAt, input.endsAt, schedule.timezone);
+  const fits = stayWithinOpenings({
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    timezone: schedule.timezone,
+    openings: schedule.openings,
+  });
+  if (!fits) throw new SlotUnavailableError();
+  if (input.ignoreAppointmentId) {
+    const moved = await moveAppointment(tenantId, input.ignoreAppointmentId, { ...input, workerId }, schedule.timezone);
+    if (!moved) throw new SlotUnavailableError();
+    return moved;
+  }
+  return bookAppointment(tenantId, { ...input, workerId }, schedule.timezone);
+}
+
+/**
+ * Grid bookings omit a length and keep the slot from list_slots.
+ * stayDays (1–7) or durationMinutes (10–10080) books that length from startsAt.
+ */
+export async function bookRequestedSlot(
+  tenantId: string,
+  input: BookingDraft & {
+    ignoreAppointmentId?: string;
+    allowPast?: boolean;
+    durationMinutes?: unknown;
+    stayDays?: unknown;
+    preserveMinutes?: number;
+  },
+) {
+  const request = readStayRequest({ durationMinutes: input.durationMinutes, stayDays: input.stayDays });
+  if (request.kind === "invalid") throw new SlotUnavailableError();
+  if (request.kind === "minutes" || input.preserveMinutes != null) {
+    const minutes = request.kind === "minutes" ? request.minutes : input.preserveMinutes;
+    if (minutes == null || !isAllowedDuration(minutes)) throw new SlotUnavailableError();
+    const agent = await basePrisma.agentProfile.findFirst({
+      where: { tenantId },
+      select: { timezone: true },
+    });
+    if (!agent) throw new SlotUnavailableError();
+    return bookStay(tenantId, { ...input, endsAt: endsAtFromMinutes(input.startsAt, minutes, agent.timezone) });
+  }
+  return bookAvailableSlot(tenantId, input);
+}
+
 export async function moveAppointment(
   tenantId: string,
   id: string,
   input: BookingDraft,
+  timeZone?: string,
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  assertRange(input.startsAt, input.endsAt);
+  assertRange(input.startsAt, input.endsAt, timeZone);
   try {
     return await basePrisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), hashtext(${input.startsAt.toISOString()}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
       const current = await tx.appointment.findFirst({ where: { id, tenantId } });
       if (!current || current.status === "cancelled") return null;
       const clash = await tx.appointment.findFirst({
@@ -185,32 +275,6 @@ export async function setAppointmentStatus(
   const result = await basePrisma.appointment.updateMany({
     where: { id, tenantId },
     data: { status },
-  });
-  if (result.count === 0) return null;
-  return basePrisma.appointment.findFirst({ where: { id, tenantId } });
-}
-
-export async function updateAppointmentDetails(
-  tenantId: string,
-  id: string,
-  patch: {
-    clientName: string;
-    clientPhone: string;
-    clientEmail: string;
-    service: string;
-    notes: string;
-  },
-) {
-  if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  const result = await basePrisma.appointment.updateMany({
-    where: { id, tenantId },
-    data: {
-      clientName: patch.clientName.trim().slice(0, 80),
-      clientPhone: patch.clientPhone.slice(0, 40),
-      clientEmail: patch.clientEmail.slice(0, 120),
-      service: patch.service.slice(0, 80),
-      notes: patch.notes.slice(0, 500),
-    },
   });
   if (result.count === 0) return null;
   return basePrisma.appointment.findFirst({ where: { id, tenantId } });

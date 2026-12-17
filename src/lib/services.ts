@@ -1,4 +1,5 @@
 import { convertAmount, normalizeCurrency, parseRonPerGbp, type FxSettings, type ServiceCurrency } from "@/lib/fx";
+import { formatDurationLabel, halfHourDurations, MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
 
 export type { FxSettings, ServiceCurrency };
 export { SERVICE_CURRENCIES } from "@/lib/fx";
@@ -53,7 +54,7 @@ export function parseDurationValue(value: unknown): number | null {
   const text = String(value).trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const numeric = Number(text);
-  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 24 * 60) return null;
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_APPOINTMENT_MINUTES) return null;
   return Math.round(numeric);
 }
 
@@ -72,7 +73,7 @@ export function parsePriceValue(value: unknown): number | null {
 
 export function formatStoredDetail(service: Pick<ServiceItem, "durationMin" | "price" | "currency" | "note">) {
   const parts: string[] = [];
-  if (service.durationMin != null) parts.push(`${service.durationMin} min`);
+  if (service.durationMin != null) parts.push(formatDurationLabel(service.durationMin, "en"));
   if (service.price != null) {
     const rounded = Math.round((service.price + Number.EPSILON) * 100) / 100;
     const whole = Math.abs(rounded - Math.round(rounded)) < 1e-9;
@@ -83,6 +84,54 @@ export function formatStoredDetail(service: Pick<ServiceItem, "durationMin" | "p
   return parts.join(" · ").slice(0, 160);
 }
 
+const NOT_LETTER = String.raw`(?!\p{L})`;
+
+/** Duration only at the start of a stored detail, so a later note cannot replace it. */
+function leadingDuration(detail: string): { minutes: number; index: number; length: number } | null {
+  const patterns: { pattern: RegExp; minutes: (match: RegExpExecArray) => number }[] = [
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*hours?${NOT_LETTER}(?:\s+(\d+)\s*min${NOT_LETTER})?(?:\s*\(\s*1\s*day\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*h${NOT_LETTER}(?:\s*(\d+)\s*m${NOT_LETTER})?(?:\s*\(\s*1\s*day\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*or(?:ă|a|e)${NOT_LETTER}(?:\s+(\d+)\s*min${NOT_LETTER})?(?:\s*\(\s*1\s*zi\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*(?:zile|days|zi|day)${NOT_LETTER}(?:\s+(\d+)\s*(?:hours?|h|or(?:ă|a|e))${NOT_LETTER})?(?:\s+(\d+)\s*(?:min|m)${NOT_LETTER})?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 24 * 60 + (match[2] ? Number(match[2]) * 60 : 0) + (match[3] ? Number(match[3]) : 0),
+    },
+    {
+      pattern: new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minut|min)${NOT_LETTER}`, "iu"),
+      minutes: (match) => parseDurationValue(match[1]) ?? Number.NaN,
+    },
+  ];
+  for (const candidate of patterns) {
+    const match = candidate.pattern.exec(detail);
+    if (!match || match.index == null) continue;
+    const minutes = candidate.minutes(match);
+    if (!Number.isFinite(minutes)) continue;
+    return { minutes, index: match.index, length: match[0].length };
+  }
+  return null;
+}
+
 export function parseLegacyDetail(detail: string): {
   durationMin: number | null;
   price: number | null;
@@ -91,10 +140,10 @@ export function parseLegacyDetail(detail: string): {
 } {
   let rest = detail;
   let durationMin: number | null = null;
-  const durationMatch = /(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minut|min)\b/i.exec(rest);
-  if (durationMatch?.[1]) {
-    durationMin = parseDurationValue(durationMatch[1]);
-    rest = `${rest.slice(0, durationMatch.index)} ${rest.slice(durationMatch.index + durationMatch[0].length)}`;
+  const leading = leadingDuration(detail);
+  if (leading) {
+    durationMin = leading.minutes;
+    rest = `${detail.slice(0, leading.index)} ${detail.slice(leading.index + leading.length)}`;
   }
 
   const prefixed = /£\s*(\d+(?:[.,]\d+)?)/.exec(rest);
@@ -340,7 +389,7 @@ function readFormDuration(raw: string): number | null | "invalid" {
   if (!text) return null;
   if (!/^\d+$/.test(text)) return "invalid";
   const numeric = Number(text);
-  if (numeric < 1 || numeric > 24 * 60) return "invalid";
+  if (numeric < 1 || numeric > MAX_APPOINTMENT_MINUTES) return "invalid";
   return numeric;
 }
 
@@ -449,18 +498,18 @@ export const TIMEZONES = [
 export const SLOT_LENGTHS = [15, 20, 30, 45, 60, 90] as const;
 
 /**
- * Slot lengths a business can pick in Settings. The service keeps its duration
- * in minutes; this value decides how the day is cut into bookable intervals.
- * 120 and 180 stay in the list so long jobs (paint, detail, repairs) fit.
+ * Slot lengths a business can pick in Settings: every 30 minutes from 30 minutes
+ * through 24 hours. A 24-hour slot needs the business open all day.
+ * Stays of 2–7 days are chosen on the appointment, not as a repeating grid slot.
  */
-export const BUSINESS_SLOT_PRESETS = [30, 60, 120, 180] as const;
-export type BusinessSlotPreset = (typeof BUSINESS_SLOT_PRESETS)[number];
+export const BUSINESS_SLOT_PRESETS = halfHourDurations();
+export type BusinessSlotPreset = number;
 
 export function isBusinessSlotPreset(value: number): value is BusinessSlotPreset {
   return (BUSINESS_SLOT_PRESETS as readonly number[]).includes(value);
 }
 
-/** Every value the settings form may store: the four presets plus the older lengths. */
+/** Every value the settings form may store: the presets plus the older lengths. */
 export function isAcceptedSlotMinutes(value: number) {
   return isBusinessSlotPreset(value) || (SLOT_LENGTHS as readonly number[]).includes(value);
 }

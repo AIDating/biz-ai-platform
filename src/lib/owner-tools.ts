@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  bookAvailableSlot,
+  bookRequestedSlot,
   BookingConflictError,
   setAppointmentStatus,
   SlotUnavailableError,
@@ -28,7 +28,14 @@ import {
 } from "@/lib/billing";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
-import { formatWhen } from "@/lib/time";
+import { DAY_MINUTES, formatDurationLabel, overlapsRange, stayDayCount } from "@/lib/stay";
+import { addZonedDays, formatWhen, parseDayKey } from "@/lib/time";
+
+function listedDurationMinutes(startsAt: Date, endsAt: Date, timeZone: string) {
+  const days = stayDayCount(startsAt, endsAt, timeZone);
+  if (days != null) return days * DAY_MINUTES;
+  return Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+}
 
 export type OwnerActionBadge = {
   label: string;
@@ -106,7 +113,8 @@ export const OWNER_TOOL_DEFINITIONS = [
     type: "function" as const,
     function: {
       name: "create_appointment",
-      description: "Create a booking. Prefer startsAt from list_free_slots.",
+      description:
+        "Create a booking. Prefer startsAt from list_free_slots. For a hotel stay pass stayDays as 1, 2, 3, 4, 5, 6, or 7 (24 hours each). durationMinutes may be used instead, from 10 up to 10080. Omit both to use the business slot length.",
       parameters: {
         type: "object",
         properties: {
@@ -116,6 +124,8 @@ export const OWNER_TOOL_DEFINITIONS = [
           clientEmail: { type: "string" },
           service: { type: "string" },
           notes: { type: "string" },
+          stayDays: { type: "number" },
+          durationMinutes: { type: "number" },
         },
         required: ["startsAt", "clientName"],
         additionalProperties: false,
@@ -139,10 +149,16 @@ export const OWNER_TOOL_DEFINITIONS = [
     type: "function" as const,
     function: {
       name: "reschedule_appointment",
-      description: "Move an appointment to a new startsAt from free slots.",
+      description:
+        "Move an appointment to a new startsAt. The current length is kept unless stayDays (1 to 7) or durationMinutes (10 to 10080) is passed.",
       parameters: {
         type: "object",
-        properties: { id: { type: "string" }, startsAt: { type: "string" } },
+        properties: {
+          id: { type: "string" },
+          startsAt: { type: "string" },
+          stayDays: { type: "number" },
+          durationMinutes: { type: "number" },
+        },
         required: ["id", "startsAt"],
         additionalProperties: false,
       },
@@ -446,17 +462,13 @@ export async function executeOwnerTool(
         const scope = clean(call.arguments.scope, 20) || "upcoming";
         const day = clean(call.arguments.day, 20);
         const now = new Date();
+        const dayStart = scope === "day" && day ? parseDayKey(day, timezone) : null;
         const where =
           scope === "all"
             ? {}
-            : scope === "day" && day
-              ? {
-                  startsAt: {
-                    gte: new Date(`${day}T00:00:00.000Z`),
-                    lt: new Date(`${day}T23:59:59.999Z`),
-                  },
-                }
-              : { startsAt: { gte: now }, status: { not: "cancelled" } };
+            : dayStart
+              ? overlapsRange(dayStart, addZonedDays(dayStart, 1, timezone))
+              : { endsAt: { gt: now }, status: { not: "cancelled" } };
         const rows = await db.appointment.findMany({
           where,
           orderBy: { startsAt: "asc" },
@@ -473,6 +485,10 @@ export async function executeOwnerTool(
             status: row.status,
             when: formatWhen(row.startsAt, timezone, locale),
             startsAt: row.startsAt.toISOString(),
+            endsAt: row.endsAt.toISOString(),
+            durationMinutes: listedDurationMinutes(row.startsAt, row.endsAt, timezone),
+            durationLabel: formatDurationLabel(listedDurationMinutes(row.startsAt, row.endsAt, timezone), locale),
+            stayDays: stayDayCount(row.startsAt, row.endsAt, timezone),
           })),
         };
       }
@@ -492,9 +508,11 @@ export async function executeOwnerTool(
           return { ok: false, summary: t(locale, "Data este invalidă.", "Invalid date."), error: "invalid_time" };
         }
         try {
-          const appointment = await bookAvailableSlot(tenantId, {
+          const appointment = await bookRequestedSlot(tenantId, {
             startsAt,
             endsAt: startsAt,
+            durationMinutes: call.arguments.durationMinutes,
+            stayDays: call.arguments.stayDays,
             clientName: clean(call.arguments.clientName, 80),
             clientPhone: clean(call.arguments.clientPhone, 40),
             clientEmail: clean(call.arguments.clientEmail, 120),
@@ -507,8 +525,8 @@ export async function executeOwnerTool(
             ok: true,
             summary: t(
               locale,
-              `Programare creată pentru ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}).`,
-              `Appointment created for ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}).`,
+              `Programare creată pentru ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}, ${formatDurationLabel(Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000), locale)}).`,
+              `Appointment created for ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}, ${formatDurationLabel(Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000), locale)}).`,
             ),
             href: "/dashboard/programari",
             data: { id: appointment.id },
@@ -546,15 +564,19 @@ export async function executeOwnerTool(
           return { ok: false, summary: t(locale, "Data este invalidă.", "Invalid date."), error: "invalid_time" };
         }
         try {
-          const created = await bookAvailableSlot(tenantId, {
+          const created = await bookRequestedSlot(tenantId, {
             startsAt,
             endsAt: startsAt,
+            durationMinutes: call.arguments.durationMinutes,
+            stayDays: call.arguments.stayDays,
+            preserveMinutes: Math.round((current.endsAt.getTime() - current.startsAt.getTime()) / 60_000),
             clientName: current.clientName,
             clientPhone: current.clientPhone,
             clientEmail: current.clientEmail,
             service: current.service,
             notes: current.notes,
             source: current.source || "dashboard",
+            workerId: current.workerId,
             ignoreAppointmentId: id,
           });
           return {
@@ -579,6 +601,7 @@ export async function executeOwnerTool(
         const rows = quoted.services.map((service) => ({
           name: service.name,
           durationMin: service.durationMin,
+          durationLabel: service.durationMin == null ? "" : formatDurationLabel(service.durationMin, locale),
           price: service.price,
           currency: service.currency,
           note: service.note,
@@ -857,6 +880,7 @@ export async function executeOwnerTool(
             customInstructions: agent.customInstructions,
             enabled: agent.enabled,
             slotMinutes: agent.slotMinutes,
+            slotLength: formatDurationLabel(agent.slotMinutes, locale),
             timezone: agent.timezone,
           },
         };

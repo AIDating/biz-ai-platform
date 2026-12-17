@@ -7,6 +7,7 @@ import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
 import { tenantHasPremiumServices } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
+import { formatStaySpan, overlapsRange } from "@/lib/stay";
 import { addZonedDays, formatWhen, startOfZonedDay } from "@/lib/time";
 
 export const instant = false;
@@ -32,11 +33,11 @@ async function Overview() {
   const end = addZonedDays(start, 1, timezone);
   const [newLeads, todayCount, conversations, leads, appointments] = await Promise.all([
     db.lead.count({ where: { status: "new" } }),
-    db.appointment.count({ where: { status: "booked", startsAt: { gte: start, lt: end } } }),
+    db.appointment.count({ where: { status: "booked", ...overlapsRange(start, end) } }),
     db.conversation.count(),
     db.lead.findMany({ where: { status: "new" }, orderBy: { createdAt: "desc" }, take: 5 }),
     db.appointment.findMany({
-      where: { status: "booked", startsAt: { gte: start, lt: end } },
+      where: { status: "booked", ...overlapsRange(start, end) },
       orderBy: { startsAt: "asc" },
     }),
   ]);
@@ -105,7 +106,11 @@ async function Overview() {
                   <p className="font-medium">{appointment.clientName}</p>
                   <p className="text-sm text-muted-foreground">{appointment.service}</p>
                 </div>
-                <Badge>{formatWhen(appointment.startsAt, timezone, locale)}</Badge>
+                <Badge>
+                  {Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000) >= 60
+                    ? formatStaySpan(appointment.startsAt, appointment.endsAt, timezone, locale)
+                    : formatWhen(appointment.startsAt, timezone, locale)}
+                </Badge>
               </li>
             ))}
           </ul>

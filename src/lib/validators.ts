@@ -3,6 +3,7 @@ import { z } from "zod";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
 import { WORKER_ROLES } from "@/lib/booking-plan";
 import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS } from "@/lib/services";
+import { MAX_APPOINTMENT_MINUTES, MAX_STAY_DAYS, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 
 const email = z
   .string()
@@ -40,6 +41,8 @@ export const chatBodySchema = z.object({
   visitorKey: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/),
   message: z.string().max(2000).optional().default(""),
   slotStartsAt: z.string().max(40).optional().nullable(),
+  durationMinutes: z.number().int().min(MIN_APPOINTMENT_MINUTES).max(MAX_APPOINTMENT_MINUTES).optional(),
+  stayDays: z.number().int().min(1).max(MAX_STAY_DAYS).optional(),
   workerId: z.string().trim().max(40).optional().default(""),
   day: z.string().trim().max(10).optional().default(""),
   locale: z.enum(["ro", "en"]).optional(),
@@ -66,7 +69,7 @@ export const agentFormSchema = z.object({
     .array(
       z.object({
         name: z.string().trim().min(1).max(80),
-        durationMin: z.number().int().min(1).max(24 * 60).nullable(),
+        durationMin: z.number().int().min(1).max(MAX_APPOINTMENT_MINUTES).nullable(),
         price: z.number().min(0).max(1_000_000).nullable(),
         currency: z.enum(SERVICE_CURRENCIES),
         note: z.string().trim().max(160),

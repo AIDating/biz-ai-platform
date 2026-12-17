@@ -1,6 +1,6 @@
 import type { PlanId } from "@/lib/billing";
 import type { ToneKey } from "@/lib/services";
-import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS } from "@/lib/services";
+import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS } from "@/lib/services";
 import type { CatalogDraftItem, OnboardingData, OpeningDraft } from "@/lib/onboarding/types";
 
 export function defaultOpenings(): OpeningDraft[] {
@@ -64,9 +64,7 @@ export function seedOnboardingData(input: OnboardingSeedInput): OnboardingData {
   const base = defaultOnboardingData();
   const tone = (TONE_KEYS as readonly string[]).includes(input.tone) ? (input.tone as ToneKey) : base.agent.tone;
   const timezone = (TIMEZONES as readonly string[]).includes(input.timezone) ? input.timezone : base.business.timezone;
-  const slotMinutes = (SLOT_LENGTHS as readonly number[]).includes(input.slotMinutes)
-    ? input.slotMinutes
-    : base.agent.slotMinutes;
+  const slotMinutes = isAcceptedSlotMinutes(input.slotMinutes) ? input.slotMinutes : base.agent.slotMinutes;
   return {
     ...base,
     plan: { planId: input.planId },

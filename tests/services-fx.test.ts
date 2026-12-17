@@ -76,11 +76,12 @@ describe("serializeServices", () => {
     ]);
     const rows = JSON.parse(json) as { detail: string; price: number; currency: string }[];
     expect(rows[0]).toMatchObject({ price: 120, currency: "RON", detail: "45 min · 120 lei" });
-    expect(rows[1].detail).toBe("90 min · 250 lei · de la");
+    expect(rows[1].detail).toBe("1 hour 30 min · 250 lei · de la");
     expect(rows[2].detail).toBe("£45.50");
     const again = parseServices(json);
     expect(again[0].price).toBe(120);
     expect(again[1].note).toBe("de la");
+    expect(again[1].durationMin).toBe(90);
     expect(again[2].price).toBe(45.5);
   });
 
@@ -124,6 +125,26 @@ describe("serializeServices", () => {
   });
 });
 
+describe("leading duration text", () => {
+  it("reads Romanian one-hour labels and keeps a later note from replacing the length", () => {
+    expect(parseServices(JSON.stringify([{ name: "Ora", detail: "1 oră · 120 lei" }]))[0]).toMatchObject({
+      durationMin: 60,
+      price: 120,
+    });
+    expect(parseServices(JSON.stringify([{ name: "Ora", detail: "1 oră 30 min · 120 lei" }]))[0]?.durationMin).toBe(90);
+    expect(parseServices(JSON.stringify([{ name: "Ore", detail: "2 ore" }]))[0]?.durationMin).toBe(120);
+    expect(parseServices(JSON.stringify([{ name: "Stay", detail: "1 day 1 hour · 10 lei" }]))[0]?.durationMin).toBe(1500);
+    expect(parseServices(JSON.stringify([{ name: "Stay", detail: "1 zi 30 min · 10 lei" }]))[0]?.durationMin).toBe(1470);
+    expect(parseServices(JSON.stringify([{ name: "Cut", detail: "45 min · open 1 day" }]))[0]).toMatchObject({
+      durationMin: 45,
+      note: expect.stringContaining("open"),
+    });
+    expect(parseServices(JSON.stringify([{ name: "Day", detail: "24 hours (1 day) · 100 lei" }]))[0]?.durationMin).toBe(
+      1440,
+    );
+  });
+});
+
 describe("currency conversion", () => {
   const cut = { durationMin: 45, price: 120, currency: "RON" as const, note: "" };
   const colour = { durationMin: 30, price: 20, currency: "GBP" as const, note: "" };
@@ -133,6 +154,15 @@ describe("currency conversion", () => {
     expect(formatServiceLine(cut, "en", 5.85)).toBe("45 min · £20.51 (120 RON)");
     expect(formatServiceLine(colour, "en", 5.85)).toBe("30 min · £20");
     expect(formatServiceLine(colour, "ro", 5.85)).toBe("30 min · 117 lei (£20)");
+    const colourLine = formatServiceLine({ durationMin: 90, price: 250, currency: "RON", note: "de la" }, "en", 5.85);
+    expect(colourLine.startsWith("1 hour 30 min · ")).toBe(true);
+    expect(colourLine).not.toContain("90 min");
+    expect(formatServiceLine({ durationMin: 90, price: 250, currency: "RON", note: "de la" }, "ro", 5.85)).toBe(
+      "1 oră 30 min · 250 lei · de la",
+    );
+    expect(formatServiceLine({ durationMin: 1440, price: null, currency: "RON", note: "" }, "ro", 5.85)).toBe(
+      "24 ore (1 zi)",
+    );
   });
 
   it("does not mutate the source amount while formatting", () => {

@@ -111,6 +111,8 @@ export async function POST(request: Request, context: RouteContext) {
     slotStartsAt: parsed.data.slotStartsAt,
     workerId: parsed.data.workerId || null,
     day: parsed.data.day || null,
+    durationMinutes: parsed.data.durationMinutes,
+    stayDays: parsed.data.stayDays,
     locale,
     contact: parsed.data.contact,
   });

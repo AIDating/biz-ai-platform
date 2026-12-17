@@ -39,7 +39,8 @@ const TOOLS = [
     type: "function" as const,
     function: {
       name: "book_appointment",
-      description: "Book a startsAt value returned by list_slots after the visitor confirms it. Include workerId when the slot belongs to one worker.",
+      description:
+        "Book a startsAt value returned by list_slots after the visitor confirms it. Include workerId when the slot belongs to one worker. For a hotel or accommodation stay pass stayDays as 1, 2, 3, 4, 5, 6, or 7 (1 day is 24 hours). durationMinutes may be used instead, from 10 up to 10080. Omit both to keep the business slot length.",
       parameters: {
         type: "object",
         properties: {
@@ -49,6 +50,8 @@ const TOOLS = [
           phone: { type: "string" },
           email: { type: "string" },
           service: { type: "string" },
+          stayDays: { type: "number" },
+          durationMinutes: { type: "number" },
         },
         required: ["startsAt"],
         additionalProperties: false,

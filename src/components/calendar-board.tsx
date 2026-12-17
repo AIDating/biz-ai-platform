@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CalendarDay, CalendarAppointment } from "@/lib/calendar";
 import type { Dictionary } from "@/i18n/ro";
 import { cn } from "@/lib/cn";
+import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
 
 const initial: ActionState = { ok: false, error: "" };
 
@@ -38,8 +39,13 @@ export function CalendarBoard({
   workers: { id: string; name: string }[];
   dict: Dictionary;
 }) {
-  const [createSlot, setCreateSlot] = useState<{ startsAt: string; timeLabel: string; day: string } | null>(null);
-  const [editing, setEditing] = useState<CalendarAppointment & { startsAt: string } | null>(null);
+  const [createSlot, setCreateSlot] = useState<{
+    startsAt: string;
+    endsAt: string;
+    timeLabel: string;
+    day: string;
+  } | null>(null);
+  const [editing, setEditing] = useState<CalendarAppointment | null>(null);
 
   return (
     <div className="space-y-4">
@@ -69,16 +75,36 @@ export function CalendarBoard({
               <p className="text-xs text-muted-foreground">{dict.appointments.closed}</p>
             ) : null}
             <div className="space-y-1.5">
+              {day.stays.map((stay) => (
+                <button
+                  key={stay.id}
+                  type="button"
+                  onClick={() => setEditing(stay)}
+                  className="w-full rounded-2xl bg-primary px-2 py-2 text-left text-xs text-primary-foreground"
+                >
+                  {stay.continues ? <span className="block font-medium">{dict.appointments.continues}</span> : null}
+                  <span className="block font-medium break-words">{stay.stayLabel}</span>
+                  <span className="block truncate">{stay.clientName}</span>
+                </button>
+              ))}
               {day.slots.map((slot) =>
                 slot.appointment ? (
                   <button
                     key={slot.startsAt}
                     type="button"
-                    onClick={() => setEditing({ ...slot.appointment!, startsAt: slot.startsAt })}
+                    onClick={() => setEditing(slot.appointment!)}
                     className="w-full rounded-2xl bg-primary px-2 py-2 text-left text-xs text-primary-foreground"
                   >
                     <span className="block font-medium">{slot.timeLabel}</span>
                     <span className="block truncate">{slot.appointment.clientName}</span>
+                    {minutesBetween(slot.appointment.startsAt, slot.appointment.endsAt) >= 60 ? (
+                      <span className="block truncate text-[0.7em] opacity-80">
+                        {formatDurationLabel(
+                          minutesBetween(slot.appointment.startsAt, slot.appointment.endsAt),
+                          dict.appointments.durationDays.includes("zile") ? "ro" : "en",
+                        )}
+                      </span>
+                    ) : null}
                     <span className="block truncate text-[0.7em] opacity-80">
                       {slot.appointment.workerName || dict.appointments.workerUnassigned}
                     </span>
@@ -87,7 +113,14 @@ export function CalendarBoard({
                   <button
                     key={slot.startsAt}
                     type="button"
-                    onClick={() => setCreateSlot({ startsAt: slot.startsAt, timeLabel: slot.timeLabel, day: day.label })}
+                    onClick={() =>
+                      setCreateSlot({
+                        startsAt: slot.startsAt,
+                        endsAt: slot.endsAt,
+                        timeLabel: slot.timeLabel,
+                        day: day.label,
+                      })
+                    }
                     className="w-full rounded-2xl border border-dashed px-2 py-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground"
                   >
                     {slot.timeLabel}
@@ -112,6 +145,7 @@ export function CalendarBoard({
               key={createSlot.startsAt}
               mode="create"
               startsAt={createSlot.startsAt}
+              durationMinutes={minutesBetween(createSlot.startsAt, createSlot.endsAt)}
               services={services}
               dict={dict}
               onDone={() => setCreateSlot(null)}
@@ -124,6 +158,7 @@ export function CalendarBoard({
         <DialogContent closeLabel={dict.common.close}>
           <DialogHeader>
             <DialogTitle>{dict.appointments.editTitle}</DialogTitle>
+            {editing?.stayLabel ? <p className="text-sm text-muted-foreground">{editing.stayLabel}</p> : null}
           </DialogHeader>
           {editing ? (
             <div className="space-y-4">
@@ -135,6 +170,7 @@ export function CalendarBoard({
                 mode="edit"
                 id={editing.id}
                 startsAt={editing.startsAt}
+                durationMinutes={minutesBetween(editing.startsAt, editing.endsAt)}
                 services={services}
                 dict={dict}
                 defaults={editing}
@@ -210,6 +246,7 @@ function BookingForm({
   mode,
   id,
   startsAt,
+  durationMinutes,
   services,
   dict,
   defaults,
@@ -218,6 +255,7 @@ function BookingForm({
   mode: "create" | "edit";
   id?: string;
   startsAt: string;
+  durationMinutes: number;
   services: { name: string; priceLabel: string; display: string }[];
   dict: Dictionary;
   defaults?: CalendarAppointment;
@@ -234,6 +272,20 @@ function BookingForm({
     <form action={formAction} className="space-y-3">
       {id ? <input type="hidden" name="id" value={id} /> : null}
       <input type="hidden" name="startsAt" value={startsAt} />
+      <Field label={dict.appointments.duration}>
+        <select
+          name="durationMinutes"
+          defaultValue={String(durationMinutes)}
+          className="h-11 w-full rounded-xl border bg-card px-3 text-sm"
+        >
+          {bookingDurationChoices(durationMinutes).map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {formatDurationLabel(minutes, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">{dict.appointments.durationHint}</p>
+      </Field>
       <Field label={dict.appointments.name}>
         <Input name="clientName" required defaultValue={defaults?.clientName ?? ""} maxLength={80} />
       </Field>
@@ -271,6 +323,11 @@ function BookingForm({
       </Button>
     </form>
   );
+}
+
+function minutesBetween(startsAt: string, endsAt: string) {
+  const minutes = Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60_000);
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : 30;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

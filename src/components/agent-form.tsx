@@ -14,6 +14,7 @@ import {
   type ServiceItem,
 } from "@/lib/services";
 import type { Dictionary } from "@/i18n/ro";
+import { formatDurationLabel, formatSlotPreset, MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
 
 type Row = {
   key: string;
@@ -121,12 +122,15 @@ export function AgentForm({
                     type="number"
                     inputMode="numeric"
                     min={1}
-                    max={1440}
+                    max={MAX_APPOINTMENT_MINUTES}
                     step={1}
                     value={row.duration}
                     placeholder={dict.agent.durationPlaceholder}
                     onChange={(event) => updateRow(row.key, { duration: event.target.value })}
                   />
+                  {Number(row.duration) >= 60 ? (
+                    <p className="text-xs text-muted-foreground">{formatDurationLabel(Number(row.duration), locale)}</p>
+                  ) : null}
                 </Field>
                 <Field label={dict.agent.price}>
                   <div className="flex">
@@ -190,10 +194,11 @@ export function AgentForm({
           <select name="slotMinutes" defaultValue={slotMinutes} className="h-11 w-full rounded-xl border bg-card px-3 text-sm">
             {slotLengths.map((length) => (
               <option key={length} value={length}>
-                {length} {dict.agent.minutes}
+                {formatSlotPreset(length, locale)}
               </option>
             ))}
           </select>
+          <p className="text-xs text-muted-foreground">{dict.agent.slotHint}</p>
         </Field>
         <Field label={dict.agent.timezone}>
           <select name="timezone" defaultValue={timezone} className="h-11 w-full rounded-xl border bg-card px-3 text-sm">

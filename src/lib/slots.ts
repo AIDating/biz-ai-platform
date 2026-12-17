@@ -1,4 +1,5 @@
 import { tenantDb } from "@/lib/tenant-db";
+import { endsAtFromMinutes, formatDurationLabel, MAX_GRID_SLOT_MINUTES, openingEndMin } from "@/lib/stay";
 import {
   minutesToTime,
   startOfZonedDay,
@@ -42,7 +43,7 @@ export function generateSlots(options: {
   includePast?: boolean;
 }) {
   const slotMinutes = options.slotMinutes;
-  if (slotMinutes < 10 || slotMinutes > 240) return [];
+  if (!Number.isInteger(slotMinutes) || slotMinutes < 10 || slotMinutes > MAX_GRID_SLOT_MINUTES) return [];
   const now = options.now ?? new Date();
   const slots: Slot[] = [];
   let cursor = startOfZonedDay(options.from, options.timezone);
@@ -54,8 +55,9 @@ export function generateSlots(options: {
     const parts = zonedParts(cursor, options.timezone);
     const weekday = zonedWeekday(cursor, options.timezone);
     const rule = options.openings.find((item) => item.dayOfWeek === weekday);
-    if (rule?.enabled && rule.endMin > rule.startMin) {
-      for (let minute = rule.startMin; minute + slotMinutes <= rule.endMin; minute += slotMinutes) {
+    const endMin = rule ? openingEndMin(rule.endMin) : 0;
+    if (rule?.enabled && endMin > rule.startMin) {
+      for (let minute = rule.startMin; minute + slotMinutes <= endMin; minute += slotMinutes) {
         const startsAt = zonedWallTime(
           parts.year,
           parts.month,
@@ -64,7 +66,7 @@ export function generateSlots(options: {
           minute % 60,
           options.timezone,
         );
-        const endsAt = new Date(startsAt.getTime() + slotMinutes * 60_000);
+        const endsAt = endsAtFromMinutes(startsAt, slotMinutes, options.timezone);
         if (startsAt < options.from || startsAt >= horizon) continue;
         if (!options.includePast && startsAt <= now) continue;
         const overlaps = options.busy.some((busy) =>
@@ -85,6 +87,10 @@ export function describeSlot(slot: Slot, timezone: string, locale: "ro" | "en") 
     endsAt: slot.endsAt.toISOString(),
     label: formatWhen(slot.startsAt, timezone, locale),
     timeLabel: formatTime(slot.startsAt, timezone, locale),
+    durationLabel: formatDurationLabel(
+      Math.round((slot.endsAt.getTime() - slot.startsAt.getTime()) / 60_000),
+      locale,
+    ),
     clock: minutesToTime(
       zonedParts(slot.startsAt, timezone).hour * 60 + zonedParts(slot.startsAt, timezone).minute,
     ),

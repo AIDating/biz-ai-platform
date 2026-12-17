@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { quoteServices } from "@/lib/fx-rate";
 import { BUSINESS_SLOT_PRESETS, TIMEZONES, TONE_KEYS } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
-import { minutesToTime } from "@/lib/time";
+import { minutesToTime, minutesToTimeInput } from "@/lib/time";
 import { listWorkers } from "@/lib/workers";
 
 export const instant = false;
@@ -36,7 +36,7 @@ async function AgentSettings() {
       dayOfWeek: day,
       enabled: rule?.enabled ?? false,
       start: minutesToTime(rule?.startMin ?? 9 * 60),
-      end: minutesToTime(rule?.endMin ?? 17 * 60),
+      end: minutesToTimeInput(rule?.endMin ?? 17 * 60),
     };
   });
 

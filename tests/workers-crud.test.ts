@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { bookAppointment, BookingConflictError } from "@/lib/booking";
 import { basePrisma } from "@/lib/db";
 import { getAvailableSlots } from "@/lib/slots";
 import { isBusinessSlotPreset, isAcceptedSlotMinutes, normalizeSlotMinutes, BUSINESS_SLOT_PRESETS } from "@/lib/services";
@@ -127,7 +128,7 @@ describe("assigning a worker to an appointment", () => {
     const second = await createWorker(tenant.id, { customName: "Vlad", role: "barber", hours: week() });
     if (!first.ok || !second.ok) throw new Error("workers not created");
 
-    const startsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const startsAt = new Date("2026-12-21T10:00:00.000Z");
     const endsAt = new Date(startsAt.getTime() + 30 * 60 * 1000);
     const unu = await basePrisma.appointment.create({
       data: { tenantId: tenant.id, clientName: "Unu", clientPhone: "0722000001", startsAt, endsAt },
@@ -194,13 +195,119 @@ describe("assigning a worker to an appointment", () => {
       error: "missing",
     });
   });
+
+  it("refuses a worker who is closed for any day of the stay", async () => {
+    const tenant = await createTenant("Assign hours");
+    const created = await createWorker(tenant.id, { customName: "Mara", role: "other", hours: week() });
+    if (!created.ok) throw new Error("worker not created");
+
+    const saturday = new Date("2026-12-19T10:00:00.000Z");
+    const weekend = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        clientName: "Weekend",
+        clientPhone: "0722000010",
+        startsAt: saturday,
+        endsAt: new Date(saturday.getTime() + 30 * 60 * 1000),
+      },
+    });
+    expect(await assignAppointmentWorker(tenant.id, weekend.id, created.worker.id)).toEqual({
+      ok: false,
+      error: "hours",
+    });
+
+    const evening = new Date("2026-12-21T18:00:00.000Z");
+    const late = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        clientName: "Late",
+        clientPhone: "0722000011",
+        startsAt: evening,
+        endsAt: new Date(evening.getTime() + 30 * 60 * 1000),
+      },
+    });
+    expect(await assignAppointmentWorker(tenant.id, late.id, created.worker.id)).toEqual({
+      ok: false,
+      error: "hours",
+    });
+
+    const friday = new Date("2026-12-18T10:00:00.000Z");
+    const overSunday = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        clientName: "Sunday",
+        clientPhone: "0722000012",
+        startsAt: friday,
+        endsAt: new Date("2026-12-20T10:00:00.000Z"),
+      },
+    });
+    expect(await assignAppointmentWorker(tenant.id, overSunday.id, created.worker.id)).toEqual({
+      ok: false,
+      error: "hours",
+    });
+
+    const tuesday = new Date("2026-12-22T10:00:00.000Z");
+    const midweek = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        clientName: "Midweek",
+        clientPhone: "0722000013",
+        startsAt: tuesday,
+        endsAt: new Date("2026-12-23T10:00:00.000Z"),
+      },
+    });
+    expect(await assignAppointmentWorker(tenant.id, midweek.id, created.worker.id)).toEqual({ ok: true });
+  });
+
+  it("shares the booking lock so an assignment and a new booking cannot both take the worker", async () => {
+    const tenant = await createTenant("Assign race");
+    const room = await createWorker(tenant.id, { customName: "Room", role: "other", hours: week() });
+    const other = await createWorker(tenant.id, { customName: "Other", role: "other", hours: week() });
+    if (!room.ok || !other.ok) throw new Error("workers not created");
+    const startsAt = new Date("2026-12-22T11:00:00.000Z");
+    const endsAt = new Date(startsAt.getTime() + 60 * 60 * 1000);
+    const moving = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        workerId: other.worker.id,
+        clientName: "Moving",
+        clientPhone: "0722000020",
+        startsAt,
+        endsAt,
+      },
+    });
+
+    const assigned = assignAppointmentWorker(tenant.id, moving.id, room.worker.id);
+    const booked = bookAppointment(tenant.id, {
+      startsAt,
+      endsAt,
+      clientName: "Walk in",
+      clientPhone: "0722000021",
+      workerId: room.worker.id,
+    }).then(
+      () => ({ ok: true as const }),
+      (error: unknown) => {
+        if (error instanceof BookingConflictError) return { ok: false as const };
+        throw error;
+      },
+    );
+    const [left, right] = await Promise.all([assigned, booked]);
+    expect([left.ok, right.ok].filter(Boolean)).toHaveLength(1);
+  });
 });
 
 describe("slot length presets per business", () => {
-  it("offers exactly 30, 60, 120 and 180 minutes", () => {
-    expect([...BUSINESS_SLOT_PRESETS]).toEqual([30, 60, 120, 180]);
+  it("offers every 30-minute step from 30 minutes through 24 hours", () => {
+    expect(BUSINESS_SLOT_PRESETS).toHaveLength(48);
+    expect(BUSINESS_SLOT_PRESETS[0]).toBe(30);
+    expect(BUSINESS_SLOT_PRESETS).toContain(90);
+    expect(BUSINESS_SLOT_PRESETS).toContain(150);
+    expect(BUSINESS_SLOT_PRESETS.at(-1)).toBe(24 * 60);
     expect(isBusinessSlotPreset(120)).toBe(true);
+    expect(isBusinessSlotPreset(90)).toBe(true);
+    expect(isBusinessSlotPreset(24 * 60)).toBe(true);
     expect(isBusinessSlotPreset(45)).toBe(false);
+    expect(isBusinessSlotPreset(2 * 24 * 60)).toBe(false);
     // Older stored values stay accepted so a save does not break them.
     expect(isAcceptedSlotMinutes(45)).toBe(true);
     expect(isAcceptedSlotMinutes(180)).toBe(true);
@@ -210,7 +317,9 @@ describe("slot length presets per business", () => {
   it("maps an older value onto the nearest preset", () => {
     expect(normalizeSlotMinutes(60)).toBe(60);
     expect(normalizeSlotMinutes(15)).toBe(30);
-    expect(normalizeSlotMinutes(90)).toBe(60);
+    expect(normalizeSlotMinutes(90)).toBe(90);
+    expect(normalizeSlotMinutes(45)).toBe(30);
+    expect(normalizeSlotMinutes(24 * 60)).toBe(24 * 60);
     expect(normalizeSlotMinutes(null)).toBe(30);
   });
 
