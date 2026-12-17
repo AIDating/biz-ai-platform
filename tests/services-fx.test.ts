@@ -76,11 +76,12 @@ describe("serializeServices", () => {
     ]);
     const rows = JSON.parse(json) as { detail: string; price: number; currency: string }[];
     expect(rows[0]).toMatchObject({ price: 120, currency: "RON", detail: "45 min · 120 lei" });
-    expect(rows[1].detail).toBe("90 min · 250 lei · de la");
+    expect(rows[1].detail).toBe("1h 30m · 250 lei · de la");
     expect(rows[2].detail).toBe("£45.50");
     const again = parseServices(json);
     expect(again[0].price).toBe(120);
     expect(again[1].note).toBe("de la");
+    expect(again[1].durationMin).toBe(90);
     expect(again[2].price).toBe(45.5);
   });
 
@@ -133,6 +134,15 @@ describe("currency conversion", () => {
     expect(formatServiceLine(cut, "en", 5.85)).toBe("45 min · £20.51 (120 RON)");
     expect(formatServiceLine(colour, "en", 5.85)).toBe("30 min · £20");
     expect(formatServiceLine(colour, "ro", 5.85)).toBe("30 min · 117 lei (£20)");
+    const colourLine = formatServiceLine({ durationMin: 90, price: 250, currency: "RON", note: "de la" }, "en", 5.85);
+    expect(colourLine.startsWith("1h 30m · ")).toBe(true);
+    expect(colourLine).not.toContain("90 min");
+    expect(formatServiceLine({ durationMin: 90, price: 250, currency: "RON", note: "de la" }, "ro", 5.85)).toBe(
+      "1 oră 30 min · 250 lei · de la",
+    );
+    expect(formatServiceLine({ durationMin: 1440, price: null, currency: "RON", note: "" }, "ro", 5.85)).toBe(
+      "24 ore (1 zi)",
+    );
   });
 
   it("does not mutate the source amount while formatting", () => {

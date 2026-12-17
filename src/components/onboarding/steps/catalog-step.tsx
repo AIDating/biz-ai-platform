@@ -5,8 +5,9 @@ import type { StepProps } from "@/components/onboarding/step-props";
 import { emptyCatalogItem } from "@/lib/onboarding/defaults";
 import type { CatalogDraftItem } from "@/lib/onboarding/types";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
+import { formatDurationLabel } from "@/lib/stay";
 
-export function CatalogStep({ data, errors, copy, onPatch }: StepProps) {
+export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
   const items = data.catalog.items;
   const premium = data.plan.planId === "premium";
   function commit(next: CatalogDraftItem[]) {
@@ -34,6 +35,11 @@ export function CatalogStep({ data, errors, copy, onPatch }: StepProps) {
                 update(index, { durationMin: raw === "" ? null : Number(raw) });
               }}
             />
+            {item.durationMin != null && item.durationMin >= 60 ? (
+              <p className="text-xs text-muted-foreground">
+                {formatDurationLabel(item.durationMin, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
+              </p>
+            ) : null}
             <ErrorLine code={errors[`items.${index}.durationMin`]} errors={copy.errors} />
           </Field>
           <Field label={copy.catalog.price}>

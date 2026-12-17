@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { en } from "@/i18n/en";
-import { ro } from "@/i18n/ro";
-import { parseDurationValue } from "@/lib/services";
+import { parseDurationValue, BUSINESS_SLOT_PRESETS, isBusinessSlotPreset } from "@/lib/services";
 import { generateSlots, rangesOverlap } from "@/lib/slots";
 import {
   DAY_MINUTES,
   MAX_APPOINTMENT_MINUTES,
-  STANDARD_APPOINTMENT_MINUTES,
+  appointmentDurationChoices,
   bookingDurationChoices,
   formatDurationChoice,
+  formatDurationLabel,
   formatSlotPreset,
+  formatStaySpan,
+  halfHourDurations,
   isAllowedDuration,
   readStayRequest,
   stayDayCount,
@@ -25,30 +26,19 @@ const week = (patch?: Partial<OpeningWindow> & { closed?: number[] }): OpeningWi
     endMin: patch?.endMin ?? 17 * 60,
   }));
 
-function choiceLabels(dict: typeof en) {
-  return {
-    minutes: dict.appointments.durationMinutes,
-    hour: dict.appointments.durationHour,
-    hours: dict.appointments.durationHours,
-    day: dict.appointments.duration24h,
-    days: dict.appointments.durationDays,
-  };
-}
-
-function presetLabels(dict: typeof en) {
-  return {
-    minutes: dict.agent.minutes,
-    hour: dict.agent.slotHour,
-    hours: dict.agent.slotHours,
-    day: dict.agent.slotDay,
-  };
-}
-
 describe("stay durations", () => {
-  it("accepts 30, 60, 120 and 180 minutes, 24 hours, and 1 to 7 days", () => {
-    for (const minutes of STANDARD_APPOINTMENT_MINUTES) expect(isAllowedDuration(minutes)).toBe(true);
-    expect(isAllowedDuration(DAY_MINUTES)).toBe(true);
-    expect(isAllowedDuration(7 * DAY_MINUTES)).toBe(true);
+  it("accepts every 30-minute step through 24 hours, and stays of 2 to 7 days", () => {
+    const steps = halfHourDurations();
+    expect(steps).toHaveLength(48);
+    expect(steps[0]).toBe(30);
+    expect(steps[1]).toBe(60);
+    expect(steps).toContain(90);
+    expect(steps).toContain(150);
+    expect(steps.at(-2)).toBe(1410);
+    expect(steps.at(-1)).toBe(DAY_MINUTES);
+    for (const minutes of steps) expect(isAllowedDuration(minutes)).toBe(true);
+    for (let days = 2; days <= 7; days += 1) expect(isAllowedDuration(days * DAY_MINUTES)).toBe(true);
+    expect(isAllowedDuration(45)).toBe(true);
     expect(MAX_APPOINTMENT_MINUTES).toBe(10_080);
     expect(isAllowedDuration(8 * DAY_MINUTES)).toBe(false);
     expect(isAllowedDuration(9)).toBe(false);
@@ -67,41 +57,84 @@ describe("stay durations", () => {
     expect(readStayRequest({ durationMinutes: 10_081 })).toEqual({ kind: "invalid" });
   });
 
-  it("offers the current slot, standard visits, 24 hours, and each stay length once", () => {
-    expect(bookingDurationChoices(45)).toEqual([
-      45,
-      30,
-      60,
-      120,
-      180,
-      DAY_MINUTES,
+  it("offers every 30 minutes through 24 hours, then 2 to 7 days", () => {
+    const expected = [
+      ...halfHourDurations(),
       2 * DAY_MINUTES,
       3 * DAY_MINUTES,
       4 * DAY_MINUTES,
       5 * DAY_MINUTES,
       6 * DAY_MINUTES,
       7 * DAY_MINUTES,
-    ]);
-    expect(bookingDurationChoices(30)[0]).toBe(30);
-    expect(bookingDurationChoices(30).filter((minutes) => minutes === 30)).toHaveLength(1);
+    ];
+    expect(appointmentDurationChoices()).toEqual(expected);
+    expect(bookingDurationChoices(90)).toEqual(expected);
+    expect(bookingDurationChoices(45)).toEqual([45, ...expected]);
+    expect(BUSINESS_SLOT_PRESETS).toEqual(halfHourDurations());
+    expect(isBusinessSlotPreset(90)).toBe(true);
+    expect(isBusinessSlotPreset(1410)).toBe(true);
+    expect(isBusinessSlotPreset(2 * DAY_MINUTES)).toBe(false);
+    expect(bookingDurationChoices(30).filter((minutes) => minutes === DAY_MINUTES)).toHaveLength(1);
   });
 
-  it("labels durations in English and Romanian", () => {
-    const enLabels = choiceLabels(en);
-    const roLabels = choiceLabels(ro);
-    expect(formatDurationChoice(45, enLabels)).toBe("45 min");
-    expect(formatDurationChoice(60, enLabels)).toBe("1 hour");
-    expect(formatDurationChoice(180, enLabels)).toBe("3 hours");
-    expect(formatDurationChoice(DAY_MINUTES, enLabels)).toBe("24 hours (1 day)");
-    expect(formatDurationChoice(3 * DAY_MINUTES, enLabels)).toBe("3 days");
-    expect(formatDurationChoice(7 * DAY_MINUTES, enLabels)).toBe("7 days");
-    expect(formatDurationChoice(60, roLabels)).toBe("1 oră");
-    expect(formatDurationChoice(120, roLabels)).toBe("2 ore");
-    expect(formatDurationChoice(DAY_MINUTES, roLabels)).toBe("24 de ore (1 zi)");
-    expect(formatDurationChoice(7 * DAY_MINUTES, roLabels)).toBe("7 zile");
-    expect(formatSlotPreset(DAY_MINUTES, presetLabels(en))).toBe("24 hours (1 day)");
-    expect(formatSlotPreset(120, presetLabels(en))).toBe("2 hours");
-    expect(formatSlotPreset(30, presetLabels(ro))).toBe("30 minute");
+  it("labels half hours, whole hours, and day counts in English and Romanian", () => {
+    expect(formatDurationChoice(45, "en")).toBe("45 min");
+    expect(formatDurationChoice(30, "en")).toBe("30 min");
+    expect(formatDurationChoice(60, "en")).toBe("1h");
+    expect(formatDurationChoice(90, "en")).toBe("1h 30m");
+    expect(formatDurationChoice(150, "en")).toBe("2h 30m");
+    expect(formatDurationChoice(180, "en")).toBe("3h");
+    expect(formatDurationChoice(930, "en")).toBe("15h 30m");
+    expect(formatDurationChoice(1410, "en")).toBe("23h 30m");
+    expect(formatDurationChoice(DAY_MINUTES, "en")).toBe("24h (1 day)");
+    expect(formatDurationChoice(3 * DAY_MINUTES, "en")).toBe("3 days");
+    expect(formatDurationChoice(7 * DAY_MINUTES, "en")).toBe("7 days");
+    expect(formatDurationChoice(60, "ro")).toBe("1 oră");
+    expect(formatDurationChoice(90, "ro")).toBe("1 oră 30 min");
+    expect(formatDurationChoice(120, "ro")).toBe("2 ore");
+    expect(formatDurationChoice(150, "ro")).toBe("2 ore 30 min");
+    expect(formatDurationChoice(1410, "ro")).toBe("23 ore 30 min");
+    expect(formatDurationChoice(DAY_MINUTES, "ro")).toBe("24 ore (1 zi)");
+    expect(formatDurationChoice(2 * DAY_MINUTES, "ro")).toBe("2 zile");
+    expect(formatDurationChoice(7 * DAY_MINUTES, "ro")).toBe("7 zile");
+    expect(formatSlotPreset(DAY_MINUTES, "en")).toBe("24h (1 day)");
+    expect(formatSlotPreset(90, "en")).toBe("1h 30m");
+    expect(formatSlotPreset(150, "en")).toBe("2h 30m");
+    expect(formatSlotPreset(120, "en")).toBe("2h");
+    expect(formatSlotPreset(30, "ro")).toBe("30 min");
+    expect(formatSlotPreset(90, "ro")).toBe("1 oră 30 min");
+    expect(formatSlotPreset(DAY_MINUTES, "ro")).toBe("24 ore (1 zi)");
+  });
+
+  it("reads 23h 30m, then 24h (1 day), then 2 to 7 days, with no raw minute counts", () => {
+    const choices = bookingDurationChoices(30);
+    const enTail = choices.slice(-8).map((minutes) => formatDurationLabel(minutes, "en"));
+    const roTail = choices.slice(-8).map((minutes) => formatDurationLabel(minutes, "ro"));
+    expect(enTail).toEqual(["23h 30m", "24h (1 day)", "2 days", "3 days", "4 days", "5 days", "6 days", "7 days"]);
+    expect(roTail).toEqual([
+      "23 ore 30 min",
+      "24 ore (1 zi)",
+      "2 zile",
+      "3 zile",
+      "4 zile",
+      "5 zile",
+      "6 zile",
+      "7 zile",
+    ]);
+    for (const minutes of choices) {
+      for (const locale of ["en", "ro"] as const) {
+        const label = formatDurationLabel(minutes, locale);
+        expect(label).not.toMatch(/\b(90|930|1410|1440|2880|10080)\s*min\b/);
+        expect(label).not.toMatch(/\d{3,}/);
+      }
+    }
+    const span = formatStaySpan(
+      new Date("2026-12-21T10:00:00.000Z"),
+      new Date("2026-12-22T10:00:00.000Z"),
+      "UTC",
+      "ro",
+    );
+    expect(span.startsWith("24 ore (1 zi)")).toBe(true);
   });
 
   it("keeps a short visit inside one opening window", () => {
@@ -129,6 +162,64 @@ describe("stay durations", () => {
         endsAt: new Date("2026-12-18T13:00:00.000Z"),
         timezone: "UTC",
         openings,
+      }),
+    ).toBe(true);
+  });
+
+  it("accepts a 12-hour or 20-hour overnight stay when check-in and check-out sit inside hours", () => {
+    const allDay = week({ startMin: 0, endMin: DAY_MINUTES });
+    const reception = week();
+    const noon = new Date("2026-12-18T12:00:00.000Z");
+    const evening = new Date("2026-12-18T20:00:00.000Z");
+    const morning = new Date("2026-12-18T10:00:00.000Z");
+
+    expect(
+      stayWithinOpenings({
+        startsAt: noon,
+        endsAt: new Date(noon.getTime() + 12 * 60 * 60_000),
+        timezone: "UTC",
+        openings: allDay,
+      }),
+    ).toBe(true);
+    expect(
+      stayWithinOpenings({
+        startsAt: morning,
+        endsAt: new Date(morning.getTime() + 20 * 60 * 60_000),
+        timezone: "UTC",
+        openings: allDay,
+      }),
+    ).toBe(true);
+    expect(
+      stayWithinOpenings({
+        startsAt: evening,
+        endsAt: new Date(evening.getTime() + 12 * 60 * 60_000),
+        timezone: "UTC",
+        openings: allDay,
+      }),
+    ).toBe(true);
+
+    expect(
+      stayWithinOpenings({
+        startsAt: morning,
+        endsAt: new Date(morning.getTime() + 12 * 60 * 60_000),
+        timezone: "UTC",
+        openings: reception,
+      }),
+    ).toBe(false);
+    expect(
+      stayWithinOpenings({
+        startsAt: morning,
+        endsAt: new Date(morning.getTime() + 20 * 60 * 60_000),
+        timezone: "UTC",
+        openings: reception,
+      }),
+    ).toBe(false);
+    expect(
+      stayWithinOpenings({
+        startsAt: morning,
+        endsAt: new Date(morning.getTime() + 90 * 60_000),
+        timezone: "UTC",
+        openings: reception,
       }),
     ).toBe(true);
   });

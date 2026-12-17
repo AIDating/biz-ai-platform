@@ -135,12 +135,7 @@ export function WorkersSettings({
             >
               {slotPresets.map((preset) => (
                 <option key={preset} value={preset}>
-                  {formatSlotPreset(preset, {
-                    minutes: dict.workers.minutes,
-                    hour: dict.agent.slotHour,
-                    hours: dict.agent.slotHours,
-                    day: dict.agent.slotDay,
-                  })}
+                  {formatSlotPreset(preset, locale)}
                 </option>
               ))}
             </select>

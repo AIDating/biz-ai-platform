@@ -1,5 +1,5 @@
 import { tenantDb } from "@/lib/tenant-db";
-import { MAX_GRID_SLOT_MINUTES } from "@/lib/stay";
+import { formatDurationLabel, MAX_GRID_SLOT_MINUTES } from "@/lib/stay";
 import {
   minutesToTime,
   startOfZonedDay,
@@ -86,6 +86,10 @@ export function describeSlot(slot: Slot, timezone: string, locale: "ro" | "en") 
     endsAt: slot.endsAt.toISOString(),
     label: formatWhen(slot.startsAt, timezone, locale),
     timeLabel: formatTime(slot.startsAt, timezone, locale),
+    durationLabel: formatDurationLabel(
+      Math.round((slot.endsAt.getTime() - slot.startsAt.getTime()) / 60_000),
+      locale,
+    ),
     clock: minutesToTime(
       zonedParts(slot.startsAt, timezone).hour * 60 + zonedParts(slot.startsAt, timezone).minute,
     ),

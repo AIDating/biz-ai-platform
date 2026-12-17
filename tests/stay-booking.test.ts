@@ -32,9 +32,9 @@ describe("multi-day bookings", () => {
     ).rejects.toBeInstanceOf(SlotUnavailableError);
   });
 
-  it("keeps 30, 60, 120 and 180 minute visits bookable", async () => {
+  it("keeps 30-minute steps and an overnight visit under 24 hours bookable when the day is open", async () => {
     const tenant = await createTenant("Salon lengths");
-    for (const [index, minutes] of [30, 60, 120, 180].entries()) {
+    for (const [index, minutes] of [30, 60, 90, 150, 12 * 60, 20 * 60, 1410].entries()) {
       const startsAt = new Date(monday.getTime() + index * DAY_MINUTES * 60_000);
       const booked = await bookStay(tenant.id, {
         startsAt,
@@ -129,6 +129,22 @@ describe("multi-day bookings", () => {
         startsAt: new Date("2026-12-18T18:00:00.000Z"),
         endsAt: afterDays(new Date("2026-12-18T18:00:00.000Z"), 1),
         clientName: "Late check-in",
+        allowPast: true,
+      }),
+    ).rejects.toBeInstanceOf(SlotUnavailableError);
+    await expect(
+      bookStay(tenant.id, {
+        startsAt: friday,
+        endsAt: new Date(friday.getTime() + 12 * 60 * 60_000),
+        clientName: "Twelve hours past close",
+        allowPast: true,
+      }),
+    ).rejects.toBeInstanceOf(SlotUnavailableError);
+    await expect(
+      bookStay(tenant.id, {
+        startsAt: friday,
+        endsAt: new Date(friday.getTime() + 20 * 60 * 60_000),
+        clientName: "Twenty hours, checkout before opening",
         allowPast: true,
       }),
     ).rejects.toBeInstanceOf(SlotUnavailableError);

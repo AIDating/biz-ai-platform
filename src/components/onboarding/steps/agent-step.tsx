@@ -49,12 +49,7 @@ export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
         >
           {[...new Set<number>([...BUSINESS_SLOT_PRESETS, agent.slotMinutes])].sort((a, b) => a - b).map((minutes) => (
             <option key={minutes} value={minutes}>
-              {formatSlotPreset(minutes, {
-                minutes: dict.agent.minutes,
-                hour: dict.agent.slotHour,
-                hours: dict.agent.slotHours,
-                day: dict.agent.slotDay,
-              })}
+              {formatSlotPreset(minutes, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
             </option>
           ))}
         </select>

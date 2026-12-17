@@ -197,9 +197,14 @@ describe("assigning a worker to an appointment", () => {
 });
 
 describe("slot length presets per business", () => {
-  it("offers 30, 60, 120, 180 minutes and a 24-hour day", () => {
-    expect([...BUSINESS_SLOT_PRESETS]).toEqual([30, 60, 120, 180, 24 * 60]);
+  it("offers every 30-minute step from 30 minutes through 24 hours", () => {
+    expect(BUSINESS_SLOT_PRESETS).toHaveLength(48);
+    expect(BUSINESS_SLOT_PRESETS[0]).toBe(30);
+    expect(BUSINESS_SLOT_PRESETS).toContain(90);
+    expect(BUSINESS_SLOT_PRESETS).toContain(150);
+    expect(BUSINESS_SLOT_PRESETS.at(-1)).toBe(24 * 60);
     expect(isBusinessSlotPreset(120)).toBe(true);
+    expect(isBusinessSlotPreset(90)).toBe(true);
     expect(isBusinessSlotPreset(24 * 60)).toBe(true);
     expect(isBusinessSlotPreset(45)).toBe(false);
     expect(isBusinessSlotPreset(2 * 24 * 60)).toBe(false);
@@ -212,7 +217,8 @@ describe("slot length presets per business", () => {
   it("maps an older value onto the nearest preset", () => {
     expect(normalizeSlotMinutes(60)).toBe(60);
     expect(normalizeSlotMinutes(15)).toBe(30);
-    expect(normalizeSlotMinutes(90)).toBe(60);
+    expect(normalizeSlotMinutes(90)).toBe(90);
+    expect(normalizeSlotMinutes(45)).toBe(30);
     expect(normalizeSlotMinutes(24 * 60)).toBe(24 * 60);
     expect(normalizeSlotMinutes(null)).toBe(30);
   });

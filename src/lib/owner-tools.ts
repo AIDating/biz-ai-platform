@@ -28,7 +28,7 @@ import {
 } from "@/lib/billing";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
-import { overlapsRange, stayDayCount } from "@/lib/stay";
+import { formatDurationLabel, overlapsRange, stayDayCount } from "@/lib/stay";
 import { addZonedDays, formatWhen, parseDayKey } from "@/lib/time";
 
 export type OwnerActionBadge = {
@@ -481,6 +481,10 @@ export async function executeOwnerTool(
             startsAt: row.startsAt.toISOString(),
             endsAt: row.endsAt.toISOString(),
             durationMinutes: Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
+            durationLabel: formatDurationLabel(
+              Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
+              locale,
+            ),
             stayDays: stayDayCount(row.startsAt, row.endsAt),
           })),
         };
@@ -518,8 +522,8 @@ export async function executeOwnerTool(
             ok: true,
             summary: t(
               locale,
-              `Programare creată pentru ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}).`,
-              `Appointment created for ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}).`,
+              `Programare creată pentru ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}, ${formatDurationLabel(Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000), locale)}).`,
+              `Appointment created for ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}, ${formatDurationLabel(Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000), locale)}).`,
             ),
             href: "/dashboard/programari",
             data: { id: appointment.id },
@@ -594,6 +598,7 @@ export async function executeOwnerTool(
         const rows = quoted.services.map((service) => ({
           name: service.name,
           durationMin: service.durationMin,
+          durationLabel: service.durationMin == null ? "" : formatDurationLabel(service.durationMin, locale),
           price: service.price,
           currency: service.currency,
           note: service.note,
@@ -872,6 +877,7 @@ export async function executeOwnerTool(
             customInstructions: agent.customInstructions,
             enabled: agent.enabled,
             slotMinutes: agent.slotMinutes,
+            slotLength: formatDurationLabel(agent.slotMinutes, locale),
             timezone: agent.timezone,
           },
         };

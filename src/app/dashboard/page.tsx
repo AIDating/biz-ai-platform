@@ -7,7 +7,7 @@ import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
 import { tenantHasPremiumServices } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
-import { formatStaySpan, overlapsRange, stayDayCount } from "@/lib/stay";
+import { formatStaySpan, overlapsRange } from "@/lib/stay";
 import { addZonedDays, formatWhen, startOfZonedDay } from "@/lib/time";
 
 export const instant = false;
@@ -107,7 +107,7 @@ async function Overview() {
                   <p className="text-sm text-muted-foreground">{appointment.service}</p>
                 </div>
                 <Badge>
-                  {stayDayCount(appointment.startsAt, appointment.endsAt)
+                  {Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000) >= 60
                     ? formatStaySpan(appointment.startsAt, appointment.endsAt, timezone, locale)
                     : formatWhen(appointment.startsAt, timezone, locale)}
                 </Badge>

@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CalendarDay, CalendarAppointment } from "@/lib/calendar";
 import type { Dictionary } from "@/i18n/ro";
 import { cn } from "@/lib/cn";
-import { bookingDurationChoices, formatDurationChoice } from "@/lib/stay";
+import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
 
 const initial: ActionState = { ok: false, error: "" };
 
@@ -97,6 +97,14 @@ export function CalendarBoard({
                   >
                     <span className="block font-medium">{slot.timeLabel}</span>
                     <span className="block truncate">{slot.appointment.clientName}</span>
+                    {minutesBetween(slot.appointment.startsAt, slot.appointment.endsAt) >= 60 ? (
+                      <span className="block truncate text-[0.7em] opacity-80">
+                        {formatDurationLabel(
+                          minutesBetween(slot.appointment.startsAt, slot.appointment.endsAt),
+                          dict.appointments.durationDays.includes("zile") ? "ro" : "en",
+                        )}
+                      </span>
+                    ) : null}
                     <span className="block truncate text-[0.7em] opacity-80">
                       {slot.appointment.workerName || dict.appointments.workerUnassigned}
                     </span>
@@ -272,13 +280,7 @@ function BookingForm({
         >
           {bookingDurationChoices(durationMinutes).map((minutes) => (
             <option key={minutes} value={minutes}>
-              {formatDurationChoice(minutes, {
-                minutes: dict.appointments.durationMinutes,
-                hour: dict.appointments.durationHour,
-                hours: dict.appointments.durationHours,
-                day: dict.appointments.duration24h,
-                days: dict.appointments.durationDays,
-              })}
+              {formatDurationLabel(minutes, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
             </option>
           ))}
         </select>

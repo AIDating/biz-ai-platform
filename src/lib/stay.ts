@@ -8,9 +8,24 @@ export const DAY_MINUTES = 24 * 60;
 export const MAX_STAY_DAYS = 7;
 export const MAX_APPOINTMENT_MINUTES = MAX_STAY_DAYS * DAY_MINUTES;
 export const MAX_GRID_SLOT_MINUTES = DAY_MINUTES;
-export const STAY_DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7] as const;
-/** Lengths salons already book. These stay available next to day-long stays. */
-export const STANDARD_APPOINTMENT_MINUTES = [30, 60, 120, 180] as const;
+/** First offered length, and the step between choices up to 24 hours. */
+export const DURATION_STEP_MINUTES = 30;
+
+/** 30, 60, 90, …, 1410, 1440. One day is the last step, not a separate entry. */
+export function halfHourDurations() {
+  const steps: number[] = [];
+  for (let minutes = DURATION_STEP_MINUTES; minutes <= DAY_MINUTES; minutes += DURATION_STEP_MINUTES) {
+    steps.push(minutes);
+  }
+  return steps;
+}
+
+/** Appointment lengths: every 30 minutes through 24 hours, then 2–7 days. */
+export function appointmentDurationChoices() {
+  const stays: number[] = [];
+  for (let days = 2; days <= MAX_STAY_DAYS; days += 1) stays.push(days * DAY_MINUTES);
+  return [...halfHourDurations(), ...stays];
+}
 
 export type OpeningWindow = {
   dayOfWeek: number;
@@ -66,56 +81,55 @@ export function readStayRequest(input: { durationMinutes?: unknown; stayDays?: u
 }
 
 export function bookingDurationChoices(currentMinutes: number) {
-  const ordered: number[] = [];
-  const add = (minutes: number) => {
-    if (!isAllowedDuration(minutes) || ordered.includes(minutes)) return;
-    ordered.push(minutes);
-  };
-  add(currentMinutes);
-  for (const minutes of STANDARD_APPOINTMENT_MINUTES) add(minutes);
-  for (const days of STAY_DAY_OPTIONS) add(days * DAY_MINUTES);
+  const ordered = appointmentDurationChoices();
+  if (isAllowedDuration(currentMinutes) && !ordered.includes(currentMinutes)) {
+    return [currentMinutes, ...ordered];
+  }
   return ordered;
 }
 
-type DurationLabels = {
-  minutes: string;
-  hour: string;
-  hours: string;
-  day: string;
-  days: string;
-};
-
-export function formatDurationChoice(minutes: number, labels: DurationLabels) {
-  if (minutes === DAY_MINUTES) return labels.day;
-  if (minutes > DAY_MINUTES && minutes % DAY_MINUTES === 0) {
-    return labels.days.replaceAll("{days}", String(minutes / DAY_MINUTES));
+/**
+ * Human length for every screen and message.
+ * Under an hour stays in minutes. From 60 minutes up the text is hours or days,
+ * so a visitor never sees 90 min, 930 min, 1440 min, or 10080 min.
+ * 1440 minutes is 24h with an explicit "1 day" / "1 zi", then 2–7 days follow.
+ */
+export function formatDurationLabel(minutes: number, locale: "ro" | "en"): string {
+  const whole = Math.round(minutes);
+  if (!Number.isFinite(whole) || whole < 0) return "";
+  if (whole === DAY_MINUTES) return locale === "ro" ? "24 ore (1 zi)" : "24h (1 day)";
+  if (whole > DAY_MINUTES && whole % DAY_MINUTES === 0) {
+    const days = whole / DAY_MINUTES;
+    return locale === "ro" ? `${days} zile` : `${days} days`;
   }
-  if (minutes >= 60 && minutes % 60 === 0) {
-    const hours = String(minutes / 60);
-    const template = minutes === 60 ? labels.hour : labels.hours;
-    return template.replaceAll("{hours}", hours);
+  if (whole > DAY_MINUTES) {
+    const days = Math.floor(whole / DAY_MINUTES);
+    const rest: string = formatDurationLabel(whole % DAY_MINUTES, locale);
+    const dayLabel = locale === "ro" ? (days === 1 ? "1 zi" : `${days} zile`) : days === 1 ? "1 day" : `${days} days`;
+    return rest ? `${dayLabel} ${rest}` : dayLabel;
   }
-  return labels.minutes.replaceAll("{minutes}", String(minutes));
+  if (whole < 60) return `${whole} min`;
+  const hours = Math.floor(whole / 60);
+  const rest = whole % 60;
+  if (locale === "ro") {
+    const hourWord = hours === 1 ? "oră" : "ore";
+    return rest === 0 ? `${hours} ${hourWord}` : `${hours} ${hourWord} ${rest} min`;
+  }
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
-export function formatSlotPreset(
-  minutes: number,
-  labels: { minutes: string; hour: string; hours: string; day: string },
-) {
-  if (minutes === DAY_MINUTES) return labels.day;
-  if (minutes >= 60 && minutes % 60 === 0) {
-    const hours = String(minutes / 60);
-    const template = minutes === 60 ? labels.hour : labels.hours;
-    return template.replaceAll("{hours}", hours);
-  }
-  return `${minutes} ${labels.minutes}`;
+export function formatDurationChoice(minutes: number, locale: "ro" | "en") {
+  return formatDurationLabel(minutes, locale);
+}
+
+export function formatSlotPreset(minutes: number, locale: "ro" | "en") {
+  return formatDurationLabel(minutes, locale);
 }
 
 export function formatStaySpan(startsAt: Date, endsAt: Date, timeZone: string, locale: "ro" | "en") {
-  const days = stayDayCount(startsAt, endsAt);
   const range = `${formatWhen(startsAt, timeZone, locale)} – ${formatWhen(endsAt, timeZone, locale)}`;
-  if (days === 1) return locale === "ro" ? `24 de ore · ${range}` : `24 hours · ${range}`;
-  if (days != null) return locale === "ro" ? `${days} zile · ${range}` : `${days} days · ${range}`;
+  const minutes = Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+  if (minutes >= 60) return `${formatDurationLabel(minutes, locale)} · ${range}`;
   return range;
 }
 
@@ -138,10 +152,11 @@ function openFor(rule: OpeningWindow | null) {
 }
 
 /**
- * Visits shorter than a day must sit inside that day's opening window.
- * A 24-hour or multi-day stay checks in and out during opening hours.
- * Nights in between only require the business (or worker) to be open that weekday,
- * so a 09:00–17:00 hotel can still keep a guest overnight.
+ * A visit that stays on one local day, including 12 hours inside a 00:00–24:00 day,
+ * must sit inside that day's opening window.
+ * Anything that crosses midnight — 20 hours, 24 hours, or 2–7 days — checks in and
+ * out during opening hours. The night itself does not have to fall inside those hours,
+ * so a 09:00–17:00 hotel can keep a guest overnight when checkout is still inside hours.
  */
 export function stayWithinOpenings(input: {
   startsAt: Date;

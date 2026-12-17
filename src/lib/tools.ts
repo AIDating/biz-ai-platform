@@ -5,6 +5,7 @@ import { offerBooking } from "@/lib/booking-flow";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { extractEmail, extractPhone } from "@/lib/intent";
+import { formatDurationLabel } from "@/lib/stay";
 
 type VisitorRow = {
   id: string;
@@ -161,6 +162,7 @@ export async function executeTool(
           startsAt: appointment.startsAt.toISOString(),
           endsAt: appointment.endsAt.toISOString(),
           durationMinutes,
+          durationLabel: formatDurationLabel(durationMinutes, locale),
           stayDays: durationMinutes % (24 * 60) === 0 ? durationMinutes / (24 * 60) : null,
           service: appointment.service,
           workerId: appointment.workerId,
