@@ -38,6 +38,7 @@ async function Appointments({ searchParams }: { searchParams: Promise<{ week?: s
         nextWeek={week.nextWeek}
         weekStart={week.weekStart}
         services={week.services}
+        workers={week.workers}
         dict={dict}
       />
     </div>

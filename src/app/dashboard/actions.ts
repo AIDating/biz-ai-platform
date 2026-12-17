@@ -14,9 +14,25 @@ import {
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
-import { parseFxSettings, serializeServices, servicesFromLocaleForm, TONE_KEYS, SLOT_LENGTHS, TIMEZONES } from "@/lib/services";
+import {
+  isAcceptedSlotMinutes,
+  parseFxSettings,
+  serializeServices,
+  servicesFromLocaleForm,
+  TONE_KEYS,
+  TIMEZONES,
+} from "@/lib/services";
 import { timeToMinutes } from "@/lib/time";
-import { agentFormSchema, appointmentSchema, hasReachableContact, leadStatusSchema } from "@/lib/validators";
+import { assignAppointmentWorker, createWorker, deleteWorker, updateWorker } from "@/lib/workers";
+import {
+  agentFormSchema,
+  appointmentSchema,
+  assignWorkerSchema,
+  hasReachableContact,
+  leadStatusSchema,
+  slotPresetSchema,
+  workerSchema,
+} from "@/lib/validators";
 
 export type ActionState = { ok: boolean; error: string };
 
@@ -108,7 +124,7 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
   if (!(TONE_KEYS as readonly string[]).includes(parsed.data.tone)) {
     return { ok: false, error: dict.agent.invalid };
   }
-  if (!(SLOT_LENGTHS as readonly number[]).includes(parsed.data.slotMinutes)) {
+  if (!(isAcceptedSlotMinutes(parsed.data.slotMinutes))) {
     return { ok: false, error: dict.agent.invalid };
   }
   if (!(TIMEZONES as readonly string[]).includes(parsed.data.timezone)) {
@@ -226,4 +242,91 @@ export async function appointmentStatusAction(formData: FormData) {
   revalidatePath("/dashboard/programari");
   revalidatePath("/dashboard");
 }
+
+/** The slot length applies to the whole business, so it lives on the agent profile. */
+export async function saveSlotPresetAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const parsed = slotPresetSchema.safeParse({ slotMinutes: formData.get("slotMinutes") });
+  if (!parsed.success) return { ok: false, error: dict.workers.invalid };
+  const db = tenantDb(user.tenantId);
+  await db.agentProfile.updateMany({ where: {}, data: { slotMinutes: parsed.data.slotMinutes } });
+  revalidatePath("/dashboard/agent");
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+  return { ok: true, error: "" };
+}
+
+/** One worker form covers both create and edit; the hidden id decides which. */
+export async function saveWorkerAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({
+    dayOfWeek: day,
+    enabled: formData.get(`day-${day}-enabled`) === "on",
+    startMin: timeToMinutes(String(formData.get(`day-${day}-start`) ?? "")) ?? 9 * 60,
+    endMin: timeToMinutes(String(formData.get(`day-${day}-end`) ?? "")) ?? 17 * 60,
+  }));
+  const parsed = workerSchema.safeParse({
+    id: String(formData.get("workerId") ?? "").trim() || undefined,
+    customName: String(formData.get("customName") ?? ""),
+    role: formData.get("role"),
+    hours,
+  });
+  if (!parsed.success) return { ok: false, error: dict.workers.invalid };
+
+  const input = {
+    customName: parsed.data.customName,
+    role: parsed.data.role,
+    hours: parsed.data.hours,
+  };
+  const result = parsed.data.id
+    ? await updateWorker(user.tenantId, parsed.data.id, input)
+    : await createWorker(user.tenantId, input);
+  if (!result.ok) {
+    const error =
+      result.error === "limit" ? dict.workers.limit : result.error === "invalid" ? dict.workers.invalid : dict.workers.missing;
+    return { ok: false, error };
+  }
+  revalidatePath("/dashboard/agent");
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+  return { ok: true, error: "" };
+}
+
+export async function deleteWorkerAction(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("workerId") ?? "");
+  if (!id) return;
+  await deleteWorker(user.tenantId, id);
+  revalidatePath("/dashboard/agent");
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+}
+
+/** The dropdown next to a booking. Empty value means "no worker yet". */
+export async function assignWorkerAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const parsed = assignWorkerSchema.safeParse({
+    appointmentId: formData.get("appointmentId"),
+    workerId: String(formData.get("workerId") ?? ""),
+  });
+  if (!parsed.success) return { ok: false, error: dict.appointments.unavailable };
+  const result = await assignAppointmentWorker(
+    user.tenantId,
+    parsed.data.appointmentId,
+    parsed.data.workerId || null,
+  );
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.error === "conflict" ? dict.appointments.workerConflict : dict.appointments.unavailable,
+    };
+  }
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+  return { ok: true, error: "" };
+}
+
 

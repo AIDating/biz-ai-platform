@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   appointmentStatusAction,
+  assignWorkerAction,
   createAppointmentAction,
   updateAppointmentAction,
   type ActionState,
@@ -26,6 +27,7 @@ export function CalendarBoard({
   nextWeek,
   weekStart,
   services,
+  workers,
   dict,
 }: {
   days: CalendarDay[];
@@ -33,6 +35,7 @@ export function CalendarBoard({
   nextWeek: string;
   weekStart: string;
   services: { name: string; priceLabel: string; display: string }[];
+  workers: { id: string; name: string }[];
   dict: Dictionary;
 }) {
   const [createSlot, setCreateSlot] = useState<{ startsAt: string; timeLabel: string; day: string } | null>(null);
@@ -76,6 +79,9 @@ export function CalendarBoard({
                   >
                     <span className="block font-medium">{slot.timeLabel}</span>
                     <span className="block truncate">{slot.appointment.clientName}</span>
+                    <span className="block truncate text-[0.7em] opacity-80">
+                      {slot.appointment.workerName || dict.appointments.workerUnassigned}
+                    </span>
                   </button>
                 ) : (
                   <button
@@ -134,6 +140,12 @@ export function CalendarBoard({
                 defaults={editing}
                 onDone={() => setEditing(null)}
               />
+              <WorkerPicker
+                appointmentId={editing.id}
+                currentWorkerId={editing.workerId}
+                workers={workers}
+                dict={dict}
+              />
               <div className="flex flex-wrap gap-2">
                 <form action={appointmentStatusAction}>
                   <input type="hidden" name="id" value={editing.id} />
@@ -155,6 +167,42 @@ export function CalendarBoard({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Assigns the booking to one worker, or back to the business-wide slot. */
+function WorkerPicker({
+  appointmentId,
+  currentWorkerId,
+  workers,
+  dict,
+}: {
+  appointmentId: string;
+  currentWorkerId: string | null;
+  workers: { id: string; name: string }[];
+  dict: Dictionary;
+}) {
+  const [state, formAction] = useActionState(assignWorkerAction, initial);
+  return (
+    <form action={formAction} className="space-y-1.5 rounded-2xl border p-3">
+      <input type="hidden" name="appointmentId" value={appointmentId} />
+      <Label htmlFor={`worker-${appointmentId}`}>{dict.appointments.worker}</Label>
+      <select
+        id={`worker-${appointmentId}`}
+        name="workerId"
+        defaultValue={currentWorkerId ?? ""}
+        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+        className="h-10 w-full rounded-xl border bg-card px-3 text-sm"
+      >
+        <option value="">{dict.appointments.workerUnassigned}</option>
+        {workers.map((worker) => (
+          <option key={worker.id} value={worker.id}>
+            {worker.name}
+          </option>
+        ))}
+      </select>
+      {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
+    </form>
   );
 }
 

@@ -1,0 +1,232 @@
+import { describe, expect, it } from "vitest";
+import { basePrisma } from "@/lib/db";
+import { getAvailableSlots } from "@/lib/slots";
+import { isBusinessSlotPreset, isAcceptedSlotMinutes, normalizeSlotMinutes, BUSINESS_SLOT_PRESETS } from "@/lib/services";
+import {
+  MAX_WORKERS,
+  assignAppointmentWorker,
+  createWorker,
+  deleteWorker,
+  getWorker,
+  hoursAreValid,
+  listWorkers,
+  updateWorker,
+  type WorkerHoursInput,
+} from "@/lib/workers";
+import { createTenant } from "./helpers";
+
+function week(patch?: Partial<Record<number, Partial<WorkerHoursInput>>>): WorkerHoursInput[] {
+  return [0, 1, 2, 3, 4, 5, 6].map((day) => ({
+    dayOfWeek: day,
+    enabled: day >= 1 && day <= 5,
+    startMin: 9 * 60,
+    endMin: 17 * 60,
+    ...(patch?.[day] ?? {}),
+  }));
+}
+
+describe("worker settings", () => {
+  it("creates a worker with a weekly schedule and a localized default name", async () => {
+    const tenant = await createTenant("Team Create");
+    const created = await createWorker(tenant.id, {
+      customName: "",
+      role: "barber",
+      hours: week({ 6: { enabled: true, startMin: 10 * 60, endMin: 14 * 60 } }),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.worker.position).toBe(1);
+    expect(created.worker.role).toBe("barber");
+    expect(created.worker.hours).toHaveLength(7);
+    expect(created.worker.hours.find((hour) => hour.dayOfWeek === 6)).toEqual({
+      dayOfWeek: 6,
+      enabled: true,
+      startMin: 10 * 60,
+      endMin: 14 * 60,
+    });
+    const rows = await listWorkers(tenant.id);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("numbers workers in the order they were added", async () => {
+    const tenant = await createTenant("Team Order");
+    await createWorker(tenant.id, { customName: "Ana", role: "doctor", hours: week() });
+    await createWorker(tenant.id, { customName: "", role: "other", hours: week() });
+    const rows = await listWorkers(tenant.id);
+    expect(rows.map((row) => row.position)).toEqual([1, 2]);
+    expect(rows[1]?.customName).toBe("");
+  });
+
+  it("renames a worker and marks a day off", async () => {
+    const tenant = await createTenant("Team Update");
+    const created = await createWorker(tenant.id, { customName: "Radu", role: "barber", hours: week() });
+    if (!created.ok) throw new Error("worker not created");
+
+    const updated = await updateWorker(tenant.id, created.worker.id, {
+      customName: "Radu M.",
+      role: "waiter",
+      hours: week({ 1: { enabled: false } }),
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.worker.customName).toBe("Radu M.");
+    expect(updated.worker.role).toBe("waiter");
+    expect(updated.worker.hours.find((hour) => hour.dayOfWeek === 1)?.enabled).toBe(false);
+    // Monday off must not erase the other five working days.
+    expect(updated.worker.hours.filter((hour) => hour.enabled)).toHaveLength(4);
+  });
+
+  it("rejects a schedule whose closing time is before opening", async () => {
+    const tenant = await createTenant("Team Invalid");
+    const bad = week({ 2: { startMin: 18 * 60, endMin: 9 * 60 } });
+    expect(hoursAreValid(bad)).toBe(false);
+    const result = await createWorker(tenant.id, { customName: "X", role: "other", hours: bad });
+    expect(result).toEqual({ ok: false, error: "invalid" });
+    expect(await listWorkers(tenant.id)).toHaveLength(0);
+  });
+
+  it("stops at the worker limit", async () => {
+    const tenant = await createTenant("Team Limit");
+    for (let index = 0; index < MAX_WORKERS; index += 1) {
+      const result = await createWorker(tenant.id, { customName: `W${index}`, role: "other", hours: week() });
+      expect(result.ok).toBe(true);
+    }
+    const extra = await createWorker(tenant.id, { customName: "Too many", role: "other", hours: week() });
+    expect(extra).toEqual({ ok: false, error: "limit" });
+  });
+
+  it("deleting a worker keeps the booking and clears its worker", async () => {
+    const tenant = await createTenant("Team Delete");
+    const created = await createWorker(tenant.id, { customName: "Ion", role: "barber", hours: week() });
+    if (!created.ok) throw new Error("worker not created");
+
+    const startsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const appointment = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        workerId: created.worker.id,
+        clientName: "Client",
+        clientPhone: "0722111222",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 30 * 60 * 1000),
+      },
+    });
+
+    expect(await deleteWorker(tenant.id, created.worker.id)).toBe(true);
+    expect(await getWorker(tenant.id, created.worker.id)).toBeNull();
+    expect(await basePrisma.workerHours.count({ where: { workerId: created.worker.id } })).toBe(0);
+    const row = await basePrisma.appointment.findFirst({ where: { id: appointment.id, tenantId: tenant.id } });
+    expect(row?.workerId).toBeNull();
+  });
+});
+
+describe("assigning a worker to an appointment", () => {
+  it("assigns, clears, and refuses a double booking for the same worker", async () => {
+    const tenant = await createTenant("Assign Team");
+    const first = await createWorker(tenant.id, { customName: "Mihai", role: "barber", hours: week() });
+    const second = await createWorker(tenant.id, { customName: "Vlad", role: "barber", hours: week() });
+    if (!first.ok || !second.ok) throw new Error("workers not created");
+
+    const startsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const endsAt = new Date(startsAt.getTime() + 30 * 60 * 1000);
+    const unu = await basePrisma.appointment.create({
+      data: { tenantId: tenant.id, clientName: "Unu", clientPhone: "0722000001", startsAt, endsAt },
+    });
+    // An overlapping booking already held by the second worker.
+    const doi = await basePrisma.appointment.create({
+      data: {
+        tenantId: tenant.id,
+        workerId: second.worker.id,
+        clientName: "Doi",
+        clientPhone: "0722000002",
+        startsAt,
+        endsAt,
+      },
+    });
+
+    expect(await assignAppointmentWorker(tenant.id, unu.id, first.worker.id)).toEqual({ ok: true });
+    const afterAssign = await basePrisma.appointment.findFirst({ where: { id: unu.id } });
+    expect(afterAssign?.workerId).toBe(first.worker.id);
+
+    // Both bookings overlap, so moving the second one onto the first worker must fail.
+    expect(await assignAppointmentWorker(tenant.id, doi.id, first.worker.id)).toEqual({
+      ok: false,
+      error: "conflict",
+    });
+
+    // Freeing the slot keeps it business-wide, so the overlap is still refused.
+    expect(await assignAppointmentWorker(tenant.id, unu.id, null)).toEqual({ ok: true });
+    const cleared = await basePrisma.appointment.findFirst({ where: { id: unu.id } });
+    expect(cleared?.workerId).toBeNull();
+    expect(await assignAppointmentWorker(tenant.id, doi.id, first.worker.id)).toEqual({
+      ok: false,
+      error: "conflict",
+    });
+
+    // A booking at another hour is free to take the same worker.
+    await basePrisma.appointment.updateMany({
+      where: { id: doi.id },
+      data: {
+        startsAt: new Date(startsAt.getTime() + 2 * 60 * 60 * 1000),
+        endsAt: new Date(endsAt.getTime() + 2 * 60 * 60 * 1000),
+      },
+    });
+    expect(await assignAppointmentWorker(tenant.id, doi.id, first.worker.id)).toEqual({ ok: true });
+  });
+
+  it("refuses a worker from another business", async () => {
+    const mine = await createTenant("Assign Mine");
+    const other = await createTenant("Assign Other");
+    const foreign = await createWorker(other.id, { customName: "Străin", role: "other", hours: week() });
+    if (!foreign.ok) throw new Error("worker not created");
+    const startsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const appointment = await basePrisma.appointment.create({
+      data: {
+        tenantId: mine.id,
+        clientName: "Client",
+        clientPhone: "0722333444",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 30 * 60 * 1000),
+      },
+    });
+    expect(await assignAppointmentWorker(mine.id, appointment.id, foreign.worker.id)).toEqual({
+      ok: false,
+      error: "missing",
+    });
+  });
+});
+
+describe("slot length presets per business", () => {
+  it("offers exactly 30, 60, 120 and 180 minutes", () => {
+    expect([...BUSINESS_SLOT_PRESETS]).toEqual([30, 60, 120, 180]);
+    expect(isBusinessSlotPreset(120)).toBe(true);
+    expect(isBusinessSlotPreset(45)).toBe(false);
+    // Older stored values stay accepted so a save does not break them.
+    expect(isAcceptedSlotMinutes(45)).toBe(true);
+    expect(isAcceptedSlotMinutes(180)).toBe(true);
+    expect(isAcceptedSlotMinutes(7)).toBe(false);
+  });
+
+  it("maps an older value onto the nearest preset", () => {
+    expect(normalizeSlotMinutes(60)).toBe(60);
+    expect(normalizeSlotMinutes(15)).toBe(30);
+    expect(normalizeSlotMinutes(90)).toBe(60);
+    expect(normalizeSlotMinutes(null)).toBe(30);
+  });
+
+  it("cuts the working day into slots of the chosen length", async () => {
+    const tenant = await createTenant("Slot 180", { slotMinutes: 180 });
+    const from = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    from.setUTCHours(0, 0, 0, 0);
+    const slots = await getAvailableSlots(tenant.id, {
+      from,
+      to: new Date(from.getTime() + 24 * 60 * 60 * 1000),
+      limit: 20,
+    });
+    const firstDay = slots.filter((slot) => slot.startsAt.getTime() < from.getTime() + 24 * 60 * 60 * 1000);
+    const lengths = new Set(firstDay.map((slot) => (slot.endsAt.getTime() - slot.startsAt.getTime()) / 60_000));
+    expect([...lengths]).toEqual([180]);
+    // A 24-hour opening window fits eight 3-hour slots per day.
+    expect(firstDay.length).toBe(8);
+  });
+});
