@@ -7,10 +7,18 @@ export type BoundedFetch =
   | { timeout: false; response: Response }
   | { timeout: false; error: unknown };
 
+function bufferedResponse(response: Response, bytes: ArrayBuffer) {
+  const headers = new Headers();
+  const type = response.headers.get("content-type");
+  if (type) headers.set("content-type", type);
+  return new Response(bytes, { status: response.status, statusText: response.statusText, headers });
+}
+
 /**
  * Calls `fetcher` and gives up after `timeoutMs`, aborting the request.
- * A fetcher that ignores the signal still loses the race, so a hung provider
- * cannot block the dashboard test or a live phone call.
+ * The response body is read inside the same deadline. A provider that sends
+ * headers and then stalls cannot block the dashboard test or a live call.
+ * A fetcher that ignores the signal still loses the race.
  */
 export async function fetchBounded(
   fetcher: HttpFetcher,
@@ -20,14 +28,16 @@ export async function fetchBounded(
 ): Promise<BoundedFetch> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const pending = fetcher(url, { ...init, signal: controller.signal }).then(
-    (response) => ({ timeout: false as const, response }),
-    (error: unknown) => {
+  const pending = fetcher(url, { ...init, signal: controller.signal })
+    .then(async (response) => {
+      const bytes = await response.arrayBuffer();
+      return { timeout: false as const, response: bufferedResponse(response, bytes) };
+    })
+    .catch((error: unknown) => {
       const name = error instanceof Error ? error.name : "";
       if (name === "AbortError" || controller.signal.aborted) return { timeout: true as const };
       return { timeout: false as const, error };
-    },
-  );
+    });
   const timeout = new Promise<BoundedFetch>((resolve) => {
     timer = setTimeout(() => {
       controller.abort();

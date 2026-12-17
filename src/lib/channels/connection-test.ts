@@ -181,7 +181,9 @@ function normalizeDialNumber(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return "";
   const digits = trimmed.replace(/\D/g, "");
-  if (digits.length < 8 || digits.length > 15) return "";
+  // E.164 country codes never start with 0. A trunk prefix such as 0722… is a
+  // local number; prefixing "+" would look up a different number and report it missing.
+  if (digits.length < 8 || digits.length > 15 || digits.startsWith("0")) return "";
   return `+${digits}`;
 }
 

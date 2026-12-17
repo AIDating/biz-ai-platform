@@ -10,7 +10,8 @@ import {
   testTwilioConnection,
   testWhatsAppConnection,
 } from "@/lib/channels/connection-test";
-import type { HttpFetcher } from "@/lib/channels/fetch-bounded";
+import { fetchBounded, type HttpFetcher } from "@/lib/channels/fetch-bounded";
+import { synthesizeElevenLabs } from "@/lib/channels/elevenlabs";
 import { configuredSiteOrigin, publicSiteOrigin } from "@/lib/site-origin";
 import { signTtsRequest, ttsPlaybackUrl, verifyTtsRequest } from "@/lib/channels/tts-sign";
 
@@ -23,6 +24,19 @@ const EL_KEY = "el-api-key-sentinel-9999";
 
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function stallAfterHeaders(signal: AbortSignal | undefined): Promise<Response> {
+  const stream = new ReadableStream({
+    start(controller) {
+      const fail = () => {
+        controller.error(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      };
+      if (signal?.aborted) fail();
+      else signal?.addEventListener("abort", fail, { once: true });
+    },
+  });
+  return Promise.resolve(new Response(stream, { status: 200, headers: { "content-type": "audio/mpeg" } }));
 }
 
 function hangForever(signal: AbortSignal | undefined): Promise<Response> {
@@ -246,6 +260,20 @@ describe("twilio and elevenlabs connection test", () => {
     expect(noVoice.ok).toBe(true);
     expect(noVoice.phoneNumberStatus).toBe("no_voice");
 
+    let lookedUp = false;
+    const local = await testTwilioConnection({
+      accountSid: ACCOUNT_SID,
+      authToken: AUTH_TOKEN,
+      phoneNumber: "0722 123 456",
+      fetcher: async (url) => {
+        if (url.includes("IncomingPhoneNumbers")) lookedUp = true;
+        return jsonResponse(200, { friendly_name: "Desk", status: "active" });
+      },
+    });
+    expect(local.ok).toBe(true);
+    expect(local.phoneNumberStatus).toBe("invalid");
+    expect(lookedUp).toBe(false);
+
     const voice = await testElevenLabsConnection({
       apiKey: EL_KEY,
       voiceId: VOICE_ID,
@@ -273,6 +301,29 @@ describe("twilio and elevenlabs connection test", () => {
         })
       ).code,
     ).toBe("timeout");
+  });
+});
+
+describe("provider body timeout", () => {
+  it("stops when headers arrive and the body never finishes", async () => {
+    const started = Date.now();
+    const result = await fetchBounded(
+      (_url, init) => stallAfterHeaders(init?.signal ?? undefined),
+      "https://api.elevenlabs.io/v1/text-to-speech/voice",
+      { method: "POST" },
+      40,
+    );
+    expect(result.timeout).toBe(true);
+    expect(Date.now() - started).toBeLessThan(1000);
+
+    const speech = await synthesizeElevenLabs({
+      apiKey: EL_KEY,
+      voiceId: VOICE_ID,
+      text: "Hello from the desk",
+      timeoutMs: 40,
+      fetcher: (_url, init) => stallAfterHeaders(init?.signal ?? undefined),
+    });
+    expect(speech).toEqual({ ok: false, code: "timeout" });
   });
 });
 
