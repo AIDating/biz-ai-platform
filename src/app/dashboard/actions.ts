@@ -418,9 +418,15 @@ export async function savePhoneChannelAction(_prev: ActionState, formData: FormD
     accountSid: String(formData.get("accountSid") ?? ""),
     phoneNumber: String(formData.get("phoneNumber") ?? ""),
     authToken: String(formData.get("authToken") ?? ""),
+    elevenLabsApiKey: String(formData.get("elevenLabsApiKey") ?? ""),
+    elevenLabsVoiceId: String(formData.get("elevenLabsVoiceId") ?? ""),
+    clearElevenLabsApiKey: formData.get("clearElevenLabsApiKey") === "on",
     enabled: formData.get("channelEnabled") === "on",
   });
   if (!parsed.success) return { ok: false, error: dict.channels.connect.invalid };
+  if (parsed.data.elevenLabsVoiceId && !/^[A-Za-z0-9]{10,40}$/.test(parsed.data.elevenLabsVoiceId)) {
+    return { ok: false, error: dict.phoneAi.elevenLabs.invalid };
+  }
 
   const current = await readChannelSecrets(user.tenantId, "phone");
   const ready = Boolean(parsed.data.accountSid) && Boolean(parsed.data.authToken || current.secrets.authToken);
@@ -430,8 +436,13 @@ export async function savePhoneChannelAction(_prev: ActionState, formData: FormD
     fields: {
       accountSid: parsed.data.accountSid,
       phoneNumber: parsed.data.phoneNumber,
+      elevenLabsVoiceId: parsed.data.elevenLabsVoiceId,
     },
-    secrets: { authToken: parsed.data.authToken },
+    secrets: {
+      authToken: parsed.data.authToken,
+      elevenLabsApiKey: parsed.data.elevenLabsApiKey,
+    },
+    clearSecrets: parsed.data.clearElevenLabsApiKey ? ["elevenLabsApiKey"] : [],
     enabled: parsed.data.enabled && ready,
   });
   revalidatePath("/dashboard/phone-ai");

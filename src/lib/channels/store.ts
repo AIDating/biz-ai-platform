@@ -12,6 +12,11 @@ import { decryptSecret, encryptSecret, maskSecretHint } from "@/lib/secret-crypt
  *     "updatedAt":"2026-01-01T00:00:00.000Z"
  *   }
  *
+ * WhatsApp fields: wabaId, phoneNumberId, displayPhoneNumber.
+ * WhatsApp secrets: accessToken, appSecret, verifyToken.
+ * Phone fields: accountSid, phoneNumber, elevenLabsVoiceId (optional).
+ * Phone secrets: authToken, elevenLabsApiKey (optional, encrypted).
+ *
  * Only the owning tenant can read its row, and every read goes through tenantId.
  */
 
@@ -83,6 +88,8 @@ export type SaveChannelInput = {
   fields: Record<string, string>;
   /** Keys whose value is encrypted. An empty value keeps the stored secret. */
   secrets: Record<string, string>;
+  /** Secret names to delete when the submitted value is empty. */
+  clearSecrets?: string[];
   enabled: boolean;
 };
 
@@ -90,9 +97,14 @@ export async function saveChannelConfig(tenantId: string, channel: ChannelKey, i
   const row = await readRow(tenantId, channel);
   const current = parseConfig(row?.configJson);
   const secrets = { ...(current.secrets ?? {}) };
+  const clear = new Set(input.clearSecrets ?? []);
   for (const [name, value] of Object.entries(input.secrets)) {
     const trimmed = value.trim();
     if (trimmed) secrets[name] = encryptSecret(trimmed);
+    else if (clear.has(name)) delete secrets[name];
+  }
+  for (const name of clear) {
+    if (!input.secrets[name]?.trim()) delete secrets[name];
   }
   const fields = { ...(current.fields ?? {}), ...input.fields };
   const configJson = JSON.stringify({

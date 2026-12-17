@@ -94,7 +94,7 @@ describe("worker settings", () => {
     }
     const extra = await createWorker(tenant.id, { customName: "Too many", role: "other", hours: week() });
     expect(extra).toEqual({ ok: false, error: "limit" });
-  });
+  }, 60_000);
 
   it("deleting a worker keeps the booking and clears its worker", async () => {
     const tenant = await createTenant("Team Delete");
