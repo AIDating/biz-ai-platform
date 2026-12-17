@@ -13,13 +13,14 @@ import {
   formatEditablePrice,
   type ServiceItem,
 } from "@/lib/services";
+import { ServiceDurationField } from "@/components/service-duration-field";
 import type { Dictionary } from "@/i18n/ro";
-import { formatDurationLabel, formatSlotPreset, MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
+import { formatSlotPreset } from "@/lib/stay";
 
 type Row = {
   key: string;
   name: string;
-  duration: string;
+  durationMin: number | null;
   typedPrice: string;
   note: string;
   sourcePrice: number | null;
@@ -106,7 +107,7 @@ export function AgentForm({
           const price = shownPrice(row, locale, quote.ronPerGbp);
           return (
             <div key={row.key} className="space-y-2 rounded-2xl border p-3">
-              <div className="grid gap-2 lg:grid-cols-[minmax(0,1.4fr)_8rem_minmax(8rem,11rem)_auto] lg:items-end">
+              <div className="grid gap-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(11.5rem,14rem)_minmax(8rem,11rem)_auto] lg:items-end">
                 <Field label={dict.agent.serviceName}>
                   <Input
                     name="serviceName"
@@ -117,20 +118,13 @@ export function AgentForm({
                   />
                 </Field>
                 <Field label={dict.agent.duration}>
-                  <Input
+                  <ServiceDurationField
+                    defaultMinutes={row.durationMin}
+                    locale={locale}
                     name="serviceDuration"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={MAX_APPOINTMENT_MINUTES}
-                    step={1}
-                    value={row.duration}
+                    error={dict.agent.durationRange}
                     placeholder={dict.agent.durationPlaceholder}
-                    onChange={(event) => updateRow(row.key, { duration: event.target.value })}
                   />
-                  {Number(row.duration) >= 60 ? (
-                    <p className="text-xs text-muted-foreground">{formatDurationLabel(Number(row.duration), locale)}</p>
-                  ) : null}
                 </Field>
                 <Field label={dict.agent.price}>
                   <div className="flex">
@@ -270,7 +264,7 @@ function toRow(service: ServiceItem, index: number): Row {
   return {
     key: `s-${index}`,
     name: service.name,
-    duration: service.durationMin == null ? "" : String(service.durationMin),
+    durationMin: service.durationMin,
     typedPrice: "",
     note: service.note,
     sourcePrice: service.price,
@@ -284,7 +278,7 @@ function newRow(key: string): Row {
   return {
     key,
     name: "",
-    duration: "",
+    durationMin: null,
     typedPrice: "",
     note: "",
     sourcePrice: null,

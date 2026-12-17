@@ -5,6 +5,7 @@ import {
   DAY_MINUTES,
   MAX_APPOINTMENT_MINUTES,
   appointmentDurationChoices,
+  appointmentUpdateMinutes,
   bookingDurationChoices,
   endsAtFromMinutes,
   formatDurationChoice,
@@ -73,6 +74,28 @@ describe("stay durations", () => {
     expect(appointmentDurationChoices()).toEqual(expected);
     expect(bookingDurationChoices(90)).toEqual(expected);
     expect(bookingDurationChoices(45)).toEqual([45, ...expected]);
+    expect(bookingDurationChoices(5)).toEqual([5, ...expected]);
+    expect(bookingDurationChoices(9)).toEqual([9, ...expected]);
+    expect(bookingDurationChoices(1)).toEqual([1, ...expected]);
+    expect(bookingDurationChoices(0)).toEqual(expected);
+    expect(appointmentUpdateMinutes({ requested: { kind: "invalid" }, postedMinutes: 5, existingMinutes: 5 })).toEqual({
+      ok: true,
+      minutes: 5,
+      keepLegacyDuration: true,
+    });
+    expect(appointmentUpdateMinutes({ requested: { kind: "invalid" }, postedMinutes: 7, existingMinutes: 5 })).toEqual({
+      ok: false,
+    });
+    expect(appointmentUpdateMinutes({ requested: { kind: "minutes", minutes: 30 }, postedMinutes: 30, existingMinutes: 5 })).toEqual({
+      ok: true,
+      minutes: 30,
+      keepLegacyDuration: false,
+    });
+    expect(appointmentUpdateMinutes({ requested: { kind: "default" }, postedMinutes: null, existingMinutes: 5 })).toEqual({
+      ok: true,
+      minutes: 5,
+      keepLegacyDuration: true,
+    });
     expect(BUSINESS_SLOT_PRESETS).toEqual(halfHourDurations());
     expect(isBusinessSlotPreset(90)).toBe(true);
     expect(isBusinessSlotPreset(1410)).toBe(true);

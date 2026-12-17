@@ -1,5 +1,5 @@
 import { basePrisma } from "@/lib/db";
-import { appointmentClashWhere, nextWorkerPosition, weekForWorker, type WorkerRole } from "@/lib/booking-plan";
+import { appointmentClashWhere, nextWorkerPosition, normalizeWorkerRole, weekForWorker } from "@/lib/booking-plan";
 import { rangesOverlap } from "@/lib/slots";
 import { stayWithinOpenings } from "@/lib/stay";
 
@@ -27,7 +27,8 @@ export type WorkerHoursInput = {
 
 export type WorkerInput = {
   customName: string;
-  role: WorkerRole;
+  /** A predefined role key, or a custom label of 1–60 characters. */
+  role: string;
   hours: WorkerHoursInput[];
 };
 
@@ -97,7 +98,8 @@ export async function getWorker(tenantId: string, workerId: string): Promise<Wor
 
 export async function createWorker(tenantId: string, input: WorkerInput): Promise<WorkerWriteResult> {
   if (!tenantId) return { ok: false, error: "missing" };
-  if (!hoursAreValid(input.hours)) return { ok: false, error: "invalid" };
+  const role = normalizeWorkerRole(input.role);
+  if (!role || !hoursAreValid(input.hours)) return { ok: false, error: "invalid" };
   const existing = await basePrisma.worker.findMany({ where: { tenantId }, select: { position: true } });
   if (existing.length >= MAX_WORKERS) return { ok: false, error: "limit" };
   const position = nextWorkerPosition(existing.map((item) => item.position));
@@ -108,7 +110,7 @@ export async function createWorker(tenantId: string, input: WorkerInput): Promis
         tenantId,
         position,
         customName: input.customName.trim().slice(0, 60),
-        role: input.role,
+        role,
       },
     });
     for (const hour of input.hours) {
@@ -136,14 +138,15 @@ export async function updateWorker(
   input: WorkerInput,
 ): Promise<WorkerWriteResult> {
   if (!tenantId) return { ok: false, error: "missing" };
-  if (!hoursAreValid(input.hours)) return { ok: false, error: "invalid" };
+  const role = normalizeWorkerRole(input.role);
+  if (!role || !hoursAreValid(input.hours)) return { ok: false, error: "invalid" };
   const current = await basePrisma.worker.findFirst({ where: { id: workerId, tenantId } });
   if (!current) return { ok: false, error: "missing" };
 
   await basePrisma.$transaction(async (tx) => {
     await tx.worker.updateMany({
       where: { id: workerId, tenantId },
-      data: { customName: input.customName.trim().slice(0, 60), role: input.role },
+      data: { customName: input.customName.trim().slice(0, 60), role },
     });
     await tx.workerHours.deleteMany({ where: { workerId, tenantId } });
     for (const hour of input.hours) {

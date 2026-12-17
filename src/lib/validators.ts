@@ -1,7 +1,7 @@
 import { BUSINESS_TYPES } from "@/lib/billing";
 import { z } from "zod";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
-import { WORKER_ROLES } from "@/lib/booking-plan";
+import { normalizeWorkerRole } from "@/lib/booking-plan";
 import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS } from "@/lib/services";
 import { MAX_APPOINTMENT_MINUTES, MAX_STAY_DAYS, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 
@@ -69,7 +69,7 @@ export const agentFormSchema = z.object({
     .array(
       z.object({
         name: z.string().trim().min(1).max(80),
-        durationMin: z.number().int().min(1).max(MAX_APPOINTMENT_MINUTES).nullable(),
+        durationMin: z.number().int().min(MIN_APPOINTMENT_MINUTES).max(MAX_APPOINTMENT_MINUTES).nullable(),
         price: z.number().min(0).max(1_000_000).nullable(),
         currency: z.enum(SERVICE_CURRENCIES),
         note: z.string().trim().max(160),
@@ -102,27 +102,34 @@ export const leadStatusSchema = z.object({
   status: z.enum(["new", "handled"]),
 });
 
-/** Worker settings form: name, role, and the seven weekday rows (day off = enabled false). */
-export const workerSchema = z.object({
-  id: z.string().trim().max(40).optional(),
-  customName: z.string().trim().max(60).default(""),
-  role: z.enum(WORKER_ROLES),
-  hours: z
-    .array(
-      z.object({
-        dayOfWeek: z.number().int().min(0).max(6),
-        enabled: z.boolean(),
-        startMin: z.number().int().min(0).max(24 * 60),
-        endMin: z.number().int().min(0).max(24 * 60),
-      }),
-    )
-    .length(7)
-    .refine((hours) => new Set(hours.map((hour) => hour.dayOfWeek)).size === 7, "seven distinct days")
-    .refine(
-      (hours) => hours.every((hour) => !hour.enabled || hour.endMin > hour.startMin),
-      "end after start",
-    ),
-});
+/** Worker settings form: name, a predefined or custom role, and the seven weekday rows. */
+export const workerSchema = z
+  .object({
+    id: z.string().trim().max(40).optional(),
+    customName: z.string().trim().max(60).default(""),
+    role: z.string().max(200),
+    customRole: z.string().max(200).optional().default(""),
+    hours: z
+      .array(
+        z.object({
+          dayOfWeek: z.number().int().min(0).max(6),
+          enabled: z.boolean(),
+          startMin: z.number().int().min(0).max(24 * 60),
+          endMin: z.number().int().min(0).max(24 * 60),
+        }),
+      )
+      .length(7)
+      .refine((hours) => new Set(hours.map((hour) => hour.dayOfWeek)).size === 7, "seven distinct days")
+      .refine(
+        (hours) => hours.every((hour) => !hour.enabled || hour.endMin > hour.startMin),
+        "end after start",
+      ),
+  })
+  .superRefine((value, ctx) => {
+    if (normalizeWorkerRole(value.role, value.customRole) == null) {
+      ctx.addIssue({ code: "custom", message: "invalid role", path: ["role"] });
+    }
+  });
 
 export const slotPresetSchema = z.object({
   slotMinutes: z.coerce.number().refine((value) => isAcceptedSlotMinutes(value)),

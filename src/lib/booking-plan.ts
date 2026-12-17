@@ -9,7 +9,7 @@ import { addZonedDays, dayKey, parseDayKey, startOfZonedDay, zonedWeekday } from
 export const BOOKING_CHANNELS = ["web_widget", "phone"] as const;
 export type BookingChannel = (typeof BOOKING_CHANNELS)[number];
 
-export const WORKER_ROLES = ["doctor", "barber", "waiter", "table", "other"] as const;
+export const WORKER_ROLES = ["doctor", "barber", "waiter", "table", "room", "other"] as const;
 export type WorkerRole = (typeof WORKER_ROLES)[number];
 
 export type WorkerSchedule = {
@@ -55,16 +55,70 @@ export function nextWorkerPosition(positions: number[]) {
   return positions.reduce((max, value) => (value > max ? value : max), 0) + 1;
 }
 
-export function workerRoleLabel(role: string, locale: "ro" | "en") {
-  const labels =
-    locale === "en"
-      ? { doctor: "Doctor", barber: "Barber", waiter: "Waiter", table: "Table", other: "Other" }
-      : { doctor: "Doctor", barber: "Frizer", waiter: "Ospătar", table: "Masă", other: "Altul" };
-  return role in labels ? labels[role as WorkerRole] : labels.other;
-}
+export const WORKER_ROLE_MAX = 60;
+
+const WORKER_ROLE_LABELS: Record<"en" | "ro", Record<WorkerRole, string>> = {
+  en: {
+    doctor: "Doctor",
+    barber: "Barber",
+    waiter: "Waiter",
+    table: "Table",
+    room: "Room",
+    other: "Other",
+  },
+  ro: {
+    doctor: "Doctor",
+    barber: "Frizer",
+    waiter: "Ospătar",
+    table: "Masă",
+    room: "Cameră",
+    other: "Altul",
+  },
+};
 
 export function isWorkerRole(value: string): value is WorkerRole {
   return (WORKER_ROLES as readonly string[]).includes(value);
+}
+
+/** Trim, drop control characters, and cap the length. The stored role is plain text. */
+export function sanitizeWorkerRoleText(value: unknown): string {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, WORKER_ROLE_MAX);
+}
+
+/**
+ * Predefined keys stay as keys. Choosing other with a typed name stores that name.
+ * An empty custom name keeps the existing `other` key. Custom text is never rewritten to `other`.
+ */
+export function normalizeWorkerRole(role: unknown, customRole?: unknown): string | null {
+  const selected = sanitizeWorkerRoleText(role);
+  const hasCustom = customRole !== undefined;
+  const typed = hasCustom ? sanitizeWorkerRoleText(customRole) : "";
+  if (hasCustom && (selected === "other" || selected === "")) {
+    if (!typed) return selected === "other" ? "other" : null;
+    return typed;
+  }
+  if (isWorkerRole(selected)) return selected;
+  if (!selected) return null;
+  return selected;
+}
+
+/** Editing a custom role reopens Altul / Other with the typed name filled in. */
+export function workerRoleEditorState(role: string | null | undefined): { role: WorkerRole; custom: string } {
+  const value = sanitizeWorkerRoleText(role ?? "");
+  if (!value || value === "other") return { role: "other", custom: "" };
+  if (isWorkerRole(value)) return { role: value, custom: "" };
+  return { role: "other", custom: value };
+}
+
+export function workerRoleLabel(role: string, locale: "ro" | "en") {
+  const labels = WORKER_ROLE_LABELS[locale];
+  if (isWorkerRole(role)) return labels[role];
+  const custom = sanitizeWorkerRoleText(role);
+  return custom || labels.other;
 }
 
 /** Seven weekdays. A missing row stays closed so an incomplete schedule is not treated as open. */

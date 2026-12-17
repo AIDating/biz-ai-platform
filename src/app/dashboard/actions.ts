@@ -11,7 +11,9 @@ import {
   setAppointmentStatus,
   SlotUnavailableError,
 } from "@/lib/booking";
-import { DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
+import { normalizeWorkerRole } from "@/lib/booking-plan";
+import { minutesFieldFromParts } from "@/lib/service-duration";
+import { appointmentUpdateMinutes, DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -79,10 +81,16 @@ export async function setLeadStatusAction(formData: FormData) {
 export async function saveAgentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
+  const durationAmounts = formData.getAll("serviceDurationAmount").map(String);
+  const durationUnits = formData.getAll("serviceDurationUnit").map(String);
+  const legacyDurations = formData.getAll("serviceDuration").map(String);
+  const durations = durationAmounts.length
+    ? durationAmounts.map((amount, index) => minutesFieldFromParts(amount, durationUnits[index] ?? ""))
+    : legacyDurations;
   const built = servicesFromLocaleForm({
     locale,
     names: formData.getAll("serviceName").map(String),
-    durations: formData.getAll("serviceDuration").map(String),
+    durations,
     prices: formData.getAll("servicePrice").map(String),
     notes: formData.getAll("serviceNote").map(String),
     touched: formData.getAll("servicePriceTouched").map(String),
@@ -90,7 +98,9 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
     sourcePrices: formData.getAll("serviceSourcePrice").map(String),
     sourceCurrencies: formData.getAll("serviceSourceCurrency").map(String),
   });
-  if (!built.ok) return { ok: false, error: dict.agent.invalid };
+  if (!built.ok) {
+    return { ok: false, error: built.error === "duration" ? dict.agent.durationRange : dict.agent.invalid };
+  }
   const db = tenantDb(user.tenantId);
   const existing = await db.agentProfile.findFirst();
   const submittedMode = formData.get("fxMode");
@@ -236,19 +246,21 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
   if (!parsed.success || !hasReachableContact(parsed.data.clientPhone, parsed.data.clientEmail)) {
     return { ok: false, error: dict.appointments.missing };
   }
+  const postedText = String(formData.get("durationMinutes") ?? "").trim();
+  const postedMinutes = /^\d+$/.test(postedText) ? Number(postedText) : null;
   const request = readStayRequest({ durationMinutes: formData.get("durationMinutes") });
-  if (request.kind === "invalid") return { ok: false, error: dict.appointments.unavailable };
   const db = tenantDb(user.tenantId);
   const existing = await db.appointment.findFirst({ where: { id } });
   const profile = await db.agentProfile.findFirst();
   if (!existing || !profile) return { ok: false, error: dict.appointments.unavailable };
   const preservedDays = stayDayCount(existing.startsAt, existing.endsAt, profile.timezone);
-  const minutes =
-    request.kind === "minutes"
-      ? request.minutes
-      : preservedDays != null
-        ? preservedDays * DAY_MINUTES
-        : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+  const existingMinutes =
+    preservedDays != null
+      ? preservedDays * DAY_MINUTES
+      : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+  const decision = appointmentUpdateMinutes({ requested: request, postedMinutes, existingMinutes });
+  if (!decision.ok) return { ok: false, error: dict.appointments.unavailable };
+  const minutes = decision.minutes;
   const startsAt = new Date(parsed.data.startsAt);
   try {
     const updated = await bookStay(user.tenantId, {
@@ -261,6 +273,7 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
       notes: parsed.data.notes,
       ignoreAppointmentId: id,
       allowPast: true,
+      keepLegacyDuration: decision.keepLegacyDuration,
     });
     if (!updated) return { ok: false, error: dict.appointments.unavailable };
   } catch (error) {
@@ -310,14 +323,17 @@ export async function saveWorkerAction(_prev: ActionState, formData: FormData): 
   const parsed = workerSchema.safeParse({
     id: String(formData.get("workerId") ?? "").trim() || undefined,
     customName: String(formData.get("customName") ?? ""),
-    role: formData.get("role"),
+    role: String(formData.get("role") ?? ""),
+    customRole: String(formData.get("customRole") ?? ""),
     hours,
   });
   if (!parsed.success) return { ok: false, error: dict.workers.invalid };
+  const role = normalizeWorkerRole(parsed.data.role, parsed.data.customRole);
+  if (!role) return { ok: false, error: dict.workers.invalid };
 
   const input = {
     customName: parsed.data.customName,
-    role: parsed.data.role,
+    role,
     hours: parsed.data.hours,
   };
   const result = parsed.data.id

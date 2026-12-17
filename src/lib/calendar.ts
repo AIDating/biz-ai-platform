@@ -42,6 +42,7 @@ export type CalendarSlot = {
 
 export type CalendarServiceOption = {
   name: string;
+  durationMin: number | null;
   priceLabel: string;
   display: string;
 };
@@ -149,6 +150,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     workers,
     services: quoted.services.map((service) => ({
       name: service.name,
+      durationMin: service.durationMin,
       priceLabel: serviceMoney(service, locale, quoted.quote.ronPerGbp).label,
       display: formatServiceLine(service, locale, quoted.quote.ronPerGbp),
     })),

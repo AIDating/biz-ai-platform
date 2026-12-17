@@ -3,7 +3,7 @@ import { normalizePlan } from "@/lib/billing";
 import { basePrisma } from "@/lib/db";
 import { parseServices } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
-import { seedOnboardingData } from "@/lib/onboarding/defaults";
+import { newCatalogItemId, seedOnboardingData } from "@/lib/onboarding/defaults";
 import {
   createCorrelationId,
   createSessionKey,
@@ -60,6 +60,7 @@ export async function loadOnboardingSeed(input: {
     db.availabilityRule.findMany({ orderBy: { dayOfWeek: "asc" } }),
   ]);
   const services = parseServices(agent?.servicesJson ?? "[]").map((item) => ({
+    id: newCatalogItemId(),
     name: item.name,
     durationMin: item.durationMin,
     price: item.price,

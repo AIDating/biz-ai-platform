@@ -15,9 +15,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { CalendarDay, CalendarAppointment } from "@/lib/calendar";
+import type { CalendarDay, CalendarAppointment, CalendarServiceOption } from "@/lib/calendar";
 import type { Dictionary } from "@/i18n/ro";
 import { cn } from "@/lib/cn";
+import { durationAfterServicePick } from "@/lib/service-duration";
 import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
 
 const initial: ActionState = { ok: false, error: "" };
@@ -35,7 +36,7 @@ export function CalendarBoard({
   prevWeek: string;
   nextWeek: string;
   weekStart: string;
-  services: { name: string; priceLabel: string; display: string }[];
+  services: CalendarServiceOption[];
   workers: { id: string; name: string }[];
   dict: Dictionary;
 }) {
@@ -256,7 +257,7 @@ function BookingForm({
   id?: string;
   startsAt: string;
   durationMinutes: number;
-  services: { name: string; priceLabel: string; display: string }[];
+  services: CalendarServiceOption[];
   dict: Dictionary;
   defaults?: CalendarAppointment;
   onDone: () => void;
@@ -264,9 +265,19 @@ function BookingForm({
   const action = mode === "create" ? createAppointmentAction : updateAppointmentAction;
   const [state, formAction, pending] = useActionState(action, initial);
   const [service, setService] = useState(defaults?.service ?? "");
+  const [duration, setDuration] = useState(String(durationMinutes));
+  const locale = dict.appointments.durationDays.includes("zile") ? "ro" : "en";
+  const selectedMinutes = Number(duration);
+  const durationChoices = bookingDurationChoices(Number.isFinite(selectedMinutes) ? selectedMinutes : durationMinutes);
   useEffect(() => {
     if (state.ok) onDone();
   }, [state.ok, onDone]);
+
+  function pickService(item: CalendarServiceOption) {
+    setService(item.name);
+    const next = durationAfterServicePick(mode, Number(duration) || durationMinutes, item.durationMin);
+    setDuration(String(next));
+  }
 
   return (
     <form action={formAction} className="space-y-3">
@@ -275,12 +286,13 @@ function BookingForm({
       <Field label={dict.appointments.duration}>
         <select
           name="durationMinutes"
-          defaultValue={String(durationMinutes)}
+          value={duration}
+          onChange={(event) => setDuration(event.target.value)}
           className="h-11 w-full rounded-xl border bg-card px-3 text-sm"
         >
-          {bookingDurationChoices(durationMinutes).map((minutes) => (
+          {durationChoices.map((minutes) => (
             <option key={minutes} value={minutes}>
-              {formatDurationLabel(minutes, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
+              {formatDurationLabel(minutes, locale)}
             </option>
           ))}
         </select>
@@ -305,7 +317,7 @@ function BookingForm({
               <button
                 key={item.name}
                 type="button"
-                onClick={() => setService(item.name)}
+                onClick={() => pickService(item)}
                 className="rounded-full border px-2.5 py-1 text-xs hover:border-[#E10600]"
               >
                 {item.priceLabel ? `${item.name} · ${item.priceLabel}` : item.name}

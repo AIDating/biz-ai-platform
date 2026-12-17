@@ -1,5 +1,5 @@
 import { convertAmount, normalizeCurrency, parseRonPerGbp, type FxSettings, type ServiceCurrency } from "@/lib/fx";
-import { formatDurationLabel, halfHourDurations, MAX_APPOINTMENT_MINUTES } from "@/lib/stay";
+import { formatDurationLabel, halfHourDurations, MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 
 export type { FxSettings, ServiceCurrency };
 export { SERVICE_CURRENCIES } from "@/lib/fx";
@@ -49,13 +49,19 @@ export function displayPriceAmount(
   return formatEditablePrice(amount);
 }
 
+/**
+ * Read a stored duration. Older rows may be 1–9 minutes, so this stays tolerant.
+ * New form input still rejects anything under {@link MIN_APPOINTMENT_MINUTES}.
+ */
 export function parseDurationValue(value: unknown): number | null {
   if (value == null || value === "") return null;
   const text = String(value).trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const numeric = Number(text);
   if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_APPOINTMENT_MINUTES) return null;
-  return Math.round(numeric);
+  const rounded = Math.round(numeric);
+  if (rounded < 1 || rounded > MAX_APPOINTMENT_MINUTES) return null;
+  return rounded;
 }
 
 export function parsePriceValue(value: unknown): number | null {
@@ -317,24 +323,24 @@ export function servicesFromForm(input: {
   prices: string[];
   currencies: string[];
   notes: string[];
-}): { ok: true; services: ServiceItem[] } | { ok: false } {
+}): { ok: true; services: ServiceItem[] } | { ok: false; error: "duration" | "invalid" } {
   const services: ServiceItem[] = [];
   for (let index = 0; index < input.names.length; index += 1) {
     const name = (input.names[index] ?? "").trim().slice(0, 80);
     if (!name) continue;
     const duration = readFormDuration(input.durations[index] ?? "");
-    if (duration === "invalid") return { ok: false };
+    if (duration === "invalid") return { ok: false, error: "duration" };
     const price = readFormPrice(input.prices[index] ?? "");
-    if (price === "invalid") return { ok: false };
+    if (price === "invalid") return { ok: false, error: "invalid" };
     const currencyRaw = (input.currencies[index] ?? "").trim();
     const currency = currencyRaw ? normalizeCurrency(currencyRaw) : "RON";
-    if (!currency) return { ok: false };
+    if (!currency) return { ok: false, error: "invalid" };
     const note = (input.notes[index] ?? "").trim().slice(0, 160);
     const service: ServiceItem = { name, durationMin: duration, price, currency, note, detail: "" };
     service.detail = formatStoredDetail(service);
     services.push(service);
   }
-  if (services.length > MAX_SERVICES) return { ok: false };
+  if (services.length > MAX_SERVICES) return { ok: false, error: "invalid" };
   return { ok: true, services };
 }
 
@@ -348,14 +354,14 @@ export function servicesFromLocaleForm(input: {
   isNew: string[];
   sourcePrices: string[];
   sourceCurrencies: string[];
-}): { ok: true; services: ServiceItem[] } | { ok: false } {
+}): { ok: true; services: ServiceItem[] } | { ok: false; error: "duration" | "invalid" } {
   const active = currencyForLocale(input.locale);
   const services: ServiceItem[] = [];
   for (let index = 0; index < input.names.length; index += 1) {
     const name = (input.names[index] ?? "").trim().slice(0, 80);
     if (!name) continue;
     const duration = readFormDuration(input.durations[index] ?? "");
-    if (duration === "invalid") return { ok: false };
+    if (duration === "invalid") return { ok: false, error: "duration" };
     const note = (input.notes[index] ?? "").trim().slice(0, 160);
     const touched = (input.touched[index] ?? "") === "1";
     const isNew = (input.isNew[index] ?? "") === "1";
@@ -367,12 +373,12 @@ export function servicesFromLocaleForm(input: {
       currency = defaults.currency;
     } else if (!touched) {
       const sourcePrice = readFormPrice(input.sourcePrices[index] ?? "");
-      if (sourcePrice === "invalid") return { ok: false };
+      if (sourcePrice === "invalid") return { ok: false, error: "invalid" };
       price = sourcePrice;
       currency = normalizeCurrency(input.sourceCurrencies[index] ?? "") ?? "RON";
     } else {
       const typed = readFormPrice(input.prices[index] ?? "");
-      if (typed === "invalid") return { ok: false };
+      if (typed === "invalid") return { ok: false, error: "invalid" };
       price = typed;
       currency = active;
     }
@@ -380,7 +386,7 @@ export function servicesFromLocaleForm(input: {
     service.detail = formatStoredDetail(service);
     services.push(service);
   }
-  if (services.length > MAX_SERVICES) return { ok: false };
+  if (services.length > MAX_SERVICES) return { ok: false, error: "invalid" };
   return { ok: true, services };
 }
 
@@ -389,7 +395,7 @@ function readFormDuration(raw: string): number | null | "invalid" {
   if (!text) return null;
   if (!/^\d+$/.test(text)) return "invalid";
   const numeric = Number(text);
-  if (numeric < 1 || numeric > MAX_APPOINTMENT_MINUTES) return "invalid";
+  if (numeric < MIN_APPOINTMENT_MINUTES || numeric > MAX_APPOINTMENT_MINUTES) return "invalid";
   return numeric;
 }
 
@@ -428,7 +434,7 @@ export function upsertServiceList(
   let durationMin = base?.durationMin ?? null;
   if (provided("durationMin")) {
     const parsed = parseDurationValue(input.durationMin);
-    if (parsed == null) return { ok: false, error: "invalid" };
+    if (parsed == null || parsed < MIN_APPOINTMENT_MINUTES) return { ok: false, error: "invalid" };
     durationMin = parsed;
   } else if (legacy) durationMin = legacy.durationMin;
 

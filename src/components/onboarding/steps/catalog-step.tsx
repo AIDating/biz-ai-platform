@@ -4,12 +4,13 @@ import { ErrorLine, Field, TextControl, selectClass } from "@/components/onboard
 import type { StepProps } from "@/components/onboarding/step-props";
 import { emptyCatalogItem } from "@/lib/onboarding/defaults";
 import type { CatalogDraftItem } from "@/lib/onboarding/types";
+import { ServiceDurationField } from "@/components/service-duration-field";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
-import { formatDurationLabel } from "@/lib/stay";
 
 export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
   const items = data.catalog.items;
   const premium = data.plan.planId === "premium";
+  const locale = dict.appointments.durationDays.includes("zile") ? "ro" : "en";
   function commit(next: CatalogDraftItem[]) {
     onPatch("catalog", { items: next });
   }
@@ -21,26 +22,30 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
       <p className="text-sm text-muted-foreground">{premium ? copy.catalog.serviceHint : copy.catalog.productHint}</p>
       <ErrorLine code={errors.items} errors={copy.errors} />
       {items.map((item, index) => (
-        <div key={index} className="grid gap-3 border border-[#ececec] p-3 sm:grid-cols-2">
+        <div key={item.id} data-catalog-id={item.id} className="grid gap-3 border border-[#ececec] p-3 sm:grid-cols-2">
           <Field label={copy.catalog.name}>
             <TextControl value={item.name} maxLength={80} onChange={(event) => update(index, { name: event.target.value })} />
             <ErrorLine code={errors[`items.${index}.name`]} errors={copy.errors} />
           </Field>
           <Field label={copy.catalog.duration}>
-            <TextControl
-              inputMode="numeric"
-              value={item.durationMin ?? ""}
-              onChange={(event) => {
-                const raw = event.target.value.trim();
-                update(index, { durationMin: raw === "" ? null : Number(raw) });
-              }}
+            <ServiceDurationField
+              defaultMinutes={item.durationMin != null && item.durationMin >= 1 ? item.durationMin : null}
+              initiallyInvalid={item.durationMin === 0}
+              locale={locale}
+              error={copy.errors.catalog_duration_range}
+              onChange={(minutes, invalid) => update(index, { durationMin: invalid ? 0 : minutes })}
             />
-            {item.durationMin != null && item.durationMin >= 60 ? (
-              <p className="text-xs text-muted-foreground">
-                {formatDurationLabel(item.durationMin, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
-              </p>
-            ) : null}
-            <ErrorLine code={errors[`items.${index}.durationMin`]} errors={copy.errors} />
+            {/* The field owns the range message and clears it as soon as the value is valid.
+                Step errors stay until the next submit, so showing them here would duplicate
+                the message and leave it up after the duration is fixed. */}
+            <ErrorLine
+              code={
+                errors[`items.${index}.durationMin`] === "catalog_duration_range"
+                  ? undefined
+                  : errors[`items.${index}.durationMin`]
+              }
+              errors={copy.errors}
+            />
           </Field>
           <Field label={copy.catalog.price}>
             <TextControl
