@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/copy-button";
+import { ProviderAccountLink } from "@/components/channels/provider-account-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Step = { title: string; body: string };
@@ -16,6 +17,8 @@ export function ChannelSetupGuide({
   webhookHint,
   copyLabel,
   copiedLabel,
+  openHref,
+  openLabel,
 }: {
   title: string;
   intro: string;
@@ -25,6 +28,8 @@ export function ChannelSetupGuide({
   webhookHint: string;
   copyLabel: string;
   copiedLabel: string;
+  openHref?: string;
+  openLabel?: string;
 }) {
   return (
     <Card>
@@ -32,7 +37,10 @@ export function ChannelSetupGuide({
         <CardTitle className="text-xl">{title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-sm text-muted-foreground">{intro}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <p className="max-w-2xl text-sm text-muted-foreground">{intro}</p>
+          {openHref && openLabel ? <ProviderAccountLink href={openHref} label={openLabel} /> : null}
+        </div>
         <ol className="space-y-3">
           {steps.map((step, index) => (
             <li key={step.title} className="flex gap-3 text-sm">

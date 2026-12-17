@@ -7,7 +7,10 @@ import {
   type ActionState,
 } from "@/app/dashboard/actions";
 import { ConnectionTestButton } from "@/components/channels/connection-test-button";
+import { ElevenLabsVoicePicker, TwilioNumberPicker } from "@/components/channels/phone-easy-connect";
+import { ProviderAccountLink } from "@/components/channels/provider-account-link";
 import { CopyButton, copyText } from "@/components/copy-button";
+import { ELEVENLABS_API_KEYS_URL } from "@/lib/channels/provider-links";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,6 +58,8 @@ export function ChannelConnectForm({
   const [state, formAction, pending] = useActionState(action, initialState);
   const [verifyToken, setVerifyToken] = useState("");
   const [verifyCopied, setVerifyCopied] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState(fields.phoneNumber ?? "");
+  const [voiceId, setVoiceId] = useState(fields.elevenLabsVoiceId ?? "");
   const formId = `channel-credentials-${channel}`;
 
   const specs: FieldSpec[] =
@@ -91,6 +96,7 @@ export function ChannelConnectForm({
         {specs.map((spec) => {
           const hint = secretHints[spec.name];
           const isVerify = spec.name === "verifyToken";
+          const isPhoneNumber = channel === "phone" && spec.name === "phoneNumber";
           return (
             <div key={spec.name} className="space-y-1.5">
               <Label htmlFor={`${channel}-${spec.name}`}>{spec.label}</Label>
@@ -99,9 +105,15 @@ export function ChannelConnectForm({
                 name={spec.name}
                 type={spec.secret ? "password" : "text"}
                 autoComplete="off"
-                value={isVerify ? verifyToken : undefined}
-                onChange={isVerify ? (event) => setVerifyToken(event.target.value) : undefined}
-                defaultValue={isVerify || spec.secret ? undefined : (fields[spec.name] ?? "")}
+                value={isVerify ? verifyToken : isPhoneNumber ? phoneNumber : undefined}
+                onChange={
+                  isVerify
+                    ? (event) => setVerifyToken(event.target.value)
+                    : isPhoneNumber
+                      ? (event) => setPhoneNumber(event.target.value)
+                      : undefined
+                }
+                defaultValue={isVerify || isPhoneNumber || spec.secret ? undefined : (fields[spec.name] ?? "")}
                 placeholder={spec.secret ? (hint ? hint : c.secretPlaceholder) : spec.placeholder}
                 maxLength={spec.maxLength ?? (spec.secret ? 600 : 80)}
               />
@@ -130,12 +142,18 @@ export function ChannelConnectForm({
             </div>
           );
         })}
+        {channel === "phone" ? (
+          <TwilioNumberPicker phoneNumber={phoneNumber} onPhoneNumber={setPhoneNumber} copy={dict.phoneAi.easy} />
+        ) : null}
       </div>
 
       {channel === "phone" ? (
         <fieldset className="space-y-3 rounded-2xl border border-dashed p-3">
           <legend className="px-1 text-sm font-medium">{dict.phoneAi.elevenLabs.title}</legend>
-          <p className="text-sm text-muted-foreground">{dict.phoneAi.elevenLabs.body}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="max-w-2xl text-sm text-muted-foreground">{dict.phoneAi.elevenLabs.body}</p>
+            <ProviderAccountLink href={ELEVENLABS_API_KEYS_URL} label={c.openKeys} />
+          </div>
           <p className="text-xs text-muted-foreground">{dict.phoneAi.elevenLabs.where}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -157,12 +175,19 @@ export function ChannelConnectForm({
                 name="elevenLabsVoiceId"
                 type="text"
                 autoComplete="off"
-                defaultValue={fields.elevenLabsVoiceId ?? ""}
+                value={voiceId}
+                onChange={(event) => setVoiceId(event.target.value)}
                 placeholder="21m00Tcm4TlvDq8ikWAM"
                 maxLength={80}
               />
               <p className="text-xs text-muted-foreground">{dict.phoneAi.elevenLabs.voiceHint}</p>
             </div>
+            <ElevenLabsVoicePicker
+              voiceId={voiceId}
+              onVoiceId={setVoiceId}
+              hasSavedKey={Boolean(secretHints.elevenLabsApiKey)}
+              copy={dict.phoneAi.elevenLabs}
+            />
           </div>
           {secretHints.elevenLabsApiKey ? (
             <label className="flex items-start gap-2 text-sm">
