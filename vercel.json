@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/appointment-retention",
+      "schedule": "0 4 * * *"
+    }
+  ]
+}
