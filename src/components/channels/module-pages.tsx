@@ -4,6 +4,7 @@ import Link from "next/link";
 import { disconnectChannelAction } from "@/app/dashboard/actions";
 import { ChannelConnectForm } from "@/components/channels/channel-connect-form";
 import { ChannelSetupGuide } from "@/components/channels/setup-guide";
+import { META_APPS_URL, TWILIO_CONSOLE_URL } from "@/lib/channels/provider-links";
 import { ConnectionStatus, type IntegrationRecordState } from "@/components/channels/connection-status";
 import { EmptyState } from "@/components/channels/empty-state";
 import { SectionTabs } from "@/components/channels/section-tabs";
@@ -288,6 +289,8 @@ export async function ChannelSetupPage({ module }: { module: ChannelModuleId }) 
         webhookHint={module === "whatsapp" ? c.connect.webhookHintWhatsApp : c.connect.webhookHintPhone}
         copyLabel={c.connect.copy}
         copiedLabel={c.connect.copied}
+        openHref={module === "whatsapp" ? META_APPS_URL : TWILIO_CONSOLE_URL}
+        openLabel={c.connect.openKeys}
       />
 
       <ConnectionStatus

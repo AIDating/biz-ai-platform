@@ -30,6 +30,8 @@ export default defineConfig({
       "tests/onboarding-skip-ui.test.tsx",
       "tests/catalog-step.test.tsx",
       "tests/channel-byok-unit.test.ts",
+      "tests/channel-phone-setup-unit.test.ts",
+      "tests/phone-easy-connect-ui.test.tsx",
     ],
   },
   resolve: {

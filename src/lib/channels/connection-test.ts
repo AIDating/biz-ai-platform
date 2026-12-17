@@ -1,11 +1,13 @@
 import { ELEVENLABS_VOICE_ID } from "@/lib/channels/elevenlabs";
 import { CONNECTION_TEST_TIMEOUT_MS, fetchBounded, type HttpFetcher } from "@/lib/channels/fetch-bounded";
+import { TWILIO_ACCOUNT_SID } from "@/lib/channels/sid";
+
+export { TWILIO_ACCOUNT_SID };
 
 /** Keep in sync with GRAPH_VERSION in whatsapp.ts. Read-only phone-number lookup. */
 const GRAPH_VERSION = "v21.0";
 
 export const WHATSAPP_PHONE_NUMBER_ID = /^\d{6,20}$/;
-export const TWILIO_ACCOUNT_SID = /^AC[0-9a-fA-F]{32}$/;
 
 export type WhatsAppTestCode = "connected" | "missing" | "unauthorized" | "not_found" | "timeout" | "invalid" | "error";
 
