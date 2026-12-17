@@ -73,6 +73,10 @@ describe("stay durations", () => {
     expect(appointmentDurationChoices()).toEqual(expected);
     expect(bookingDurationChoices(90)).toEqual(expected);
     expect(bookingDurationChoices(45)).toEqual([45, ...expected]);
+    expect(bookingDurationChoices(5)).toEqual([5, ...expected]);
+    expect(bookingDurationChoices(9)).toEqual([9, ...expected]);
+    expect(bookingDurationChoices(1)).toEqual([1, ...expected]);
+    expect(bookingDurationChoices(0)).toEqual(expected);
     expect(BUSINESS_SLOT_PRESETS).toEqual(halfHourDurations());
     expect(isBusinessSlotPreset(90)).toBe(true);
     expect(isBusinessSlotPreset(1410)).toBe(true);

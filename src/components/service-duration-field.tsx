@@ -18,6 +18,7 @@ export function ServiceDurationField({
   name,
   error,
   placeholder,
+  initiallyInvalid = false,
   onChange,
 }: {
   defaultMinutes: number | null;
@@ -26,13 +27,16 @@ export function ServiceDurationField({
   name?: string;
   error: string;
   placeholder?: string;
+  /** An invalid value was stored as 0 and the field remounted empty. Keep the range error visible. */
+  initiallyInvalid?: boolean;
   onChange?: (minutes: number | null, invalid: boolean) => void;
 }) {
   const initial = durationDraft(defaultMinutes);
   const [amount, setAmount] = useState(initial.amount);
   const [unit, setUnit] = useState<ServiceDurationUnit>(initial.unit);
+  const [keptInvalid, setKeptInvalid] = useState(initiallyInvalid);
   const posted = minutesFieldFromParts(amount, unit);
-  const invalid = posted === "invalid";
+  const invalid = posted === "invalid" || (keptInvalid && posted === "");
   const minutes = posted !== "" && posted !== "invalid" ? Number(posted) : null;
   const hint = humanHint(amount, unit, minutes, locale);
   const amountForLabel = labelAmount(amount);
@@ -40,6 +44,7 @@ export function ServiceDurationField({
   function commit(nextAmount: string, nextUnit: ServiceDurationUnit) {
     setAmount(nextAmount);
     setUnit(nextUnit);
+    setKeptInvalid(false);
     if (!onChange) return;
     const nextPosted = minutesFieldFromParts(nextAmount, nextUnit);
     if (nextPosted === "invalid") onChange(null, true);

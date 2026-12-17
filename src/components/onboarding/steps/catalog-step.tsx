@@ -22,26 +22,20 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
       <p className="text-sm text-muted-foreground">{premium ? copy.catalog.serviceHint : copy.catalog.productHint}</p>
       <ErrorLine code={errors.items} errors={copy.errors} />
       {items.map((item, index) => (
-        <div key={index} className="grid gap-3 border border-[#ececec] p-3 sm:grid-cols-2">
+        <div key={item.id} data-catalog-id={item.id} className="grid gap-3 border border-[#ececec] p-3 sm:grid-cols-2">
           <Field label={copy.catalog.name}>
             <TextControl value={item.name} maxLength={80} onChange={(event) => update(index, { name: event.target.value })} />
             <ErrorLine code={errors[`items.${index}.name`]} errors={copy.errors} />
           </Field>
           <Field label={copy.catalog.duration}>
             <ServiceDurationField
-              defaultMinutes={item.durationMin != null && item.durationMin >= 10 ? item.durationMin : null}
+              defaultMinutes={item.durationMin != null && item.durationMin >= 1 ? item.durationMin : null}
+              initiallyInvalid={item.durationMin === 0}
               locale={locale}
               error={copy.errors.catalog_duration_range}
               onChange={(minutes, invalid) => update(index, { durationMin: invalid ? 0 : minutes })}
             />
-            <ErrorLine
-              code={
-                errors[`items.${index}.durationMin`] === "catalog_duration_range"
-                  ? undefined
-                  : errors[`items.${index}.durationMin`]
-              }
-              errors={copy.errors}
-            />
+            <ErrorLine code={errors[`items.${index}.durationMin`]} errors={copy.errors} />
           </Field>
           <Field label={copy.catalog.price}>
             <TextControl

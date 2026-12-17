@@ -49,14 +49,18 @@ export function displayPriceAmount(
   return formatEditablePrice(amount);
 }
 
+/**
+ * Read a stored duration. Older rows may be 1–9 minutes, so this stays tolerant.
+ * New form input still rejects anything under {@link MIN_APPOINTMENT_MINUTES}.
+ */
 export function parseDurationValue(value: unknown): number | null {
   if (value == null || value === "") return null;
   const text = String(value).trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const numeric = Number(text);
-  if (!Number.isFinite(numeric)) return null;
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_APPOINTMENT_MINUTES) return null;
   const rounded = Math.round(numeric);
-  if (rounded < MIN_APPOINTMENT_MINUTES || rounded > MAX_APPOINTMENT_MINUTES) return null;
+  if (rounded < 1 || rounded > MAX_APPOINTMENT_MINUTES) return null;
   return rounded;
 }
 
@@ -430,7 +434,7 @@ export function upsertServiceList(
   let durationMin = base?.durationMin ?? null;
   if (provided("durationMin")) {
     const parsed = parseDurationValue(input.durationMin);
-    if (parsed == null) return { ok: false, error: "invalid" };
+    if (parsed == null || parsed < MIN_APPOINTMENT_MINUTES) return { ok: false, error: "invalid" };
     durationMin = parsed;
   } else if (legacy) durationMin = legacy.durationMin;
 

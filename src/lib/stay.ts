@@ -110,7 +110,11 @@ export function readStayRequest(input: { durationMinutes?: unknown; stayDays?: u
 
 export function bookingDurationChoices(currentMinutes: number) {
   const ordered = appointmentDurationChoices();
-  if (isAllowedDuration(currentMinutes) && !ordered.includes(currentMinutes)) {
+  // Keep a stored length on the list, including a legacy visit shorter than 10 minutes,
+  // so the select shows and submits that length instead of the first preset.
+  const stored =
+    Number.isInteger(currentMinutes) && currentMinutes >= 1 && currentMinutes <= MAX_APPOINTMENT_MINUTES;
+  if (stored && !ordered.includes(currentMinutes)) {
     return [currentMinutes, ...ordered];
   }
   return ordered;

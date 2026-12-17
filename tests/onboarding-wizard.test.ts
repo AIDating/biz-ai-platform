@@ -5,13 +5,14 @@ import {
   buildCheckoutPayload,
   prepareCheckoutHandoff,
 } from "@/lib/onboarding/checkout";
-import { defaultOnboardingData } from "@/lib/onboarding/defaults";
+import { catalogItemId, defaultOnboardingData, emptyCatalogItem } from "@/lib/onboarding/defaults";
 import {
   ONBOARDING_STORAGE_KEY,
   chooseResume,
   createCorrelationId,
   createSessionKey,
   decideDraftWrite,
+  normalizeOnboardingData,
   parsePersisted,
   readStoredProgress,
   storageKeyForTenant,
@@ -50,6 +51,7 @@ function ready(plan: "business" | "premium" = "business"): OnboardingData {
   };
   data.catalog.items = [
     {
+      id: "item-1",
       name: plan === "premium" ? "Tuns" : "Șampon",
       durationMin: plan === "premium" ? 45 : null,
       price: 80,
@@ -268,6 +270,31 @@ describe("onboarding validation", () => {
     const phone = validateStep("phone", data);
     expect(phone.ok).toBe(false);
     if (!phone.ok) expect(phone.errors.forwardNumber).toBe("invalid_phone");
+  });
+});
+
+describe("catalog row identity", () => {
+  it("gives every new row its own id and keeps stored ids, including a short or invalid duration", () => {
+    const first = emptyCatalogItem();
+    const second = emptyCatalogItem();
+    expect(first.id).not.toBe(second.id);
+    expect(catalogItemId("  row-a  ")).toBe("row-a");
+    expect(catalogItemId("")).not.toBe("");
+
+    const loaded = normalizeOnboardingData({
+      catalog: {
+        items: [
+          { id: "row-a", name: "Tuns", durationMin: 30, price: 10, currency: "RON", note: "" },
+          { name: "Vopsit", durationMin: 5, price: 20, currency: "RON", note: "" },
+          { id: "row-c", name: "Scurt", durationMin: 0, price: 15, currency: "RON", note: "" },
+        ],
+      },
+    });
+    expect(loaded.catalog.items.map((item) => item.id)[0]).toBe("row-a");
+    expect(loaded.catalog.items[1]?.id).toBeTruthy();
+    expect(loaded.catalog.items[1]?.id).not.toBe("row-a");
+    expect(loaded.catalog.items[1]?.durationMin).toBe(5);
+    expect(loaded.catalog.items[2]).toMatchObject({ id: "row-c", durationMin: 0 });
   });
 });
 

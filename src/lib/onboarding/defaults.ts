@@ -12,8 +12,23 @@ export function defaultOpenings(): OpeningDraft[] {
   }));
 }
 
+export function newCatalogItemId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return `cat_${cryptoApi.randomUUID().replace(/-/g, "")}`;
+  return `cat_${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.slice(0, 40);
+}
+
+/** Keep a stored id, or assign one when an older draft has none. */
+export function catalogItemId(value: unknown): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim().slice(0, 80);
+    if (trimmed) return trimmed;
+  }
+  return newCatalogItemId();
+}
+
 export function emptyCatalogItem(): CatalogDraftItem {
-  return { name: "", durationMin: null, price: null, currency: "RON", note: "" };
+  return { id: newCatalogItemId(), name: "", durationMin: null, price: null, currency: "RON", note: "" };
 }
 
 export function defaultOnboardingData(): OnboardingData {
@@ -74,7 +89,12 @@ export function seedOnboardingData(input: OnboardingSeedInput): OnboardingData {
       description: input.description,
       timezone,
     },
-    catalog: { items: input.items.length > 0 ? input.items.slice(0, 30) : base.catalog.items },
+    catalog: {
+      items: (input.items.length > 0 ? input.items.slice(0, 30) : base.catalog.items).map((item) => ({
+        ...item,
+        id: catalogItemId(item.id),
+      })),
+    },
     agent: {
       greeting: input.greeting,
       tone,

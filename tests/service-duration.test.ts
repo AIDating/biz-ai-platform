@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
 import { ro } from "@/i18n/ro";
-import { parseDurationValue, servicesFromLocaleForm, upsertServiceList } from "@/lib/services";
+import { parseDurationValue, parseServices, servicesFromLocaleForm, upsertServiceList } from "@/lib/services";
 import {
   durationAfterServicePick,
   durationUnitLabel,
@@ -77,9 +77,18 @@ describe("service duration units", () => {
     expect(minutesFieldFromParts("9", "minutes")).toBe("invalid");
     expect(minutesFieldFromParts("", "hours")).toBe("");
     expect(minutesFieldFromParts("2", "weeks")).toBe("invalid");
-    expect(parseDurationValue("9")).toBeNull();
+    expect(parseDurationValue("1")).toBe(1);
+    expect(parseDurationValue("9")).toBe(9);
+    expect(parseDurationValue(5)).toBe(5);
+    expect(parseDurationValue("0")).toBeNull();
+    expect(parseDurationValue("0.4")).toBeNull();
     expect(parseDurationValue("10")).toBe(10);
     expect(parseDurationValue(String(MAX_APPOINTMENT_MINUTES))).toBe(MAX_APPOINTMENT_MINUTES);
+    const stored = parseServices(
+      JSON.stringify([{ name: "Scurt", durationMin: 5, price: 10, currency: "RON", note: "" }]),
+    );
+    expect(stored[0]?.durationMin).toBe(5);
+    expect(parseServices(JSON.stringify([{ name: "Cinci", detail: "5 min · 10 lei" }]))[0]?.durationMin).toBe(5);
   });
 
   it("stores minutes from the form and copies a service length onto a new appointment", () => {
