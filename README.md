@@ -81,6 +81,26 @@ Under **Services** the owner manages the team that takes bookings:
 
 Deleting a worker keeps the appointments: they fall back to Unassigned.
 
+## WhatsApp and Phone AI
+
+Both channels are real adapters now, with the tenant's own credentials stored encrypted in the `Integration` row.
+
+**WhatsApp (Cloud API)** — Dashboard → WhatsApp → Settings:
+
+1. Fill in the WABA id, phone number id, system user token, app secret and a verify token you invent.
+2. Copy the webhook URL shown on the page into Meta → WhatsApp → Configuration → Webhook, and subscribe to `messages`.
+3. Switch the channel on. Inbound text goes through the same agent as the widget; the reply is sent with the tenant token.
+
+Meta retries a slow webhook, so every message id is recorded in `ChannelEvent` and a retry never books twice. A wrong `X-Hub-Signature-256` is rejected with 401.
+
+**Phone AI (Twilio-compatible)** — Dashboard → Phone AI → Voice:
+
+1. Fill in the account SID, the caller-facing number and the auth token.
+2. In Twilio, point Voice → A call comes in (HTTP POST) at the webhook URL. Signature validation uses the account auth token.
+3. The adapter answers in TwiML: it speaks the agent reply, then listens for the next sentence, and records one `call` event per turn.
+
+Both channels need RedLine Premium Services. Set `NEXT_PUBLIC_SITE_URL` in production so the page shows the public webhook address instead of the deployment host.
+
 ## Tests
 
 ```bash
@@ -180,6 +200,26 @@ Când agentul este oprit, chatul spune că afacerea răspunde mai târziu și p�
 - **Programări** — fiecare programare are un dropdown cu lucrătorul. Un lucrător poate avea o singură programare la un moment dat, iar valoarea goală lasă intervalul la nivelul afacerii.
 
 Ștergerea unui lucrător păstrează programările: ele trec pe „Nealocat”.
+
+## WhatsApp și Phone AI
+
+Ambele canale sunt adaptoare reale, cu credențialele afacerii criptate în rândul `Integration`.
+
+**WhatsApp (Cloud API)** — Dashboard → WhatsApp → Setări:
+
+1. Completați WABA id, phone number id, tokenul de system user, app secret și un verify token ales de dumneavoastră.
+2. Copiați URL-ul de webhook din pagină în Meta → WhatsApp → Configuration → Webhook și abonați-vă la `messages`.
+3. Porniți canalul. Mesajele primite intră în același agent ca widgetul; răspunsul pleacă cu tokenul afacerii.
+
+Meta retrimite webhook-ul dacă răspunsul întârzie, așa că fiecare id de mesaj este înregistrat în `ChannelEvent` și o retrimitere nu rezervă de două ori. O semnătură `X-Hub-Signature-256` greșită primește 401.
+
+**Phone AI (compatibil Twilio)** — Dashboard → Phone AI → Voice:
+
+1. Completați account SID, numărul apelat și auth tokenul.
+2. În Twilio, setați Voice → A call comes in (HTTP POST) la URL-ul de webhook. Semnătura este verificată cu auth tokenul contului.
+3. Adaptorul răspunde în TwiML: rostește răspunsul agentului, apoi ascultă propoziția următoare și înregistrează un eveniment `call` pe fiecare tură.
+
+Ambele canale cer RedLine Premium Services. În producție setați `NEXT_PUBLIC_SITE_URL`, ca pagina să afișeze adresa publică a webhook-ului, nu gazda de deploy.
 
 ## Teste
 

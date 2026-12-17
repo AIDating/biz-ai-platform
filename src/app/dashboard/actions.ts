@@ -25,12 +25,20 @@ import {
 import { timeToMinutes } from "@/lib/time";
 import { assignAppointmentWorker, createWorker, deleteWorker, updateWorker } from "@/lib/workers";
 import {
+  disconnectChannel,
+  readChannelSecrets,
+  saveChannelConfig,
+  setChannelEnabled,
+} from "@/lib/channels/store";
+import {
   agentFormSchema,
   appointmentSchema,
   assignWorkerSchema,
   hasReachableContact,
   leadStatusSchema,
+  phoneChannelSchema,
   slotPresetSchema,
+  whatsAppChannelSchema,
   workerSchema,
 } from "@/lib/validators";
 
@@ -329,4 +337,90 @@ export async function assignWorkerAction(_prev: ActionState, formData: FormData)
   return { ok: true, error: "" };
 }
 
+/** WhatsApp Cloud API: credentials, webhook token, on/off. */
+export async function saveWhatsAppChannelAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const parsed = whatsAppChannelSchema.safeParse({
+    wabaId: String(formData.get("wabaId") ?? ""),
+    phoneNumberId: String(formData.get("phoneNumberId") ?? ""),
+    displayPhoneNumber: String(formData.get("displayPhoneNumber") ?? ""),
+    accessToken: String(formData.get("accessToken") ?? ""),
+    appSecret: String(formData.get("appSecret") ?? ""),
+    verifyToken: String(formData.get("verifyToken") ?? ""),
+    enabled: formData.get("channelEnabled") === "on",
+  });
+  if (!parsed.success) return { ok: false, error: dict.channels.connect.invalid };
 
+  const current = await readChannelSecrets(user.tenantId, "whatsapp");
+  const ready =
+    Boolean(parsed.data.phoneNumberId) &&
+    Boolean(parsed.data.accessToken || current.secrets.accessToken) &&
+    Boolean(parsed.data.appSecret || current.secrets.appSecret) &&
+    Boolean(parsed.data.verifyToken || current.secrets.verifyToken);
+  if (parsed.data.enabled && !ready) return { ok: false, error: dict.channels.connect.incomplete };
+
+  await saveChannelConfig(user.tenantId, "whatsapp", {
+    fields: {
+      wabaId: parsed.data.wabaId,
+      phoneNumberId: parsed.data.phoneNumberId,
+      displayPhoneNumber: parsed.data.displayPhoneNumber,
+    },
+    secrets: {
+      accessToken: parsed.data.accessToken,
+      appSecret: parsed.data.appSecret,
+      verifyToken: parsed.data.verifyToken,
+    },
+    enabled: parsed.data.enabled && ready,
+  });
+  revalidatePath("/dashboard/whatsapp");
+  revalidatePath("/dashboard/whatsapp/settings");
+  return { ok: true, error: "" };
+}
+
+/** Phone AI: Twilio-compatible account, token, and the number callers dial. */
+export async function savePhoneChannelAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const parsed = phoneChannelSchema.safeParse({
+    accountSid: String(formData.get("accountSid") ?? ""),
+    phoneNumber: String(formData.get("phoneNumber") ?? ""),
+    authToken: String(formData.get("authToken") ?? ""),
+    enabled: formData.get("channelEnabled") === "on",
+  });
+  if (!parsed.success) return { ok: false, error: dict.channels.connect.invalid };
+
+  const current = await readChannelSecrets(user.tenantId, "phone");
+  const ready = Boolean(parsed.data.accountSid) && Boolean(parsed.data.authToken || current.secrets.authToken);
+  if (parsed.data.enabled && !ready) return { ok: false, error: dict.channels.connect.incomplete };
+
+  await saveChannelConfig(user.tenantId, "phone", {
+    fields: {
+      accountSid: parsed.data.accountSid,
+      phoneNumber: parsed.data.phoneNumber,
+    },
+    secrets: { authToken: parsed.data.authToken },
+    enabled: parsed.data.enabled && ready,
+  });
+  revalidatePath("/dashboard/phone-ai");
+  revalidatePath("/dashboard/phone-ai/voice");
+  return { ok: true, error: "" };
+}
+
+export async function toggleChannelAction(formData: FormData) {
+  const user = await requireUser();
+  const channel = String(formData.get("channel") ?? "");
+  if (channel !== "whatsapp" && channel !== "phone") return;
+  await setChannelEnabled(user.tenantId, channel, formData.get("enabled") === "1");
+  revalidatePath(channel === "whatsapp" ? "/dashboard/whatsapp" : "/dashboard/phone-ai");
+  revalidatePath(channel === "whatsapp" ? "/dashboard/whatsapp/settings" : "/dashboard/phone-ai/voice");
+}
+
+export async function disconnectChannelAction(formData: FormData) {
+  const user = await requireUser();
+  const channel = String(formData.get("channel") ?? "");
+  if (channel !== "whatsapp" && channel !== "phone") return;
+  await disconnectChannel(user.tenantId, channel);
+  revalidatePath(channel === "whatsapp" ? "/dashboard/whatsapp" : "/dashboard/phone-ai");
+  revalidatePath(channel === "whatsapp" ? "/dashboard/whatsapp/settings" : "/dashboard/phone-ai/voice");
+}
