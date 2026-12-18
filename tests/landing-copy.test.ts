@@ -40,22 +40,26 @@ describe("homepage copy", () => {
     expect(ro.homepage.trustTrialTitle).toBe("7 zile gratuit");
     expect(ro.homepage.trustTrialBody).toBe("Fără card bancar");
     expect(en.homepage.businessFeatures).toEqual([
-      "Advertising account connections",
-      "AI content creation",
-      "Campaign management",
-      "Analytics and reports",
+      "AI Studio (visual & video content creation)",
+      "Marketing (ad account connections & campaigns)",
+      "Analytics & performance reports",
       "Business dashboard",
     ]);
     expect(en.homepage.premiumFeatures).toEqual([
-      "AI Studio, Marketing & Analytics (everything in Business)",
+      "Everything included in Business",
       "AI phone calls (Twilio & ElevenLabs)",
       "WhatsApp automation",
       "Automated bookings & appointments",
       "Customers CRM, conversations & website chat widget",
     ]);
-    expect(ro.homepage.businessFeatures).toHaveLength(5);
+    expect(ro.homepage.businessFeatures).toEqual([
+      "AI Studio (creare conținut vizual și video)",
+      "Marketing (conturi de reclame și campanii)",
+      "Analiză și rapoarte de performanță",
+      "Panou business",
+    ]);
     expect(ro.homepage.premiumFeatures).toEqual([
-      "AI Studio, Marketing și Analiză (tot din Business)",
+      "Tot ce include Business",
       "Apeluri telefonice AI (Twilio și ElevenLabs)",
       "Automatizare WhatsApp",
       "Programări și rezervări automate",
