@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type MouseEvent } from "react";
 import { LocaleSwitch } from "@/components/locale-switch";
 import type { Locale } from "@/i18n";
 import type { HomepageCopy } from "@/i18n/homepage-copy";
+
+const DESKTOP_NAV = "(min-width: 861px)";
+
+function unlockPageScroll() {
+  document.documentElement.classList.remove("rl-menu-open");
+}
 
 export function HomepageNav({
   copy,
@@ -22,20 +28,46 @@ export function HomepageNav({
   const trialHref = loggedIn ? "/dashboard" : "/signup";
   const trialLabel = loggedIn ? copy.dashboard : copy.startTrialNav;
 
+  const close = () => {
+    unlockPageScroll();
+    setOpen(false);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") close();
     };
     document.addEventListener("keydown", onKey);
     document.documentElement.classList.add("rl-menu-open");
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("rl-menu-open");
+      unlockPageScroll();
     };
   }, [open]);
 
-  const close = () => setOpen(false);
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_NAV);
+    const onChange = () => {
+      if (media.matches) close();
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  const onSectionClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    const href = event.currentTarget.getAttribute("href");
+    close();
+    if (!href?.startsWith("#")) return;
+    const target = document.getElementById(href.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      history.pushState(null, "", href);
+    });
+  };
 
   return (
     <header className="rl-header">
@@ -81,13 +113,13 @@ export function HomepageNav({
 
       <div className={`rl-mobile-panel${open ? " is-open" : ""}`} id={menuId} hidden={!open}>
         <nav aria-label={copy.navLabel}>
-          <a href="#top" onClick={close}>
+          <a href="#top" onClick={onSectionClick}>
             {copy.menuHome}
           </a>
-          <a href="#pricing" onClick={close}>
+          <a href="#pricing" onClick={onSectionClick}>
             {copy.menuPricing}
           </a>
-          <a href="#features" onClick={close}>
+          <a href="#features" onClick={onSectionClick}>
             {copy.menuFeatures}
           </a>
           {loggedIn ? (

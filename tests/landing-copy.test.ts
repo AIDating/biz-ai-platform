@@ -29,6 +29,12 @@ describe("homepage copy", () => {
     expect(ro.homepage.premiumName).toBe("Premium");
     expect(en.homepage.heroCta).toBe("Start 7-Day Free Trial");
     expect(ro.homepage.heroCta).toBe("Începe 7 zile gratuit");
+    expect(en.homepage.heroLead).toBe(
+      "Marketing, content creation and AI automation — built for any type of business. Choose the plan that fits your needs.",
+    );
+    expect(ro.homepage.heroLead).toBe(
+      "Marketing, creare de conținut și automatizare AI — potrivit pentru orice tip de afacere. Alege planul potrivit nevoilor tale.",
+    );
     expect(en.homepage.trustTrialTitle).toBe("7-Day Free Trial");
     expect(en.homepage.trustTrialBody).toBe("No credit card required");
     expect(ro.homepage.trustTrialTitle).toBe("7 zile gratuit");
@@ -41,14 +47,20 @@ describe("homepage copy", () => {
       "Business dashboard",
     ]);
     expect(en.homepage.premiumFeatures).toEqual([
-      "Everything included in Business",
-      "AI phone calls through Twilio",
+      "AI Studio, Marketing & Analytics (everything in Business)",
+      "AI phone calls (Twilio & ElevenLabs)",
       "WhatsApp automation",
-      "Automated bookings and appointments",
-      "AI agent and business integrations",
+      "Automated bookings & appointments",
+      "Customers CRM, conversations & website chat widget",
     ]);
     expect(ro.homepage.businessFeatures).toHaveLength(5);
-    expect(ro.homepage.premiumFeatures).toHaveLength(5);
+    expect(ro.homepage.premiumFeatures).toEqual([
+      "AI Studio, Marketing și Analiză (tot din Business)",
+      "Apeluri telefonice AI (Twilio și ElevenLabs)",
+      "Automatizare WhatsApp",
+      "Programări și rezervări automate",
+      "CRM Clienți, conversații și widget de chat pe site",
+    ]);
     expect(en.homepage.features.map((feature) => feature.title)).toEqual([
       "AI Calls (Twilio)",
       "WhatsApp automation",

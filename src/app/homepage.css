@@ -14,7 +14,6 @@ html:has(.rl-home) body {
   position: relative;
   isolation: isolate;
   min-height: 100vh;
-  overflow-x: hidden;
   color: var(--ink);
   background:
     radial-gradient(1200px 700px at 78% 18%, rgba(36, 92, 180, 0.18), transparent 58%),
@@ -358,10 +357,16 @@ html:has(.rl-home) body {
   z-index: 1;
 }
 
+#top,
+#pricing,
+#features {
+  scroll-margin-top: 92px;
+}
+
 .rl-hero::before {
   content: "";
   position: absolute;
-  inset: -40px -8% auto -12%;
+  inset: -40px 0 auto 0;
   height: 120%;
   background: linear-gradient(90deg, rgba(2, 4, 10, 0.88) 0%, rgba(2, 4, 10, 0.55) 42%, transparent 72%);
   pointer-events: none;
@@ -414,7 +419,7 @@ html:has(.rl-home) body {
 
 .rl-hero-lead {
   margin-top: 16px;
-  max-width: 34rem;
+  max-width: 38rem;
   color: #e4e9f3;
   font-size: 1.12rem;
   line-height: 1.45;
@@ -427,6 +432,7 @@ html:has(.rl-home) body {
 .rl-pricing {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: stretch;
   gap: 22px;
   padding: 18px 0 28px;
 }
@@ -505,13 +511,16 @@ html:has(.rl-home) body {
 .rl-price {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
 }
 
 .rl-price-main {
   font-size: clamp(2rem, 4vw, 2.8rem);
   font-weight: 750;
   letter-spacing: -0.04em;
+  white-space: nowrap;
 }
 
 .rl-price-meta {
@@ -535,8 +544,14 @@ html:has(.rl-home) body {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  min-width: 0;
   color: #eef2f8;
   font-size: 0.98rem;
+  line-height: 1.35;
+}
+
+.rl-plan li span {
+  min-width: 0;
 }
 
 .rl-plan li svg {
@@ -702,6 +717,9 @@ html.rl-menu-open body {
 
   .rl-mobile-panel.is-open {
     display: block;
+    max-height: calc(100dvh - 76px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .rl-mobile-panel nav {
@@ -740,6 +758,10 @@ html.rl-menu-open body {
     padding-top: 28px;
   }
 
+  .rl-eyebrow {
+    letter-spacing: 0.12em;
+  }
+
   .rl-hero-copy {
     max-width: 100%;
   }
@@ -754,10 +776,18 @@ html.rl-menu-open body {
 
   .rl-plan {
     display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
     align-items: start;
-    gap: 14px 16px;
+    gap: 14px 12px;
     padding: 20px 16px 16px;
+  }
+
+  .rl-price-main {
+    font-size: clamp(1.45rem, 6.4vw, 2rem);
+  }
+
+  .rl-price-meta {
+    font-size: 0.82rem;
   }
 
   .rl-plan-head,
@@ -802,6 +832,53 @@ html.rl-menu-open body {
 
   .rl-footer {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .rl-plan {
+    gap: 10px 10px;
+    padding: 16px 14px 14px;
+  }
+
+  .rl-plan-head {
+    gap: 10px;
+  }
+
+  .rl-plan-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .rl-plan-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .rl-plan h2 {
+    font-size: 1.38rem;
+  }
+
+  .rl-plan-head p {
+    font-size: 0.84rem;
+  }
+
+  .rl-price-main {
+    font-size: clamp(1.32rem, 5.6vw, 1.62rem);
+  }
+
+  .rl-price-meta {
+    font-size: 0.76rem;
+  }
+
+  .rl-plan ul {
+    gap: 6px;
+  }
+
+  .rl-plan li {
+    font-size: 0.82rem;
+    line-height: 1.32;
   }
 }
 
