@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { HomepageV1 } from "@/components/homepage-v1/homepage-v1";
+import { Homepage } from "@/components/homepage/homepage";
 import { getCurrentUser } from "@/lib/auth";
 import { getDictionary, getLocale } from "@/i18n";
 import { getBnrRonPerGbp, homepagePrice } from "@/lib/bnr";
-import "./homepage-v1.css";
+import "./homepage.css";
 
 export const instant = false;
 
@@ -31,5 +31,5 @@ async function Home() {
     store: homepagePrice(99, locale, ronPerGbp),
     premium: homepagePrice(199, locale, ronPerGbp),
   };
-  return <HomepageV1 dict={dict} locale={locale} loggedIn={Boolean(user)} prices={prices} />;
+  return <Homepage dict={dict} locale={locale} loggedIn={Boolean(user)} prices={prices} />;
 }
