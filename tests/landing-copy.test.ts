@@ -4,196 +4,124 @@ import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
 import { ro } from "@/i18n/ro";
 
-const PLATFORMS = ["Facebook", "Instagram", "TikTok", "YouTube", "Google Ads"] as const;
+const homepageFiles = [
+  "src/app/page.tsx",
+  "src/components/homepage/homepage.tsx",
+  "src/components/homepage/homepage-nav.tsx",
+  "src/components/homepage/earth-globe.tsx",
+] as const;
 
-const FEATURE_ICONS = ["messages", "calendar", "widget", "megaphone", "chart", "bell"] as const;
-
-function descriptive(dict: typeof ro) {
-  const landing = dict.landing;
-  return [
-    dict.meta.title,
-    dict.meta.description,
-    landing.eyebrow,
-    landing.title,
-    landing.subtitle,
-    landing.detail,
-    landing.primary,
-    landing.secondary,
-    landing.network.flow,
-    landing.network.socials,
-    landing.network.database,
-    landing.network.assistant,
-    landing.network.widget,
-    landing.featuresTitle,
-    ...landing.features.flatMap((feature) => [feature.icon, feature.title, feature.body]),
-    landing.stepsTitle,
-    ...landing.steps.flatMap((step) => [step.title, step.body]),
-    landing.pricingTitle,
-    landing.pricingSubtitle,
-  ].join("\n");
-}
-
-function sentenceCount(value: string) {
-  return value
-    .split(/(?<=[.!?])\s+/)
-    .map((part) => part.trim())
-    .filter(Boolean).length;
+function readHomepage() {
+  return homepageFiles.map((file) => readFileSync(path.join(process.cwd(), file), "utf8")).join("\n");
 }
 
 describe("homepage copy", () => {
-  it("shows the two plan cards, RedLine Business Store and RedLine Premium Services", () => {
+  it("keeps the two billed plans at £99 and £199 in the shared landing dictionary", () => {
     for (const dict of [ro, en]) {
-      expect(dict.landing.pricing.map((plan) => plan.name)).toEqual([
-        "RedLine Business Store",
-        "RedLine Premium Services",
-      ]);
       expect(dict.landing.pricing.map((plan) => plan.price)).toEqual(["£99", "£199"]);
     }
   });
 
-  it("keeps Romanian and English in the same four-section shape", () => {
-    expect(ro.landing.features.map((feature) => feature.icon)).toEqual([...FEATURE_ICONS]);
-    expect(en.landing.features.map((feature) => feature.icon)).toEqual([...FEATURE_ICONS]);
-    expect(ro.landing.steps).toHaveLength(3);
-    expect(en.landing.steps).toHaveLength(3);
-    expect(ro.landing.eyebrow).toBe("Ce este RedLine");
-    expect(en.landing.eyebrow).toBe("What RedLine is");
-    expect(ro.landing.featuresTitle).toBe("Ce face pentru tine");
-    expect(en.landing.featuresTitle).toBe("What it does for you");
-    expect(ro.landing.stepsTitle).toBe("Cum funcționează");
-    expect(en.landing.stepsTitle).toBe("How it works");
-    expect(ro.landing.pricingTitle).toBe("Prețuri");
-    expect(en.landing.pricingTitle).toBe("Pricing");
-    expect(ro.landing.primary).toBe("Creează cont");
-    expect(en.landing.primary).toBe("Create account");
-    expect(ro.landing.secondary).toBe("Vezi demo");
-    expect(en.landing.secondary).toBe("View demo");
-  });
-
-  it("names every required capability in Romanian", () => {
-    const copy = descriptive(ro);
-    expect(copy).toMatch(/Platformă de marketing AI/);
-    expect(copy).toMatch(/afaceri mici/);
-    expect(copy).toMatch(/saloane/);
-    expect(copy).toMatch(/clinici/);
-    expect(copy).toMatch(/ateliere/);
-    expect(copy).toMatch(/servicii locale/);
-    expect(copy).toMatch(/Agentul preia chatul și programările/);
-    expect(copy).toMatch(/fără suprapuneri/);
-    expect(copy).toMatch(/Widget de chat pe site/);
-    expect(copy).toMatch(/Analytics cu grafice/);
-    expect(copy).toMatch(/performanța anunțurilor/);
-    expect(copy).toMatch(/email și SMS/);
-    expect(copy).toMatch(/£99\/lună/);
-    expect(ro.landing.features.map((feature) => feature.title)).toEqual([
-      "Agent AI pentru conversații și clienți",
-      "Programări fără suprapuneri",
-      "Widget de chat pe site",
-      "Promovare pe 5 platforme",
-      "Analytics cu grafice",
-      "Notificări automate pe email și SMS",
+  it("uses the approved Business and Premium homepage names, features, and trial wording", () => {
+    expect(en.homepage.businessName).toBe("Business");
+    expect(en.homepage.premiumName).toBe("Premium");
+    expect(ro.homepage.businessName).toBe("Business");
+    expect(ro.homepage.premiumName).toBe("Premium");
+    expect(en.homepage.heroCta).toBe("Start 7-Day Free Trial");
+    expect(ro.homepage.heroCta).toBe("Începe 7 zile gratuit");
+    expect(en.homepage.heroLead).toBe(
+      "Marketing, content creation and AI automation — built for any type of business. Choose the plan that fits your needs.",
+    );
+    expect(ro.homepage.heroLead).toBe(
+      "Marketing, creare de conținut și automatizare AI — potrivit pentru orice tip de afacere. Alege planul potrivit nevoilor tale.",
+    );
+    expect(en.homepage.trustTrialTitle).toBe("7-Day Free Trial");
+    expect(en.homepage.trustTrialBody).toBe("No credit card required");
+    expect(ro.homepage.trustTrialTitle).toBe("7 zile gratuit");
+    expect(ro.homepage.trustTrialBody).toBe("Fără card bancar");
+    expect(en.homepage.businessFeatures).toEqual([
+      "AI Studio (visual & video content creation)",
+      "Marketing (ad account connections & campaigns)",
+      "Analytics & performance reports",
+      "Business dashboard",
     ]);
-    for (const name of PLATFORMS) {
-      expect(ro.landing.detail).toContain(name);
-      expect(ro.landing.features[3]?.body).toContain(name);
-      expect(ro.landing.steps[2]?.body).toContain(name);
-    }
-  });
-
-  it("names every required capability in English", () => {
-    const copy = descriptive(en);
-    expect(copy).toMatch(/AI marketing platform/);
-    expect(copy).toMatch(/small businesses/);
-    expect(copy).toMatch(/salons/);
-    expect(copy).toMatch(/clinics/);
-    expect(copy).toMatch(/workshops/);
-    expect(copy).toMatch(/local services/);
-    expect(copy).toMatch(/conflict-free bookings/);
-    expect(copy).toMatch(/chats/);
-    expect(copy).toMatch(/Website chat widget/);
-    expect(copy).toMatch(/Analytics with charts/);
-    expect(copy).toMatch(/ad performance/);
-    expect(copy).toMatch(/email and SMS/);
-    expect(copy).toMatch(/£99\/month/);
-    expect(en.landing.features.map((feature) => feature.title)).toEqual([
-      "AI agent for chats and leads",
-      "Conflict-free appointments",
-      "Website chat widget",
-      "Promotion on 5 platforms",
-      "Analytics with charts",
-      "Automated email and SMS notifications",
+    expect(en.homepage.premiumFeatures).toEqual([
+      "Everything included in Business",
+      "AI phone calls (Twilio & ElevenLabs)",
+      "WhatsApp automation",
+      "Automated bookings & appointments",
+      "Client website integration & booking capture",
+      "Customers CRM, conversations & website widget",
     ]);
-    for (const name of PLATFORMS) {
-      expect(en.landing.detail).toContain(name);
-      expect(en.landing.features[3]?.body).toContain(name);
-      expect(en.landing.steps[2]?.body).toContain(name);
-    }
+    expect(ro.homepage.businessFeatures).toEqual([
+      "AI Studio (creare conținut vizual și video)",
+      "Marketing (conturi de reclame și campanii)",
+      "Analiză și rapoarte de performanță",
+      "Panou business",
+    ]);
+    expect(ro.homepage.premiumFeatures).toEqual([
+      "Tot ce include Business",
+      "Apeluri telefonice AI (Twilio și ElevenLabs)",
+      "Automatizare WhatsApp",
+      "Programări și rezervări automate",
+      "Interconectare cu website-ul clientului și preluare programări",
+      "CRM Clienți, conversații și widget pe site",
+    ]);
+    expect(en.homepage.features.map((feature) => feature.title)).toEqual([
+      "AI Calls (Twilio)",
+      "WhatsApp automation",
+      "AI Studio",
+      "Advertising integrations",
+      "Analytics",
+    ]);
+    expect(ro.homepage.features).toHaveLength(5);
+    expect(en.homepage.chooseBusiness).toBe("Choose Business");
+    expect(en.homepage.choosePremium).toBe("Choose Premium");
+    expect(ro.homepage.chooseBusiness).toBe("Alege Business");
+    expect(ro.homepage.choosePremium).toBe("Alege Premium");
   });
 
-  it("keeps the intro, cards, and steps to one sentence each", () => {
-    for (const dict of [ro, en]) {
-      expect(sentenceCount(dict.landing.subtitle)).toBe(1);
-      expect(sentenceCount(dict.landing.detail)).toBe(1);
-      expect(sentenceCount(dict.landing.pricingSubtitle)).toBe(1);
-      expect(dict.landing.detail.length).toBeLessThan(220);
-      for (const feature of dict.landing.features) {
-        expect(sentenceCount(feature.body)).toBe(1);
-        expect(feature.body.length).toBeLessThan(140);
-      }
-      for (const step of dict.landing.steps) {
-        expect(sentenceCount(step.body)).toBe(1);
-        expect(step.body.length).toBeLessThan(180);
-      }
-    }
+  it("does not use the mockup placeholder prices", () => {
+    const text = JSON.stringify(en.homepage) + JSON.stringify(ro.homepage);
+    expect(text).not.toMatch(/£1\.99|£200|1,99/);
+    expect(JSON.stringify(en.landing.pricing) + JSON.stringify(ro.landing.pricing)).not.toMatch(/£1\.99|£200/);
   });
 
-  it("renders variant 1: hero, capability guide, eight bilingual steps, then pricing", () => {
+  it("keeps server-side homepage data loading and live plan prices", () => {
     const page = readFileSync(path.join(process.cwd(), "src/app/page.tsx"), "utf8");
-    const homepage = readFileSync(path.join(process.cwd(), "src/components/homepage-v1/homepage-v1.tsx"), "utf8");
-    expect(page).toContain("HomepageV1");
-    const order = ["<h1>", 'id="ce-face"', 'id="cum"', 'id="preturi"', 'id="planuri"'].map((id) => homepage.indexOf(id));
+    expect(page).toContain("getDictionary()");
+    expect(page).toContain("getLocale()");
+    expect(page).toContain("getCurrentUser()");
+    expect(page).toContain("getBnrRonPerGbp()");
+    expect(page).toContain("homepagePrice(99,");
+    expect(page).toContain("homepagePrice(199,");
+    expect(page).toContain("Homepage");
+    const view = readFileSync(path.join(process.cwd(), "src/components/homepage/homepage.tsx"), "utf8");
+    expect(view).toContain("prices.store");
+    expect(view).toContain("prices.premium");
+  });
+
+  it("renders the redesigned homepage sections in order with real routes", () => {
+    const homepage = readHomepage();
+    const page = readFileSync(path.join(process.cwd(), "src/components/homepage/homepage.tsx"), "utf8");
+    const order = ["<h1>", 'id="pricing"', 'id="features"', 'className="rl-trust"'].map((id) => page.indexOf(id));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(ro.homepage.line3).toBe("pentru toate afacerile.");
-    expect(en.homepage.line3).toBe("platform for every business.");
-    expect(homepage).toContain("{t.line3}");
-    expect(homepage).toContain("hero-audience");
-    expect(homepage.match(/className="cap-group-title reveal"/g)).toHaveLength(4);
-    expect(homepage.match(/className="n"/g)).toHaveLength(8);
-    expect(homepage).not.toContain('className="step-en"');
-    expect(page).toContain("dict.meta.title");
-  });
-
-  it("links the public homepage to the real routes and hides prototype and demo-account footer text", () => {
-    const homepage = readFileSync(path.join(process.cwd(), "src/components/homepage-v1/homepage-v1.tsx"), "utf8");
     expect(homepage).toContain('href="/login"');
     expect(homepage).toContain('href="/signup"');
-    expect(homepage).toContain("data-demo-open");
-    expect(homepage).toContain('id="demo-lightbox"');
-    expect(homepage).toContain('src="/dashboard-main.webp"');
+    expect(homepage).toContain('href="/dashboard"');
+    expect(homepage).toContain('href="#top"');
+    expect(homepage).toContain('href="#pricing"');
+    expect(homepage).toContain('href="#features"');
+    expect(homepage).toContain("LocaleSwitch");
+    expect(homepage).toContain("/earth-night.webp");
+    expect(homepage).toContain("visibilitychange");
+    expect(homepage).toContain("prefers-reduced-motion");
+    expect(homepage).not.toContain('href="/about"');
+    expect(homepage).not.toContain('href="/contact"');
     expect(homepage).not.toContain('href="#"');
-    expect(homepage).not.toContain("Prototip de design");
-    expect(homepage).not.toContain("dict.landing.clinicPassword");
-  });
-
-  it("puts a dark locale switch in the header and leaves the final signup button", () => {
-    const homepage = readFileSync(path.join(process.cwd(), "src/components/homepage-v1/homepage-v1.tsx"), "utf8");
-    const header = homepage.slice(homepage.indexOf("<header"), homepage.indexOf("</header>"));
-    expect(header).toContain('href="/login"');
-    expect(header).toContain("prominent");
-    expect(header).not.toContain('href="/signup"');
-    const band = homepage.slice(homepage.indexOf('className="cta-band"'), homepage.indexOf("<footer"));
-    expect(band).toContain('href="/signup"');
-    expect(band).toContain("dict.nav.signup");
-    expect(ro.nav.signup).toBe("Creează cont");
-    expect(en.nav.signup).toBe("Create account");
-  });
-
-  it("shows the website widget and all five platforms in the hero diagram", () => {
-    const hero = readFileSync(path.join(process.cwd(), "src/components/network-hero.tsx"), "utf8");
-    for (const name of PLATFORMS) expect(hero).toContain(`"${name}"`);
-    expect(hero).toContain("labels.widget");
-    expect(hero).not.toContain("TikTok, Facebook, and Instagram");
+    expect(homepage).not.toContain("£1.99");
+    expect(homepage).not.toContain("£200");
   });
 
   it("defaults the document language to English until a locale cookie is set", async () => {
@@ -204,7 +132,5 @@ describe("homepage copy", () => {
     expect(localeFromCookie("en")).toBe("en");
     expect(layout).toContain("lang={locale}");
     expect(layout).toContain("getLocale()");
-    expect(ro.meta.description).toMatch(/Platformă de marketing AI/);
-    expect(en.meta.description).toMatch(/AI marketing platform/);
   });
 });
