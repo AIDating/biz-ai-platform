@@ -124,7 +124,7 @@ export function PerformanceTrendChart({
             return (
               <g key={tick}>
                 <line x1={TREND_PAD.l} x2={TREND_W - TREND_PAD.r} y1={y} y2={y} stroke={CHART_GRID} />
-                <text x={TREND_PAD.l - 8} y={y + 4} textAnchor="end" fill={CHART_LABEL} fontSize="11">
+                <text x={TREND_PAD.l - 8} y={y + 4} textAnchor="end" fill={CHART_LABEL} fontSize="12">
                   {compactNumber(yMax * tick, locale, labels.thousand, labels.million)}
                 </text>
               </g>
@@ -141,7 +141,7 @@ export function PerformanceTrendChart({
               y={TREND_H - 12}
               textAnchor="middle"
               fill={CHART_LABEL}
-              fontSize="11"
+              fontSize="12"
             >
               {formatAnalyticsDateShort(points[index].date, locale)}
             </text>
@@ -236,7 +236,7 @@ export function PlatformComparisonChart({
             return (
               <g key={tick}>
                 <line x1={x} x2={x} y1={pad.t} y2={axisY} stroke={CHART_GRID} />
-                <text x={x} y={height - 10} textAnchor="middle" fill={CHART_LABEL} fontSize="11">
+                <text x={x} y={height - 10} textAnchor="middle" fill={CHART_LABEL} fontSize="12">
                   {compactNumber(yMax * tick, locale, labels.thousand, labels.million)}
                 </text>
               </g>
@@ -252,7 +252,7 @@ export function PlatformComparisonChart({
             return (
               <g key={point.platform} onMouseEnter={() => setHover(index)}>
                 <rect x={0} y={y} width={width} height={rowH} fill={hovered ? CHART_HOVER : "transparent"} />
-                <text x={8} y={y + rowH / 2 + 4} fill={CHART_NAME} fontSize="12">
+                <text x={8} y={y + rowH / 2 + 4} fill={CHART_NAME} fontSize="13">
                   {names[point.platform]}
                 </text>
                 <rect x={pad.l} y={y + 12} width={Math.max(barW, amount > 0 ? 2 : 0)} height={16} fill={color} />

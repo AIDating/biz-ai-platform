@@ -186,18 +186,18 @@ async function MarketingContent({
                 key={platform}
                 className={cn("flex h-full flex-col", index < 3 ? "xl:col-span-2" : "xl:col-span-3")}
               >
-                <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <MarketingPlatformMark platform={platform} />
-                    <div className="min-w-0">
+                <CardHeader className="gap-3 space-y-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <MarketingPlatformMark platform={platform} />
                       <CardTitle className="text-xl">{meta.name}</CardTitle>
-                      <p className="mt-1 text-sm text-muted-foreground">{meta.blurb}</p>
-                      {link?.accountLabel ? <p className="mt-1 text-sm">{link.accountLabel}</p> : null}
                     </div>
+                    <Badge className="shrink-0" tone={link?.connected ? "good" : hasKeys ? "neutral" : "warn"}>
+                      {statusLabel}
+                    </Badge>
                   </div>
-                  <Badge className="shrink-0" tone={link?.connected ? "good" : hasKeys ? "neutral" : "warn"}>
-                    {statusLabel}
-                  </Badge>
+                  <p className="text-sm text-muted-foreground">{meta.blurb}</p>
+                  {link?.accountLabel ? <p className="text-sm">{link.accountLabel}</p> : null}
                 </CardHeader>
                 <CardContent className="flex flex-1 flex-col space-y-4">
                   <MarketingPlatformKeys
