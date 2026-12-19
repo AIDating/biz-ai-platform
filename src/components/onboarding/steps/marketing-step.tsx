@@ -1,6 +1,6 @@
 "use client";
 
-import { ErrorLine } from "@/components/onboarding/fields";
+import { ErrorLine, choiceClass } from "@/components/onboarding/fields";
 import type { StepProps } from "@/components/onboarding/step-props";
 import { MARKETING_PLATFORMS, type MarketingPlatform } from "@/lib/marketing-platforms";
 
@@ -16,7 +16,7 @@ export function MarketingStep({ data, errors, copy, dict, onPatch }: StepProps) 
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{copy.marketing.hint}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="flex items-center gap-2 border border-[#dedede] p-3 text-sm has-[:checked]:border-[#e10600]">
+        <label className={choiceClass}>
           <input
             type="radio"
             name="marketing-choice"
@@ -25,7 +25,7 @@ export function MarketingStep({ data, errors, copy, dict, onPatch }: StepProps) 
           />
           {copy.marketing.now}
         </label>
-        <label className="flex items-center gap-2 border border-[#dedede] p-3 text-sm has-[:checked]:border-[#e10600]">
+        <label className={choiceClass}>
           <input
             type="radio"
             name="marketing-choice"
@@ -38,7 +38,7 @@ export function MarketingStep({ data, errors, copy, dict, onPatch }: StepProps) 
       {marketing.choice === "now" ? (
         <div className="grid gap-2 sm:grid-cols-2">
           {MARKETING_PLATFORMS.map((platform) => (
-            <label key={platform} className="flex items-center gap-2 border border-[#ececec] p-3 text-sm">
+            <label key={platform} className={choiceClass}>
               <input type="checkbox" checked={marketing.platforms.includes(platform)} onChange={() => toggle(platform)} />
               {dict.status[platform]}
             </label>
