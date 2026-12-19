@@ -20,6 +20,12 @@
   --ring: #e10600;
   --radius: 0.5rem;
   --red: #e10600;
+  --cc-chart-grid: #ececec;
+  --cc-chart-axis: #e6e6e6;
+  --cc-chart-label: #6d6d6d;
+  --cc-chart-name: #111111;
+  --cc-chart-hover: #fafafa;
+  --cc-chart-dot: #ffffff;
 }
 
 @theme inline {
@@ -199,6 +205,35 @@ html:has(.dashboard-command-center),
 html:has(.dashboard-command-center) body {
   background: #05070d;
   color: #f4f7fb;
+  color-scheme: dark;
+}
+
+/* Portaled dialogs sit on <body>, outside .dashboard-command-center. */
+html:has(.dashboard-command-center) {
+  --background: #05070d;
+  --foreground: #f4f7fb;
+  --card: rgba(10, 15, 29, 0.92);
+  --card-foreground: #f4f7fb;
+  --primary: #f4f7fb;
+  --primary-foreground: #05070d;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f4f7fb;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #9aa8c2;
+  --accent: #e10600;
+  --accent-foreground: #ffffff;
+  --destructive: #e10600;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #e10600;
+  --red: #e10600;
+  --cc-chart-grid: rgba(255, 255, 255, 0.12);
+  --cc-chart-axis: rgba(255, 255, 255, 0.2);
+  --cc-chart-label: #c5cddd;
+  --cc-chart-name: #f4f7fb;
+  --cc-chart-hover: rgba(255, 255, 255, 0.06);
+  --cc-chart-dot: #0a0f1d;
 }
 
 .dashboard-command-center {
@@ -223,6 +258,12 @@ html:has(.dashboard-command-center) body {
   --cc-navy: #0a0f1d;
   --cc-glass: rgba(10, 15, 29, 0.72);
   --cc-glow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 50px -28px rgba(56, 132, 255, 0.45);
+  --cc-chart-grid: rgba(255, 255, 255, 0.12);
+  --cc-chart-axis: rgba(255, 255, 255, 0.2);
+  --cc-chart-label: #c5cddd;
+  --cc-chart-name: #f4f7fb;
+  --cc-chart-hover: rgba(255, 255, 255, 0.06);
+  --cc-chart-dot: #0a0f1d;
   min-height: 100vh;
   color: var(--foreground);
   background:
@@ -244,13 +285,19 @@ html:has(.dashboard-command-center) body {
   -webkit-backdrop-filter: blur(18px);
 }
 
-.dashboard-command-center .bg-white,
+.dashboard-command-center .bg-white:not(.cc-keep-light),
 .dashboard-command-center .bg-card,
 .dashboard-command-center .bg-\[\#fafafa\],
 .dashboard-command-center .bg-\[\#fff8f7\],
 .dashboard-command-center .bg-\[\#f4f4f4\] {
   background-color: var(--cc-glass) !important;
   color: var(--foreground);
+}
+
+.dashboard-command-center .bg-card {
+  box-shadow: var(--cc-glow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .dashboard-command-center .border-\[\#ececec\],
@@ -266,15 +313,26 @@ html:has(.dashboard-command-center) body {
 
 .dashboard-command-center input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
 .dashboard-command-center textarea,
-.dashboard-command-center select {
+.dashboard-command-center select,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+html:has(.dashboard-command-center) [data-slot="dialog-content"] textarea,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] select {
   background-color: rgba(5, 7, 13, 0.72);
   color: var(--foreground);
   border-color: var(--input);
 }
 
 .dashboard-command-center input::placeholder,
-.dashboard-command-center textarea::placeholder {
+.dashboard-command-center textarea::placeholder,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] input::placeholder,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] textarea::placeholder {
   color: var(--muted-foreground);
+}
+
+.dashboard-command-center select option,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] select option {
+  background-color: #0a0f1d;
+  color: #f4f7fb;
 }
 
 .dashboard-command-center pre {
@@ -284,6 +342,16 @@ html:has(.dashboard-command-center) body {
 
 .dashboard-command-center table {
   color: var(--foreground);
+}
+
+.dashboard-command-center thead {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--muted-foreground);
+}
+
+.dashboard-command-center iframe {
+  background-color: #ffffff;
+  color-scheme: light;
 }
 
 html:has(.dashboard-command-center) [data-slot="dialog-content"],

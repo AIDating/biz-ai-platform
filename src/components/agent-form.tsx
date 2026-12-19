@@ -142,7 +142,7 @@ export function AgentForm({
                     />
                     <span
                       id={`${row.key}-currency`}
-                      className="flex h-11 shrink-0 items-center rounded-r-md border border-l-0 bg-white px-3 text-sm"
+                      className="flex h-11 shrink-0 items-center rounded-r-md border border-l-0 bg-card px-3 text-sm"
                     >
                       {unit}
                     </span>
@@ -222,8 +222,8 @@ export function AgentForm({
         <h2 className="font-display text-2xl">{dict.agent.hours}</h2>
         <div className="space-y-2">
           {openings.map((opening) => (
-            <div key={opening.dayOfWeek} className="grid grid-cols-[1.4fr_auto_auto] items-center gap-2 sm:grid-cols-[10rem_auto_8rem_8rem]">
-              <label className="flex items-center gap-2 text-sm">
+            <div key={opening.dayOfWeek} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[10rem_auto_8rem_8rem]">
+              <label className="col-span-2 flex items-center gap-2 text-sm sm:col-span-1">
                 <input
                   type="checkbox"
                   name="openDays"

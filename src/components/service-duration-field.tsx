@@ -67,7 +67,7 @@ export function ServiceDurationField({
         <select
           value={unit}
           aria-label={locale === "ro" ? "Unitate" : "Unit"}
-          className="h-11 w-[7.5rem] shrink-0 rounded-r-md border border-l-0 border-input bg-white px-2 text-sm outline-none focus-visible:border-[#e10600] focus-visible:ring-1 focus-visible:ring-[#e10600]"
+          className="h-11 w-[7.5rem] shrink-0 rounded-r-md border border-l-0 border-input bg-card px-2 text-sm outline-none focus-visible:border-[#e10600] focus-visible:ring-1 focus-visible:ring-[#e10600]"
           onChange={(event) => commit(amount, event.target.value as ServiceDurationUnit)}
         >
           {SERVICE_DURATION_UNITS.map((option) => (

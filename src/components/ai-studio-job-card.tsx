@@ -59,7 +59,7 @@ export function AiStudioJobCard({
           : "neutral";
 
   return (
-    <article className="space-y-4 rounded-lg border border-border bg-white p-5">
+    <article className="space-y-4 rounded-lg border border-border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="text-xs text-muted-foreground">{job.createdLabel}</p>
@@ -113,7 +113,7 @@ export function AiStudioJobCard({
             <select
               id={`channel-${job.id}`}
               name="channel"
-              className="flex h-10 w-full rounded-md border border-border bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
               defaultValue="instagram"
             >
               {MARKETING_PLATFORMS.map((platform) => (

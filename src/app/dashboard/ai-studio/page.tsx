@@ -161,14 +161,14 @@ async function AiStudioContent() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-lg border border-dashed border-border bg-[#fafafa] p-5">
+        <div className="rounded-lg border border-dashed border-border bg-card p-5">
           <h2 className="font-display text-2xl">{copy.stubs.imagesTitle}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{copy.stubs.imagesBody}</p>
           <Badge className="mt-4" tone="neutral">
             {copy.stubs.comingSoon}
           </Badge>
         </div>
-        <div className="rounded-lg border border-dashed border-border bg-[#fafafa] p-5">
+        <div className="rounded-lg border border-dashed border-border bg-card p-5">
           <h2 className="font-display text-2xl">{copy.stubs.contentTitle}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{copy.stubs.contentBody}</p>
           <Badge className="mt-4" tone="neutral">

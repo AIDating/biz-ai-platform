@@ -78,7 +78,7 @@ export function AnalyticsDashboard({
         <p className="max-w-3xl border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{copy.simulatedBanner}</p>
       ) : null}
 
-      <section className="space-y-4 border border-border bg-[#fafafa] p-4">
+      <section className="space-y-4 border border-border bg-card p-4">
         <FilterGroup label={copy.filters.platform}>
           <FilterButton active={platform === "all"} onClick={() => setPlatform("all")}>
             {copy.filters.all}
@@ -121,7 +121,7 @@ export function AnalyticsDashboard({
       </section>
       <p className="text-xs text-muted-foreground">{fxLine}</p>
 
-      <div role="group" aria-label={copy.metricLabel} className="flex flex-wrap gap-1 border border-border bg-white p-1">
+      <div role="group" aria-label={copy.metricLabel} className="flex flex-wrap gap-1 border border-border bg-card p-1">
         {ANALYTICS_METRICS.map((item) => (
           <FilterButton key={item} active={metric === item} onClick={() => setMetric(item)}>
             {copy.metrics[item]}
@@ -191,7 +191,7 @@ export function AnalyticsDashboard({
         </div>
         <div className="overflow-x-auto border border-border">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-[#fafafa] text-xs tracking-wide text-muted-foreground uppercase">
+            <thead className="bg-muted text-xs tracking-wide text-muted-foreground uppercase">
               <tr>
                 <th className="px-4 py-3 font-medium">{copy.table.platform}</th>
                 <th className="px-4 py-3 font-medium">{copy.table.status}</th>
@@ -253,13 +253,13 @@ export function AnalyticsDashboard({
         {ranking.length === 0 || ranking.every((row) => row.clicks === 0) ? (
           <p className="text-sm text-muted-foreground">{copy.services.empty}</p>
         ) : (
-          <ol className="border border-border bg-white">
+          <ol className="border border-border bg-card">
             {ranking.map((row) => (
               <li key={row.id} className="grid gap-3 border-t border-border px-4 py-4 first:border-t-0 md:grid-cols-[auto_1fr]">
                 <span
                   className={cn(
-                    "inline-flex h-8 min-w-8 items-center justify-center px-2 text-sm font-medium text-white",
-                    row.rank === 1 ? "bg-[#e10600]" : "bg-[#111]",
+                    "inline-flex h-8 min-w-8 items-center justify-center px-2 text-sm font-medium",
+                    row.rank === 1 ? "bg-[#e10600] text-white" : "bg-secondary text-foreground ring-1 ring-border",
                   )}
                   aria-label={`${copy.services.rank} ${row.rank}`}
                 >
@@ -274,7 +274,7 @@ export function AnalyticsDashboard({
                       {formatAnalyticsCount(row.clicks, locale)} {copy.services.clicks}
                     </p>
                   </div>
-                  <div className="mt-2 h-1.5 bg-[#f4f4f4]" aria-hidden>
+                  <div className="mt-2 h-1.5 bg-muted" aria-hidden>
                     <div className="h-full bg-[#e10600]" style={{ width: `${Math.min(100, row.share * 100)}%` }} />
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -348,7 +348,7 @@ function FilterButton({
       onClick={onClick}
       className={cn(
         "inline-flex items-center gap-2 border px-3 py-1.5 text-sm",
-        active ? "border-[#e10600] bg-white text-foreground" : "border-transparent text-[#6d6d6d] hover:text-foreground",
+        active ? "border-[#e10600] bg-card text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
       )}
     >
       {children}

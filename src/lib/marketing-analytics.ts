@@ -20,7 +20,7 @@ export const ANALYTICS_SERIES_DAYS = 90;
 export const ANALYTICS_PLATFORM_COLORS: Record<AnalyticsPlatform, string> = {
   facebook: "#1877F2",
   instagram: "#C13584",
-  tiktok: "#111111",
+  tiktok: "#25F4EE",
   youtube: "#e10600",
   google_ads: "#188038",
 };

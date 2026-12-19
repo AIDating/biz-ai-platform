@@ -224,7 +224,7 @@ function CredentialChecklist({
           {items.map((item) => (
             <li key={item.label} className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0">
               <span className="flex min-w-0 items-start gap-2 text-sm">
-                <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-[#6d6d6d]" aria-hidden />
+                <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span>{item.label}</span>
               </span>
               <Badge tone={item.filled ? "good" : "warn"} className="shrink-0">

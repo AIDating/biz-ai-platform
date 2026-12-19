@@ -27,6 +27,12 @@ type ChartLabels = {
 const TREND_W = 640;
 const TREND_H = 280;
 const TREND_PAD = { l: 56, r: 16, t: 18, b: 36 };
+const CHART_GRID = "var(--cc-chart-grid)";
+const CHART_AXIS = "var(--cc-chart-axis)";
+const CHART_LABEL = "var(--cc-chart-label)";
+const CHART_NAME = "var(--cc-chart-name)";
+const CHART_HOVER = "var(--cc-chart-hover)";
+const CHART_DOT = "var(--cc-chart-dot)";
 
 export function PerformanceTrendChart({
   points,
@@ -117,15 +123,15 @@ export function PerformanceTrendChart({
             const y = TREND_PAD.t + (1 - tick) * innerH;
             return (
               <g key={tick}>
-                <line x1={TREND_PAD.l} x2={TREND_W - TREND_PAD.r} y1={y} y2={y} stroke="#ececec" />
-                <text x={TREND_PAD.l - 8} y={y + 4} textAnchor="end" fill="#6d6d6d" fontSize="11">
+                <line x1={TREND_PAD.l} x2={TREND_W - TREND_PAD.r} y1={y} y2={y} stroke={CHART_GRID} />
+                <text x={TREND_PAD.l - 8} y={y + 4} textAnchor="end" fill={CHART_LABEL} fontSize="11">
                   {compactNumber(yMax * tick, locale, labels.thousand, labels.million)}
                 </text>
               </g>
             );
           })}
-          <line x1={TREND_PAD.l} x2={TREND_PAD.l} y1={TREND_PAD.t} y2={baseline} stroke="#e6e6e6" />
-          <line x1={TREND_PAD.l} x2={TREND_W - TREND_PAD.r} y1={baseline} y2={baseline} stroke="#e6e6e6" />
+          <line x1={TREND_PAD.l} x2={TREND_PAD.l} y1={TREND_PAD.t} y2={baseline} stroke={CHART_AXIS} />
+          <line x1={TREND_PAD.l} x2={TREND_W - TREND_PAD.r} y1={baseline} y2={baseline} stroke={CHART_AXIS} />
           <path d={area} fill={color} opacity={0.12} />
           <path d={line} fill="none" stroke={color} strokeWidth="2" />
           {labelIndexes.map((index) => (
@@ -134,7 +140,7 @@ export function PerformanceTrendChart({
               x={coords[index].x}
               y={TREND_H - 12}
               textAnchor="middle"
-              fill="#6d6d6d"
+              fill={CHART_LABEL}
               fontSize="11"
             >
               {formatAnalyticsDateShort(points[index].date, locale)}
@@ -143,13 +149,13 @@ export function PerformanceTrendChart({
           {activeCoord ? (
             <g>
               <line x1={activeCoord.x} x2={activeCoord.x} y1={TREND_PAD.t} y2={baseline} stroke={color} strokeDasharray="3 3" />
-              <circle cx={activeCoord.x} cy={activeCoord.y} r="4" fill="#fff" stroke={color} strokeWidth="2" />
+              <circle cx={activeCoord.x} cy={activeCoord.y} r="4" fill={CHART_DOT} stroke={color} strokeWidth="2" />
             </g>
           ) : null}
         </svg>
         {active && activeCoord ? (
           <div
-            className="pointer-events-none absolute z-10 min-w-36 border border-border bg-white px-3 py-2 text-xs shadow-sm"
+            className="pointer-events-none absolute z-10 min-w-36 border border-border bg-card px-3 py-2 text-xs text-foreground shadow-sm"
             style={{
               left: `${(activeCoord.x / TREND_W) * 100}%`,
               top: `${(activeCoord.y / TREND_H) * 100}%`,
@@ -229,14 +235,14 @@ export function PlatformComparisonChart({
             const x = pad.l + tick * innerW;
             return (
               <g key={tick}>
-                <line x1={x} x2={x} y1={pad.t} y2={axisY} stroke="#ececec" />
-                <text x={x} y={height - 10} textAnchor="middle" fill="#6d6d6d" fontSize="11">
+                <line x1={x} x2={x} y1={pad.t} y2={axisY} stroke={CHART_GRID} />
+                <text x={x} y={height - 10} textAnchor="middle" fill={CHART_LABEL} fontSize="11">
                   {compactNumber(yMax * tick, locale, labels.thousand, labels.million)}
                 </text>
               </g>
             );
           })}
-          <line x1={pad.l} x2={pad.l + innerW} y1={axisY} y2={axisY} stroke="#e6e6e6" />
+          <line x1={pad.l} x2={pad.l + innerW} y1={axisY} y2={axisY} stroke={CHART_AXIS} />
           {points.map((point, index) => {
             const amount = axisValue(point.value, metric, locale, ronPerGbp);
             const barW = yMax === 0 ? 0 : (amount / yMax) * innerW;
@@ -245,8 +251,8 @@ export function PlatformComparisonChart({
             const hovered = hover === index;
             return (
               <g key={point.platform} onMouseEnter={() => setHover(index)}>
-                <rect x={0} y={y} width={width} height={rowH} fill={hovered ? "#fafafa" : "transparent"} />
-                <text x={8} y={y + rowH / 2 + 4} fill="#111111" fontSize="12">
+                <rect x={0} y={y} width={width} height={rowH} fill={hovered ? CHART_HOVER : "transparent"} />
+                <text x={8} y={y + rowH / 2 + 4} fill={CHART_NAME} fontSize="12">
                   {names[point.platform]}
                 </text>
                 <rect x={pad.l} y={y + 12} width={Math.max(barW, amount > 0 ? 2 : 0)} height={16} fill={color} />
@@ -256,7 +262,7 @@ export function PlatformComparisonChart({
         </svg>
         {active && hover != null ? (
           <div
-            className="pointer-events-none absolute z-10 min-w-36 border border-border bg-white px-3 py-2 text-xs shadow-sm"
+            className="pointer-events-none absolute z-10 min-w-36 border border-border bg-card px-3 py-2 text-xs text-foreground shadow-sm"
             style={{
               left: "46%",
               top: `${((pad.t + hover * rowH + 8) / height) * 100}%`,
