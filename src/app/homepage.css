@@ -165,28 +165,26 @@ html:has(.rl-home) body {
   align-items: baseline;
   font-size: 1.7rem;
   font-weight: 700;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
-.rl-logo-arc {
+.rl-logo-swoosh {
   position: absolute;
-  left: 2px;
-  right: 10px;
-  top: -9px;
-  height: 12px;
-  border: 2px solid transparent;
-  border-top-color: var(--red);
-  border-radius: 50%;
-  transform: rotate(-8deg);
+  left: 0;
+  top: -0.38em;
+  width: 66%;
+  height: 0.5em;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .rl-logo-red {
-  color: var(--red);
+  color: #e10600;
 }
 
 .rl-logo-line {
-  color: #fff;
+  color: #ffffff;
 }
 
 .rl-nav {

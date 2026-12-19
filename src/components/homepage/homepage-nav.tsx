@@ -73,7 +73,12 @@ export function HomepageNav({
     <header className="rl-header">
       <div className="rl-header-inner">
         <Link className="rl-logo" href="/" aria-label="RedLine" onClick={close}>
-          <span className="rl-logo-arc" aria-hidden="true" />
+          <svg className="rl-logo-swoosh" viewBox="0 0 120 18" aria-hidden="true">
+            <path
+              d="M 2 14 C 34 2, 74 1, 114 9 L 111 13 C 73 5.5, 36 5.5, 4 15 Z"
+              fill="#e10600"
+            />
+          </svg>
           <span className="rl-logo-red">Red</span>
           <span className="rl-logo-line">Line</span>
         </Link>

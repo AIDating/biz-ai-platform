@@ -140,6 +140,21 @@ describe("homepage copy", () => {
     expect(css).toContain(".rl-header-actions .rl-locale");
   });
 
+  it("draws the RedLine wordmark with a tapered red swoosh over RedL", () => {
+    const nav = readFileSync(path.join(process.cwd(), "src/components/homepage/homepage-nav.tsx"), "utf8");
+    const css = readFileSync(path.join(process.cwd(), "src/app/homepage.css"), "utf8");
+    expect(nav).toContain('className="rl-logo-swoosh"');
+    expect(nav).toContain('viewBox="0 0 120 18"');
+    expect(nav).toContain('fill="#e10600"');
+    expect(nav).not.toContain("rl-logo-arc");
+    expect(css).toContain(".rl-logo-swoosh");
+    expect(css).toContain("width: 66%");
+    expect(css).toContain("letter-spacing: -0.03em");
+    expect(css).toContain("color: #e10600");
+    expect(css).toContain("color: #ffffff");
+    expect(css).not.toContain(".rl-logo-arc");
+  });
+
   it("rotates the night-Earth globe at a visible cinematic pace with a lighter pixel budget", () => {
     const globe = readFileSync(path.join(process.cwd(), "src/components/homepage/earth-globe.tsx"), "utf8");
     expect(globe).toContain("(Math.PI * 2) / 50000");
