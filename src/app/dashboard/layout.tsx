@@ -96,7 +96,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
         <div className="min-w-0">
-          <div className="px-4 py-8 pb-36 sm:px-8 sm:pb-40">
+          <div className="px-4 py-8 pb-44 sm:px-8 sm:pb-44">
             {mode.id === "mock" ? (
               <p className="mb-6 border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{dict.dash.mockBanner}</p>
             ) : (

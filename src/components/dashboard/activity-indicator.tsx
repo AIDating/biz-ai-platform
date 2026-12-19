@@ -54,9 +54,11 @@ export function ActivityIndicator({
         onClick={() => setOpen((value) => !value)}
       >
         <Bell className="h-4 w-4" />
-        <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-[#e10600] px-1 text-center text-[10px] font-semibold text-white">
-          {count}
-        </span>
+        {count > 0 ? (
+          <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-[#e10600] px-1 text-center text-[10px] font-semibold text-white">
+            {count}
+          </span>
+        ) : null}
       </button>
       {open ? (
         <div

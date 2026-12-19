@@ -30,6 +30,7 @@ export async function loadDashboardChrome(tenantId: string) {
     db.contentProposal.count({ where: { status: "pending_approval" } }),
     db.channelEvent.count({ where: { status: "failed" } }),
   ]);
+  const premium = hasPremiumPlan(tenant?.subscriptionPlan ?? "");
 
   return {
     agentEnabled: Boolean(agent?.enabled),
@@ -37,8 +38,8 @@ export async function loadDashboardChrome(tenantId: string) {
     plan: tenant?.subscriptionPlan ?? "",
     status: tenant?.subscriptionStatus ?? "",
     businessName: tenant?.name ?? "",
-    notificationCount: newLeads + openConversations + pendingProposals + failedEvents,
-    activity: await loadRecentActivity(tenantId, hasPremiumPlan(tenant?.subscriptionPlan ?? "")),
+    notificationCount: newLeads + pendingProposals + (premium ? openConversations + failedEvents : 0),
+    activity: await loadRecentActivity(tenantId, premium),
   };
 }
 
@@ -86,7 +87,6 @@ export async function loadCommandCenter(tenantId: string) {
     db.appointment.findMany({
       where: { status: "booked", ...overlapsRange(start, end) },
       orderBy: { startsAt: "asc" },
-      take: 6,
     }),
     readChannelConfig(tenantId, "whatsapp"),
     readChannelSecrets(tenantId, "whatsapp"),
@@ -142,13 +142,15 @@ async function loadRecentActivity(tenantId: string, premium: boolean): Promise<C
     premium
       ? db.appointment.findMany({ orderBy: { createdAt: "desc" }, take: 4 })
       : Promise.resolve([]),
-    db.conversation.findMany({
-      where: { channel: { not: "dashboard" } },
-      orderBy: { lastMessageAt: "desc" },
-      take: 4,
-      include: { visitor: true },
-    }),
-    db.channelEvent.findMany({ orderBy: { createdAt: "desc" }, take: 4 }),
+    premium
+      ? db.conversation.findMany({
+          where: { channel: { not: "dashboard" } },
+          orderBy: { lastMessageAt: "desc" },
+          take: 4,
+          include: { visitor: true },
+        })
+      : Promise.resolve([]),
+    premium ? db.channelEvent.findMany({ orderBy: { createdAt: "desc" }, take: 4 }) : Promise.resolve([]),
     db.contentProposal.findMany({ orderBy: { createdAt: "desc" }, take: 3 }),
     db.aiVideoJob.findMany({ orderBy: { createdAt: "desc" }, take: 3 }),
   ]);
