@@ -633,6 +633,10 @@ html:has(.rl-home) body {
   height: 28px;
 }
 
+.rl-trust p {
+  min-width: 0;
+}
+
 .rl-trust b {
   display: block;
   font-size: 0.98rem;
@@ -931,6 +935,33 @@ html.rl-menu-open body {
   .rl-menu-btn {
     width: 44px;
     height: 44px;
+  }
+
+  .rl-trust {
+    gap: 6px;
+  }
+
+  .rl-trust > div {
+    gap: 6px;
+  }
+
+  .rl-trust > div + div {
+    padding-left: 6px;
+  }
+
+  .rl-trust-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .rl-trust-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .rl-trust b,
+  .rl-trust span {
+    overflow-wrap: anywhere;
   }
 }
 
