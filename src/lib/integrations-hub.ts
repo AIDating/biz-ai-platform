@@ -42,9 +42,12 @@ export function klingIntegrationStatus(state: { hasKey: boolean; connected: bool
   return "not_connected";
 }
 
-export function marketingIntegrationStatus(state: { connected: boolean; hasKeys: boolean }): IntegrationStatus {
+export function marketingIntegrationStatus(state: {
+  connected: boolean;
+  source: "tenant" | "env" | "none";
+}): IntegrationStatus {
   if (state.connected) return "connected";
-  if (state.hasKeys) return "keys_saved";
+  if (state.source === "tenant") return "keys_saved";
   return "not_connected";
 }
 
@@ -121,7 +124,7 @@ export async function loadIntegrationsHub(tenantId: string): Promise<{
         href: "/dashboard/marketing",
         status: marketingIntegrationStatus({
           connected: Boolean(state?.connected),
-          hasKeys: Boolean(state?.hasKeys),
+          source: state?.source ?? "none",
         }),
         locked: false,
         accountLabel: state?.accountLabel ?? null,

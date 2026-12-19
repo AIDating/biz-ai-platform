@@ -44,9 +44,11 @@ describe("integration status comes from stored configuration", () => {
     expect(klingIntegrationStatus({ hasKey: false, connected: false })).toBe("not_connected");
     expect(klingIntegrationStatus({ hasKey: true, connected: false })).toBe("keys_saved");
     expect(klingIntegrationStatus({ hasKey: true, connected: true })).toBe("connected");
-    expect(marketingIntegrationStatus({ connected: false, hasKeys: false })).toBe("not_connected");
-    expect(marketingIntegrationStatus({ connected: false, hasKeys: true })).toBe("keys_saved");
-    expect(marketingIntegrationStatus({ connected: true, hasKeys: true })).toBe("connected");
+    expect(marketingIntegrationStatus({ connected: false, source: "none" })).toBe("not_connected");
+    expect(marketingIntegrationStatus({ connected: false, source: "env" })).toBe("not_connected");
+    expect(marketingIntegrationStatus({ connected: false, source: "tenant" })).toBe("keys_saved");
+    expect(marketingIntegrationStatus({ connected: true, source: "env" })).toBe("connected");
+    expect(marketingIntegrationStatus({ connected: true, source: "tenant" })).toBe("connected");
     expect(channelIntegrationStatus({ enabled: false, hasCredentials: false })).toBe("not_connected");
     expect(channelIntegrationStatus({ enabled: false, hasCredentials: true })).toBe("keys_saved");
     expect(channelIntegrationStatus({ enabled: true, hasCredentials: true })).toBe("connected");
