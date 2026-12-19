@@ -223,8 +223,7 @@ html:has(.rl-home) body {
   gap: 10px;
 }
 
-.rl-locale .rl-locale-switch,
-.rl-mobile-locale .rl-locale-switch {
+.rl-locale .rl-locale-switch {
   display: flex;
   align-items: stretch;
   width: fit-content;
@@ -235,18 +234,15 @@ html:has(.rl-home) body {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.rl-locale .rl-locale-switch form,
-.rl-mobile-locale .rl-locale-switch form {
+.rl-locale .rl-locale-switch form {
   display: flex;
 }
 
-.rl-locale .rl-locale-switch form + form,
-.rl-mobile-locale .rl-locale-switch form + form {
+.rl-locale .rl-locale-switch form + form {
   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.16);
 }
 
-.rl-locale .rl-locale-switch button,
-.rl-mobile-locale .rl-locale-switch button {
+.rl-locale .rl-locale-switch button {
   font: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -260,14 +256,11 @@ html:has(.rl-home) body {
 }
 
 .rl-locale .rl-locale-switch button.is-current,
-.rl-locale .rl-locale-switch button:hover,
-.rl-mobile-locale .rl-locale-switch button.is-current,
-.rl-mobile-locale .rl-locale-switch button:hover {
+.rl-locale .rl-locale-switch button:hover {
   color: #fff;
 }
 
-.rl-locale .rl-locale-switch button.is-current,
-.rl-mobile-locale .rl-locale-switch button.is-current {
+.rl-locale .rl-locale-switch button.is-current {
   box-shadow: inset 0 -2px 0 var(--red);
 }
 
@@ -697,15 +690,45 @@ html.rl-menu-open body {
 
   .rl-nav,
   .rl-login,
-  .rl-header-cta,
-  .rl-header-actions .rl-locale {
+  .rl-header-cta {
     display: none;
+  }
+
+  .rl-header-inner {
+    gap: 12px;
+  }
+
+  .rl-logo {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .rl-header-actions {
+    flex: 0 0 auto;
+    gap: 8px;
+  }
+
+  .rl-header-actions .rl-locale {
+    display: block;
+    flex: 0 0 auto;
+  }
+
+  .rl-locale .rl-locale-switch {
+    min-height: 40px;
+  }
+
+  .rl-locale .rl-locale-switch button {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    padding: 0 9px;
+    min-height: 40px;
   }
 
   .rl-menu-btn {
     display: inline-flex;
     flex-direction: column;
     justify-content: center;
+    flex: 0 0 auto;
   }
 
   .rl-mobile-panel {
@@ -741,10 +764,6 @@ html.rl-menu-open body {
     justify-content: center;
     background: var(--red);
     color: #fff;
-  }
-
-  .rl-mobile-locale {
-    margin-top: 12px;
   }
 
   .rl-globe-wrap {
@@ -879,6 +898,39 @@ html.rl-menu-open body {
   .rl-plan li {
     font-size: 0.82rem;
     line-height: 1.32;
+  }
+}
+
+@media (max-width: 390px) {
+  .rl-header-inner,
+  .rl-hero,
+  .rl-pricing,
+  .rl-features,
+  .rl-trust,
+  .rl-footer {
+    width: min(1180px, calc(100% - 20px));
+  }
+
+  .rl-header-inner {
+    gap: 8px;
+  }
+
+  .rl-logo {
+    font-size: 1.32rem;
+  }
+
+  .rl-header-actions {
+    gap: 6px;
+  }
+
+  .rl-locale .rl-locale-switch button {
+    padding: 0 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .rl-menu-btn {
+    width: 44px;
+    height: 44px;
   }
 }
 

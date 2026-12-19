@@ -3,12 +3,15 @@
 import { useEffect, useRef } from "react";
 
 const TEXTURE_SRC = "/earth-night.webp";
-const ROTATION_PER_MS = (Math.PI * 2) / 180000;
+const ROTATION_PER_MS = (Math.PI * 2) / 50000;
+const TWO_PI = Math.PI * 2;
 
 type SphereSample = {
-  nx: Float32Array;
-  ny: Float32Array;
-  nz: Float32Array;
+  lat: Float32Array;
+  baseLon: Float32Array;
+  light: Float32Array;
+  rim: Float32Array;
+  edge: Float32Array;
   px: Uint16Array;
   py: Uint16Array;
   count: number;
@@ -19,9 +22,11 @@ function buildSphere(size: number): SphereSample {
   const cx = size * 0.5;
   const cy = size * 0.5;
   const max = size * size;
-  const nx = new Float32Array(max);
-  const ny = new Float32Array(max);
-  const nz = new Float32Array(max);
+  const lat = new Float32Array(max);
+  const baseLon = new Float32Array(max);
+  const light = new Float32Array(max);
+  const rim = new Float32Array(max);
+  const edge = new Float32Array(max);
   const px = new Uint16Array(max);
   const py = new Uint16Array(max);
   let count = 0;
@@ -32,9 +37,12 @@ function buildSphere(size: number): SphereSample {
       const fx = (x + 0.5 - cx) / radius;
       const rr = fx * fx + fy * fy;
       if (rr > 1) continue;
-      nx[count] = fx;
-      ny[count] = fy;
-      nz[count] = Math.sqrt(Math.max(0, 1 - rr));
+      const nz = Math.sqrt(Math.max(0, 1 - rr));
+      lat[count] = Math.asin(Math.max(-1, Math.min(1, -fy)));
+      baseLon[count] = Math.atan2(fx, nz);
+      light[count] = 0.22 + 0.78 * Math.max(0, fx * 0.42 + nz * 0.9);
+      rim[count] = Math.pow(1 - nz, 2.4);
+      edge[count] = Math.min(1, (1 - Math.sqrt(rr)) * size * 0.5);
       px[count] = x;
       py[count] = y;
       count += 1;
@@ -42,9 +50,11 @@ function buildSphere(size: number): SphereSample {
   }
 
   return {
-    nx: nx.subarray(0, count),
-    ny: ny.subarray(0, count),
-    nz: nz.subarray(0, count),
+    lat: lat.subarray(0, count),
+    baseLon: baseLon.subarray(0, count),
+    light: light.subarray(0, count),
+    rim: rim.subarray(0, count),
+    edge: edge.subarray(0, count),
     px: px.subarray(0, count),
     py: py.subarray(0, count),
     count,
@@ -88,6 +98,10 @@ function sampleBilinear(
   return [r, g, b];
 }
 
+function wrapLon(lon: number) {
+  return ((lon + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI;
+}
+
 function renderGlobe(
   ctx: CanvasRenderingContext2D,
   image: ImageData,
@@ -97,41 +111,35 @@ function renderGlobe(
 ) {
   const out = image.data;
   out.fill(0);
-  const { nx, ny, nz, px, py, count } = sphere;
+  const { lat, baseLon, light, rim, edge, px, py, count } = sphere;
   const tw = tex.width;
   const th = tex.height;
   const td = tex.data;
   const size = image.width;
 
   for (let i = 0; i < count; i += 1) {
-    const x = nx[i];
-    const y = ny[i];
-    const z = nz[i];
-    const lat = Math.asin(Math.max(-1, Math.min(1, -y)));
-    let lon = Math.atan2(x, z) + rotation;
-    lon = ((lon + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-    const u = lon / (Math.PI * 2) + 0.5;
-    const v = 0.5 - lat / Math.PI;
+    const lon = wrapLon(baseLon[i] + rotation);
+    const u = lon / TWO_PI + 0.5;
+    const v = 0.5 - lat[i] / Math.PI;
     const [tr, tg, tb] = sampleBilinear(td, tw, th, u, v);
 
-    const light = 0.22 + 0.78 * Math.max(0, x * 0.42 + z * 0.9);
-    const rim = Math.pow(1 - z, 2.4);
+    const shade = light[i];
+    const limb = rim[i];
     const city = Math.max(tr, tg, tb);
-    const nightBoost = city > 16 ? 1.55 : 1.05;
-    let r = tr * light * nightBoost;
-    let g = tg * light * nightBoost;
-    let b = tb * light * nightBoost + 14 * (1 - Math.min(1, city / 180));
+    const nightBoost = city > 16 ? 1.78 : 1.12;
+    let r = tr * shade * nightBoost;
+    let g = tg * shade * nightBoost;
+    let b = tb * shade * nightBoost + 14 * (1 - Math.min(1, city / 180));
 
-    r += 46 * rim;
-    g += 118 * rim;
-    b += 210 * rim;
+    r += 46 * limb;
+    g += 118 * limb;
+    b += 210 * limb;
 
     const idx = (py[i] * size + px[i]) * 4;
     out[idx] = Math.min(255, r);
     out[idx + 1] = Math.min(255, g);
     out[idx + 2] = Math.min(255, b);
-    const edge = Math.min(1, (1 - Math.sqrt(x * x + y * y)) * size * 0.5);
-    out[idx + 3] = Math.round(255 * Math.max(0, Math.min(1, edge)));
+    out[idx + 3] = Math.round(255 * Math.max(0, Math.min(1, edge[i])));
   }
 
   ctx.putImageData(image, 0, 0);
@@ -157,10 +165,9 @@ export function EarthGlobe({ label }: { label: string }) {
     let disposed = false;
 
     const sizeForViewport = () => {
-      const cssCap = window.innerWidth < 760 ? 420 : 640;
-      const css = Math.min(cssCap, Math.max(280, canvas.clientWidth || cssCap));
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      return Math.round(css * dpr);
+      const cap = window.innerWidth < 760 ? 280 : 420;
+      const css = canvas.clientWidth || cap;
+      return Math.max(160, Math.min(cap, Math.round(css)));
     };
 
     const draw = () => {

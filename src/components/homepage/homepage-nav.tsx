@@ -137,9 +137,6 @@ export function HomepageNav({
             </>
           )}
         </nav>
-        <div className="rl-mobile-locale">
-          <LocaleSwitch locale={locale} label={localeLabel} prominent />
-        </div>
       </div>
     </header>
   );
