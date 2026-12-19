@@ -311,9 +311,9 @@ html:has(.dashboard-command-center) {
   color: var(--muted-foreground) !important;
 }
 
-.dashboard-command-center .text-\[\#e10600\],
-html:has(.dashboard-command-center) [data-slot="dialog-content"] .text-\[\#e10600\] {
-  color: #ff6b66 !important;
+.dashboard-command-center [class~="text-[#e10600]"],
+html:has(.dashboard-command-center) [data-slot="dialog-content"] [class~="text-[#e10600]"] {
+  color: #ff8a84 !important;
 }
 
 .dashboard-command-center input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),

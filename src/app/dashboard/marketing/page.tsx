@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
-import { cn } from "@/lib/cn";
 import { loadBrief, loadPlatformLinks, parsePayload, type ProposalStatus } from "@/lib/marketing";
 import {
   MARKETING_PLATFORMS,
@@ -169,8 +168,8 @@ async function MarketingContent({
 
       <section className="space-y-3">
         <h2 className="font-display text-2xl">{copy.platformsTitle}</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          {MARKETING_PLATFORMS.map((platform, index) => {
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {MARKETING_PLATFORMS.map((platform) => {
             const meta = copy.platforms[platform];
             const link = links.find((item) => item.channel === platform);
             const hasKeys = Boolean(link?.hasKeys);
@@ -182,12 +181,9 @@ async function MarketingContent({
                   : copy.statusDisconnected
                 : copy.statusNotConfigured;
             return (
-              <Card
-                key={platform}
-                className={cn("flex h-full flex-col", index < 3 ? "xl:col-span-2" : "xl:col-span-3")}
-              >
+              <Card key={platform} className="flex h-full flex-col">
                 <CardHeader className="gap-3 space-y-0">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       <MarketingPlatformMark platform={platform} />
                       <CardTitle className="text-xl">{meta.name}</CardTitle>
