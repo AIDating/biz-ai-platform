@@ -206,7 +206,6 @@ html:has(.dashboard-command-center) body {
   background: #05070d;
   color: #f4f7fb;
   color-scheme: dark;
-  overflow-x: hidden;
 }
 
 /* Portaled dialogs sit on <body>, outside .dashboard-command-center. */
@@ -295,10 +294,16 @@ html:has(.dashboard-command-center) {
   color: var(--foreground);
 }
 
-.dashboard-command-center .bg-card {
+.dashboard-command-center .bg-card:not(:is(button, a, input, textarea, select)) {
   box-shadow: var(--cc-glow);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+}
+
+.dashboard-command-center :is(button, a, input, textarea, select):focus-visible,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #e10600;
+  outline-offset: 2px;
 }
 
 .dashboard-command-center .border-\[\#ececec\],

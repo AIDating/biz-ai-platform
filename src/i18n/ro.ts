@@ -21,6 +21,9 @@ export const ro = {
     aiStudio: "AI Studio",
     whatsapp: "WhatsApp",
     phoneAi: "Apeluri AI",
+    integrations: "Integrări",
+    billing: "Facturare și facturi",
+    support: "Suport",
     premium: "Premium",
     premiumServices: "Premium Services",
     login: "Intră în cont",
@@ -30,6 +33,7 @@ export const ro = {
     home: "Acasă",
     coreGroup: "Comandă",
     premiumGroup: "Servicii Premium",
+    accountGroup: "Cont",
     locked: "Blocat",
     openMenu: "Deschide meniul",
     closeMenu: "Închide meniul",
@@ -1488,6 +1492,140 @@ export const ro = {
       stale: "Progresul din cont este mai nou. Continuați; se reia de la ultima versiune salvată.",
       invalid_progress: "Progresul nu aparține acestui cont.",
     },
+  },
+  integrationsHub: {
+    kicker: "Cont",
+    title: "Integrări",
+    subtitle:
+      "Starea reală a conexiunilor din acest cont. Fiecare card deschide pagina de configurare existentă. Nimic de aici nu inventează o oră de sincronizare sau o stare conectată.",
+    open: "Deschide configurarea",
+    openLocked: "Deschide secțiunea Premium",
+    status: {
+      connected: "Conectat",
+      keys_saved: "Chei salvate",
+      not_connected: "Neconectat",
+      demo: "Mod demo",
+      platform_ready: "Cheie de platformă pregătită",
+      key_issued: "Cheie publică emisă",
+    },
+    cards: {
+      openai: "OpenAI",
+      kling: "Kling AI",
+      widget: "Widget website",
+      facebook: "Facebook",
+      instagram: "Instagram",
+      tiktok: "TikTok",
+      youtube: "YouTube",
+      google_ads: "Google Ads",
+      whatsapp: "WhatsApp",
+      phone: "Apeluri AI",
+    },
+    details: {
+      openai:
+        "Agentul folosește cheia OpenAI a platformei, din mediul serverului. Acest cont nu are un câmp BYOK separat pentru OpenAI. Setările agentului rămân pe pagina Agent AI.",
+      kling: "Generarea video Kling folosește cheia API a acestei afaceri, salvată în AI Studio.",
+      widget:
+        "Premium Services emite o cheie publică pentru widget. Pagina aceasta nu înregistrează dacă fragmentul este instalat pe un site live.",
+      facebook: "Cheile OAuth Facebook și starea conexiunii sunt salvate în Publicitate / Marketing.",
+      instagram: "Cheile OAuth Instagram și starea conexiunii sunt salvate în Publicitate / Marketing.",
+      tiktok: "Cheile OAuth TikTok și starea conexiunii sunt salvate în Publicitate / Marketing.",
+      youtube: "Cheile OAuth YouTube și starea conexiunii sunt salvate în Publicitate / Marketing.",
+      google_ads: "Cheile OAuth Google Ads și starea conexiunii sunt salvate în Publicitate / Marketing.",
+      whatsapp: "WhatsApp este conectat doar când această afacere a activat datele de canal salvate.",
+      phone: "Apelurile AI sunt conectate doar când această afacere a activat datele de canal salvate.",
+    },
+  },
+  billingHub: {
+    kicker: "Cont",
+    title: "Facturare și facturi",
+    subtitle: "Planul și plățile salvate pentru această afacere, doar pentru citire.",
+    planTitle: "Planul curent",
+    businessName: "Numele afacerii",
+    status: "Stare",
+    monthlyPrice: "Preț lunar din catalog",
+    storedPrice: "Preț lunar salvat",
+    period: "Ultima perioadă de facturare salvată",
+    periodMissing: "Nu există o perioadă de facturare salvată pentru această afacere.",
+    readOnly:
+      "Pagina aceasta nu schimbă planul, nu pornește o plată și nu deschide un portal de facturare. În acest produs nu există o rută de portal Stripe.",
+    invoicesTitle: "Facturi salvate",
+    invoicesEmpty: "Nu există plăți de abonament salvate pentru această afacere.",
+    invoicesNote:
+      "Rândurile de factură apar aici doar după ce sunt salvate în platformă. Pagina aceasta nu generează PDF-uri și nu trimite facturi.",
+  },
+  supportHub: {
+    kicker: "Cont",
+    title: "Suport",
+    subtitle: "Datele contului și ghiduri pentru modulele deja existente în acest panou.",
+    accountTitle: "Acest cont",
+    businessName: "Numele afacerii",
+    status: "Stare",
+    agent: "Agent",
+    owner: "Proprietar autentificat",
+    ownerEmail: "Emailul contului",
+    guidesTitle: "Ghiduri de module",
+    guidesSubtitle: "Fiecare ghid deschide pagina reală a modulului.",
+    guides: {
+      overview: {
+        title: "Prezentare",
+        body: "Indicatorii din Command Center, activitatea live și starea configurării pentru această afacere.",
+      },
+      agent: {
+        title: "Agent AI",
+        body: "Datele afacerii, serviciile, programul, tonul și comutatorul agentului.",
+      },
+      aiStudio: {
+        title: "AI Studio",
+        body: "Salvați cheia API Kling și generați video-uri facturate pe acea cheie.",
+      },
+      marketing: {
+        title: "Publicitate / Marketing",
+        body: "Salvați cheile OAuth ale platformelor, conectați conturile și verificați ciornele de conținut.",
+      },
+      analytics: {
+        title: "Analitică",
+        body: "Grafice și tabele pentru performanța reclamelor pe platformele conectate.",
+      },
+      phone: {
+        title: "Apeluri AI",
+        body: "Agentul telefonic Premium Services, numerele, programul, rutarea și istoricul apelurilor.",
+      },
+      whatsapp: {
+        title: "WhatsApp",
+        body: "Inbox-ul WhatsApp Premium Services, șabloanele, campaniile și setările canalului.",
+      },
+      bookings: {
+        title: "Programări",
+        body: "Calendarul Premium Services, angajații și programările fără suprapuneri.",
+      },
+      crm: {
+        title: "CRM Clienți",
+        body: "Lista de clienți Premium Services, notele și starea lead-urilor.",
+      },
+      conversations: {
+        title: "Conversații",
+        body: "Chat-urile vizitatorilor Premium Services din widget și din celelalte canale.",
+      },
+      widget: {
+        title: "Widget website",
+        body: "Fragmentul de instalare Premium Services și previzualizarea chatului public.",
+      },
+      integrations: {
+        title: "Integrări",
+        body: "Starea conexiunilor pentru cheile AI, widget, platformele de marketing, WhatsApp și telefon.",
+      },
+      billing: {
+        title: "Facturare și facturi",
+        body: "Planul salvat, starea, prețul din catalog și rândurile de factură ale acestei afaceri.",
+      },
+      onboarding: {
+        title: "Configurare inițială",
+        body: "Reluați asistentul de configurare salvat pentru această afacere.",
+      },
+    },
+    contactTitle: "Contact",
+    contactBody:
+      "Acest produs nu publică o căsuță de suport, un widget de chat live sau un formular de tichet. Emailul proprietarului autentificat de mai sus este contactul de cont salvat pentru această afacere.",
   },
   homepage: homepageRo,
 };

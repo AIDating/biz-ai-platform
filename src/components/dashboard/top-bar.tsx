@@ -26,6 +26,7 @@ export type DashboardTopBarCopy = {
   closeMenu: string;
   coreGroup: string;
   premiumGroup: string;
+  accountGroup: string;
   locked: string;
   adminOpen: string;
   agentOn: string;
@@ -219,7 +220,7 @@ export function DashboardTopBar({
             aria-label={copy.closeMenu}
             onClick={() => setMenuOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-white/10 bg-[#0a0f1d] p-4">
+          <aside className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-white/10 bg-[#0a0f1d] p-4 pb-28">
             <div className="mb-4 flex items-center justify-between gap-3">
               <RedLineSwooshLogo className="text-[1.25rem]" />
               <button
@@ -257,6 +258,7 @@ export function DashboardTopBar({
               items={items}
               coreLabel={copy.coreGroup}
               premiumLabel={copy.premiumGroup}
+              accountLabel={copy.accountGroup}
               lockedLabel={copy.locked}
               onNavigate={() => setMenuOpen(false)}
             />

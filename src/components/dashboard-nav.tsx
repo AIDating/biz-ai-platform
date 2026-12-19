@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   CalendarDays,
+  CircleHelp,
   Clapperboard,
   Code2,
   LayoutDashboard,
@@ -13,6 +14,8 @@ import {
   MessageCircle,
   MessagesSquare,
   PhoneCall,
+  Plug,
+  Receipt,
   ShoppingBag,
   Users,
 } from "lucide-react";
@@ -31,24 +34,30 @@ const ICONS = {
   aiStudio: Clapperboard,
   whatsapp: MessageCircle,
   phoneAi: PhoneCall,
+  integrations: Plug,
+  billing: Receipt,
+  support: CircleHelp,
 } as const;
 
 export function DashboardNav({
   items,
   coreLabel,
   premiumLabel,
+  accountLabel,
   lockedLabel,
   onNavigate,
 }: {
   items: DashboardNavItem[];
   coreLabel: string;
   premiumLabel: string;
+  accountLabel: string;
   lockedLabel: string;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const core = items.filter((item) => item.group === "core");
   const premium = items.filter((item) => item.group === "premium");
+  const account = items.filter((item) => item.group === "account");
 
   return (
     <nav className="flex flex-col gap-5">
@@ -66,6 +75,15 @@ export function DashboardNav({
         lockedLabel={lockedLabel}
         onNavigate={onNavigate}
       />
+      <div className="border-t border-white/10 pt-4">
+        <NavGroup
+          label={accountLabel}
+          items={account}
+          pathname={pathname}
+          lockedLabel={lockedLabel}
+          onNavigate={onNavigate}
+        />
+      </div>
     </nav>
   );
 }

@@ -12,9 +12,12 @@ export type DashboardNavIcon =
   | "analytics"
   | "aiStudio"
   | "whatsapp"
-  | "phoneAi";
+  | "phoneAi"
+  | "integrations"
+  | "billing"
+  | "support";
 
-export type DashboardNavGroup = "core" | "premium";
+export type DashboardNavGroup = "core" | "premium" | "account";
 
 export type DashboardNavItem = {
   href: string;
@@ -39,6 +42,9 @@ export function allDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
     { href: "/dashboard/clienti", label: dict.nav.customers, icon: "customers", group: "premium" },
     { href: "/dashboard/conversatii", label: dict.nav.conversations, icon: "conversations", group: "premium" },
     { href: "/dashboard/widget", label: dict.nav.widget, icon: "widget", group: "premium" },
+    { href: "/dashboard/integrations", label: dict.nav.integrations, icon: "integrations", group: "account" },
+    { href: "/dashboard/billing", label: dict.nav.billing, icon: "billing", group: "account" },
+    { href: "/dashboard/support", label: dict.nav.support, icon: "support", group: "account" },
   ];
 }
 

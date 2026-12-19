@@ -22,6 +22,9 @@ export const en: Dictionary = {
     aiStudio: "AI Studio",
     whatsapp: "WhatsApp",
     phoneAi: "AI Phone Calls",
+    integrations: "Integrations",
+    billing: "Billing & Invoices",
+    support: "Support",
     premium: "Premium",
     premiumServices: "Premium Services",
     login: "Log in",
@@ -31,6 +34,7 @@ export const en: Dictionary = {
     home: "Home",
     coreGroup: "Command",
     premiumGroup: "Premium services",
+    accountGroup: "Account",
     locked: "Locked",
     openMenu: "Open menu",
     closeMenu: "Close menu",
@@ -1488,6 +1492,140 @@ export const en: Dictionary = {
       stale: "The account has a newer copy. Continue; it resumes from the last saved version.",
       invalid_progress: "This progress does not belong to this account.",
     },
+  },
+  integrationsHub: {
+    kicker: "Account",
+    title: "Integrations",
+    subtitle:
+      "Live connection status from this business account. Each card opens the existing setup page. Nothing here invents a sync time or a connected state.",
+    open: "Open setup",
+    openLocked: "Open Premium section",
+    status: {
+      connected: "Connected",
+      keys_saved: "Keys saved",
+      not_connected: "Not connected",
+      demo: "Demo mode",
+      platform_ready: "Platform key ready",
+      key_issued: "Public key issued",
+    },
+    cards: {
+      openai: "OpenAI",
+      kling: "Kling AI",
+      widget: "Website Widget",
+      facebook: "Facebook",
+      instagram: "Instagram",
+      tiktok: "TikTok",
+      youtube: "YouTube",
+      google_ads: "Google Ads",
+      whatsapp: "WhatsApp",
+      phone: "AI Phone Calls",
+    },
+    details: {
+      openai:
+        "The agent uses the platform OpenAI key from the server environment. This account has no separate OpenAI BYOK field. Agent settings stay on the AI Agent page.",
+      kling: "Kling video generation uses this business's own API key, saved on AI Studio.",
+      widget:
+        "Premium Services issues a public widget key. This page does not record whether the snippet is installed on a live website.",
+      facebook: "Facebook OAuth keys and connection state are stored on Advertising / Marketing.",
+      instagram: "Instagram OAuth keys and connection state are stored on Advertising / Marketing.",
+      tiktok: "TikTok OAuth keys and connection state are stored on Advertising / Marketing.",
+      youtube: "YouTube OAuth keys and connection state are stored on Advertising / Marketing.",
+      google_ads: "Google Ads OAuth keys and connection state are stored on Advertising / Marketing.",
+      whatsapp: "WhatsApp is connected only when this business has enabled the saved channel credentials.",
+      phone: "AI Phone Calls is connected only when this business has enabled the saved channel credentials.",
+    },
+  },
+  billingHub: {
+    kicker: "Account",
+    title: "Billing & Invoices",
+    subtitle: "Read-only plan and payment records stored for this business.",
+    planTitle: "Current plan",
+    businessName: "Business name",
+    status: "Status",
+    monthlyPrice: "Catalog monthly price",
+    storedPrice: "Stored monthly price",
+    period: "Latest stored billing period",
+    periodMissing: "No billing period is stored for this business.",
+    readOnly:
+      "This page does not change the plan, start a checkout, or open a billing portal. No Stripe billing portal route exists in this product.",
+    invoicesTitle: "Stored invoices",
+    invoicesEmpty: "No subscription payments are stored for this business.",
+    invoicesNote:
+      "Invoice rows appear here only after they are saved in the platform. This page does not generate PDFs or send invoices.",
+  },
+  supportHub: {
+    kicker: "Account",
+    title: "Support",
+    subtitle: "Account details and guides for the modules already in this dashboard.",
+    accountTitle: "This account",
+    businessName: "Business name",
+    status: "Status",
+    agent: "Agent",
+    owner: "Signed-in owner",
+    ownerEmail: "Account email",
+    guidesTitle: "Module guides",
+    guidesSubtitle: "Each guide opens the real page for that module.",
+    guides: {
+      overview: {
+        title: "Overview",
+        body: "Command Center KPIs, live activity, and setup status for this business.",
+      },
+      agent: {
+        title: "AI Agent",
+        body: "Business details, services, hours, tone, and the agent on/off switch.",
+      },
+      aiStudio: {
+        title: "AI Studio",
+        body: "Save the Kling API key and generate videos billed to that key.",
+      },
+      marketing: {
+        title: "Advertising / Marketing",
+        body: "Save platform OAuth keys, connect accounts, and review content drafts.",
+      },
+      analytics: {
+        title: "Analytics",
+        body: "Charts and tables for ad performance across the connected platforms.",
+      },
+      phone: {
+        title: "AI Phone Calls",
+        body: "Premium Services phone agent, numbers, hours, routing, and call history.",
+      },
+      whatsapp: {
+        title: "WhatsApp",
+        body: "Premium Services WhatsApp inbox, templates, campaigns, and channel settings.",
+      },
+      bookings: {
+        title: "Bookings & Appointments",
+        body: "Premium Services calendar, workers, and conflict-free appointment booking.",
+      },
+      crm: {
+        title: "CRM Customers",
+        body: "Premium Services customer list, notes, and lead status.",
+      },
+      conversations: {
+        title: "Conversations",
+        body: "Premium Services visitor chats from the widget and other inbound channels.",
+      },
+      widget: {
+        title: "Website Widget",
+        body: "Premium Services embed snippet and a preview of the public chat.",
+      },
+      integrations: {
+        title: "Integrations",
+        body: "Connection status for AI keys, the widget, marketing platforms, WhatsApp, and phone.",
+      },
+      billing: {
+        title: "Billing & Invoices",
+        body: "Stored plan, status, catalog price, and invoice rows for this business.",
+      },
+      onboarding: {
+        title: "Onboarding",
+        body: "Resume the saved setup wizard for this business.",
+      },
+    },
+    contactTitle: "Contact",
+    contactBody:
+      "This product does not publish a support inbox, a live chat widget, or a ticket form. The signed-in owner email above is the account contact stored for this business.",
   },
   homepage: homepageEn,
 };

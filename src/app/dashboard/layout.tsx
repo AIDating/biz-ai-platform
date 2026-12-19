@@ -39,7 +39,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const adminHref = isPlatformAdmin(user) ? "/admin" : undefined;
 
   return (
-    <div className="dashboard-command-center min-h-screen">
+    <div className="dashboard-command-center min-h-screen overflow-x-clip">
       <DashboardTopBar
         locale={locale}
         copy={{
@@ -49,6 +49,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           closeMenu: dict.nav.closeMenu,
           coreGroup: dict.nav.coreGroup,
           premiumGroup: dict.nav.premiumGroup,
+          accountGroup: dict.nav.accountGroup,
           locked: dict.nav.locked,
           adminOpen: dict.admin.open,
           agentOn: dict.dash.agentToggleOn,
@@ -77,12 +78,13 @@ async function Shell({ children }: { children: React.ReactNode }) {
         adminHref={adminHref}
       />
       <div className="lg:grid lg:grid-cols-[19rem_1fr]">
-        <aside className="hidden border-r border-white/10 lg:sticky lg:top-16 lg:block lg:h-[calc(100vh-4rem)] lg:overflow-y-auto">
-          <div className="px-3 py-6">
+        <aside className="hidden border-r border-white/10 lg:sticky lg:top-16 lg:flex lg:h-[calc(100vh-15rem)] lg:flex-col lg:overflow-y-auto">
+          <div className="flex flex-col px-3 py-6">
             <DashboardNav
               items={items}
               coreLabel={dict.nav.coreGroup}
               premiumLabel={dict.nav.premiumGroup}
+              accountLabel={dict.nav.accountGroup}
               lockedLabel={dict.nav.locked}
             />
           </div>

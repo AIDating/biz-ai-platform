@@ -5,6 +5,8 @@ type ActivityLike = {
   kind?: CommandCenterActivity["kind"] | "lead" | "appointment" | "conversation" | "marketing";
   title: string;
   detail: string;
+  /** True only when `detail` is a stored status key, never a free-text service name. */
+  detailIsStatus?: boolean;
 };
 
 export function localizeActivityTitle(item: ActivityLike, dict: Dictionary) {
@@ -18,6 +20,7 @@ export function localizeActivityDetail(item: ActivityLike, dict: Dictionary) {
   if (!item.kind) return item.detail;
   if (item.kind === "lead") return item.detail;
   if (item.kind === "appointment") {
+    if (!item.detailIsStatus) return item.detail;
     return dict.status[item.detail as keyof typeof dict.status] ?? item.detail;
   }
   if (item.kind === "conversation") {

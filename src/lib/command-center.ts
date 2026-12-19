@@ -15,6 +15,7 @@ export type CommandCenterActivity = {
   detail: string;
   at: Date;
   href?: string;
+  detailIsStatus?: boolean;
 };
 
 export type CommandCenterSnapshot = {
@@ -108,6 +109,7 @@ export async function loadDashboardChrome(tenantId: string) {
           kind: "appointment" as const,
           title: appointment.clientName,
           detail: appointment.service || appointment.status,
+          detailIsStatus: !appointment.service,
         }))
       : []),
     ...recentProposals.map((proposal) => ({
@@ -191,7 +193,8 @@ export async function loadCommandCenter(tenantId: string): Promise<CommandCenter
       id: `appt-${appointment.id}`,
       kind: "appointment" as const,
       title: appointment.clientName,
-      detail: appointment.service,
+      detail: appointment.service || appointment.status,
+      detailIsStatus: !appointment.service,
       at: appointment.startsAt,
       href: premium ? "/dashboard/programari" : undefined,
     })),

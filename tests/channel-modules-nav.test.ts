@@ -16,6 +16,9 @@ const COMMAND_CENTER_HREFS = [
   "/dashboard/clienti",
   "/dashboard/conversatii",
   "/dashboard/widget",
+  "/dashboard/integrations",
+  "/dashboard/billing",
+  "/dashboard/support",
 ];
 
 const PREMIUM_HREFS = [
