@@ -206,6 +206,7 @@ html:has(.dashboard-command-center) body {
   background: #05070d;
   color: #f4f7fb;
   color-scheme: dark;
+  overflow-x: hidden;
 }
 
 /* Portaled dialogs sit on <body>, outside .dashboard-command-center. */

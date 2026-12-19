@@ -48,24 +48,38 @@ export type CommandCenterSnapshot = {
 
 export async function loadDashboardChrome(tenantId: string) {
   const db = tenantDb(tenantId);
-  const [agent, tenant, newLeads, openConversations, pendingMarketing, recentLeads, recentProposals] = await Promise.all([
-    db.agentProfile.findFirst(),
-    basePrisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { subscriptionPlan: true, subscriptionStatus: true, name: true },
-    }),
-    db.lead.count({ where: { status: "new" } }),
-    db.conversation.count({ where: { status: "open", channel: { not: "dashboard" } } }),
-    db.contentProposal.count({ where: { status: "pending_approval" } }),
-    db.lead.findMany({ where: { status: "new" }, orderBy: { createdAt: "desc" }, take: 4 }),
-    db.contentProposal.findMany({ where: { status: "pending_approval" }, orderBy: { createdAt: "desc" }, take: 4 }),
-  ]);
+  const [agent, tenant, newLeads, openConversations, pendingMarketing, recentLeads, recentProposals, recentOpenConversations] =
+    await Promise.all([
+      db.agentProfile.findFirst(),
+      basePrisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { subscriptionPlan: true, subscriptionStatus: true, name: true },
+      }),
+      db.lead.count({ where: { status: "new" } }),
+      db.conversation.count({ where: { status: "open", channel: { not: "dashboard" } } }),
+      db.contentProposal.count({ where: { status: "pending_approval" } }),
+      db.lead.findMany({ where: { status: "new" }, orderBy: { createdAt: "desc" }, take: 4 }),
+      db.contentProposal.findMany({ where: { status: "pending_approval" }, orderBy: { createdAt: "desc" }, take: 4 }),
+      db.conversation.findMany({
+        where: { status: "open", channel: { not: "dashboard" } },
+        orderBy: { lastMessageAt: "desc" },
+        take: 4,
+        include: { visitor: true },
+      }),
+    ]);
   const timezone = agent?.timezone ?? "Europe/Bucharest";
   const start = startOfZonedDay(new Date(), timezone);
   const end = addZonedDays(start, 1, timezone);
-  const todayAppointments = await db.appointment.count({
-    where: { status: "booked", ...overlapsRange(start, end) },
-  });
+  const [todayAppointments, todayAgenda] = await Promise.all([
+    db.appointment.count({
+      where: { status: "booked", ...overlapsRange(start, end) },
+    }),
+    db.appointment.findMany({
+      where: { status: "booked", ...overlapsRange(start, end) },
+      orderBy: { startsAt: "asc" },
+      take: 4,
+    }),
+  ]);
   const premium = hasPremiumPlan(tenant?.subscriptionPlan ?? "");
   const activityCount = premium
     ? newLeads + openConversations + pendingMarketing + todayAppointments
@@ -73,10 +87,32 @@ export async function loadDashboardChrome(tenantId: string) {
 
   const activityItems = [
     ...(premium
-      ? recentLeads.map((lead) => ({ id: lead.id, title: lead.name, detail: lead.phone || lead.email }))
+      ? recentLeads.map((lead) => ({
+          id: `lead-${lead.id}`,
+          kind: "lead" as const,
+          title: lead.name,
+          detail: lead.phone || lead.email,
+        }))
+      : []),
+    ...(premium
+      ? recentOpenConversations.map((conversation) => ({
+          id: `conv-${conversation.id}`,
+          kind: "conversation" as const,
+          title: conversation.visitor.name || conversation.channel,
+          detail: conversation.status,
+        }))
+      : []),
+    ...(premium
+      ? todayAgenda.map((appointment) => ({
+          id: `appt-${appointment.id}`,
+          kind: "appointment" as const,
+          title: appointment.clientName,
+          detail: appointment.service || appointment.status,
+        }))
       : []),
     ...recentProposals.map((proposal) => ({
-      id: proposal.id,
+      id: `mkt-${proposal.id}`,
+      kind: "marketing" as const,
       title: proposal.title || proposal.channel,
       detail: proposal.status,
     })),

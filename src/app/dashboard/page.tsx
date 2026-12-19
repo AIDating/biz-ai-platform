@@ -40,7 +40,7 @@ async function Overview() {
           <Link href="/onboarding">{dict.dash.continueSetup}</Link>
         </Button>
       </section>
-      <CommandCenterCards copy={dict.dash} locale={locale} data={data} />
+      <CommandCenterCards copy={dict.dash} locale={locale} data={data} dict={dict} />
     </div>
   );
 }

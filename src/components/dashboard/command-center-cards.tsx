@@ -3,6 +3,7 @@ import { setLeadStatusAction } from "@/app/dashboard/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Dictionary } from "@/i18n/ro";
+import { localizeActivityDetail, localizeActivityKind, localizeActivityTitle } from "@/lib/activity-labels";
 import type { CommandCenterSnapshot } from "@/lib/command-center";
 import { formatStaySpan } from "@/lib/stay";
 import { formatWhen } from "@/lib/time";
@@ -11,10 +12,12 @@ export function CommandCenterCards({
   copy,
   locale,
   data,
+  dict,
 }: {
   copy: Dictionary["dash"];
   locale: "ro" | "en";
   data: CommandCenterSnapshot;
+  dict: Dictionary;
 }) {
   return (
     <div className="space-y-6">
@@ -162,15 +165,15 @@ export function CommandCenterCards({
             {data.recentActivity.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
                 <div>
-                  <p className="font-medium">{item.title}</p>
-                  <p className="text-sm text-muted-foreground">{item.detail}</p>
+                  <p className="font-medium">{localizeActivityTitle(item, dict)}</p>
+                  <p className="text-sm text-muted-foreground">{localizeActivityDetail(item, dict)}</p>
                 </div>
                 {item.href ? (
                   <Button asChild variant="ghost" size="sm">
                     <Link href={item.href}>{copy.openItem}</Link>
                   </Button>
                 ) : (
-                  <Badge>{item.kind}</Badge>
+                  <Badge>{localizeActivityKind(item.kind, dict)}</Badge>
                 )}
               </li>
             ))}

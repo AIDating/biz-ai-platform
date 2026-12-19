@@ -6,6 +6,7 @@ import { DashboardTopBar } from "@/components/dashboard/top-bar";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
+import { localizeActivityDetail, localizeActivityTitle } from "@/lib/activity-labels";
 import { loadDashboardChrome } from "@/lib/command-center";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
@@ -38,7 +39,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const adminHref = isPlatformAdmin(user) ? "/admin" : undefined;
 
   return (
-    <div className="dashboard-command-center min-h-screen overflow-x-hidden">
+    <div className="dashboard-command-center min-h-screen">
       <DashboardTopBar
         locale={locale}
         copy={{
@@ -67,7 +68,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
         status={chrome.status}
         agentEnabled={chrome.agentEnabled}
         activityCount={chrome.activityCount}
-        activityItems={chrome.activityItems}
+        activityItems={chrome.activityItems.map((item) => ({
+          id: item.id,
+          title: localizeActivityTitle(item, dict),
+          detail: localizeActivityDetail(item, dict),
+        }))}
         items={items}
         adminHref={adminHref}
       />

@@ -143,7 +143,7 @@ export function DashboardTopBar({
             {activityOpen ? (
               <div className="absolute right-0 mt-2 w-64 rounded-lg border border-white/12 bg-[#0a0f1d] p-3 text-sm shadow-[0_18px_50px_-28px_rgba(56,132,255,0.45)]">
                 <p className="font-medium text-white">{copy.notifications}</p>
-                {activityCount === 0 || activityItems.length === 0 ? (
+                {activityItems.length === 0 ? (
                   <p className="mt-1 text-[#9aa8c2]">{copy.notificationsEmpty}</p>
                 ) : (
                   <ul className="mt-2 space-y-2">
