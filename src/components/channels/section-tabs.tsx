@@ -34,7 +34,7 @@ export function SectionTabs({
                   "-mb-px block border-b-2 px-3 py-2.5 text-sm whitespace-nowrap transition-colors",
                   active
                     ? "border-[#e10600] font-medium text-foreground"
-                    : "border-transparent text-[#6d6d6d] hover:text-foreground",
+                    : "border-transparent text-muted-foreground hover:text-foreground",
                 )}
               >
                 {item.label}

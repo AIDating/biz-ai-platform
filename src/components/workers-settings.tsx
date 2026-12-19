@@ -232,8 +232,8 @@ function WorkerForm({
         <Label>{dict.workers.hours}</Label>
         <div className="mt-2 space-y-1.5">
           {hours.map((hour) => (
-            <div key={hour.dayOfWeek} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
-              <label className="flex items-center gap-2 text-sm">
+            <div key={hour.dayOfWeek} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1fr_auto_auto]">
+              <label className="col-span-2 flex items-center gap-2 text-sm sm:col-span-1">
                 <input
                   type="checkbox"
                   name={`day-${hour.dayOfWeek}-enabled`}

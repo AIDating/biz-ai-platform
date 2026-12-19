@@ -20,6 +20,12 @@
   --ring: #e10600;
   --radius: 0.5rem;
   --red: #e10600;
+  --cc-chart-grid: #ececec;
+  --cc-chart-axis: #e6e6e6;
+  --cc-chart-label: #6d6d6d;
+  --cc-chart-name: #111111;
+  --cc-chart-hover: #fafafa;
+  --cc-chart-dot: #ffffff;
 }
 
 @theme inline {
@@ -194,25 +200,26 @@ h2,
   }
 }
 
-/* Dashboard command center: scoped so /admin, /embed, /login, /signup stay light. */
+/* Dashboard Command Center — scoped so /admin, /embed, /login, /signup stay light. */
 html:has(.dashboard-command-center),
 html:has(.dashboard-command-center) body {
   background: #05070d;
-  color: #f5f7fb;
+  color: #f4f7fb;
+  color-scheme: dark;
 }
 
-.dashboard-command-center,
-.dashboard-command-portal {
+/* Portaled dialogs sit on <body>, outside .dashboard-command-center. */
+html:has(.dashboard-command-center) {
   --background: #05070d;
-  --foreground: #f5f7fb;
-  --card: rgba(10, 15, 29, 0.78);
-  --card-foreground: #f5f7fb;
-  --primary: #f5f7fb;
+  --foreground: #f4f7fb;
+  --card: rgba(10, 15, 29, 0.92);
+  --card-foreground: #f4f7fb;
+  --primary: #f4f7fb;
   --primary-foreground: #05070d;
   --secondary: rgba(255, 255, 255, 0.06);
-  --secondary-foreground: #f5f7fb;
+  --secondary-foreground: #f4f7fb;
   --muted: rgba(255, 255, 255, 0.06);
-  --muted-foreground: #c5cddd;
+  --muted-foreground: #9aa8c2;
   --accent: #e10600;
   --accent-foreground: #ffffff;
   --destructive: #e10600;
@@ -220,91 +227,147 @@ html:has(.dashboard-command-center) body {
   --border: rgba(255, 255, 255, 0.12);
   --input: rgba(255, 255, 255, 0.16);
   --ring: #e10600;
-  --glass: rgba(8, 12, 24, 0.62);
-  color: var(--foreground);
-}
-
-.dashboard-command-portal {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
+  --red: #e10600;
+  --cc-chart-grid: rgba(255, 255, 255, 0.12);
+  --cc-chart-axis: rgba(255, 255, 255, 0.2);
+  --cc-chart-label: #c5cddd;
+  --cc-chart-name: #f4f7fb;
+  --cc-chart-hover: rgba(255, 255, 255, 0.06);
+  --cc-chart-dot: #0a0f1d;
 }
 
 .dashboard-command-center {
-  position: relative;
-  isolation: isolate;
+  --background: #05070d;
+  --foreground: #f4f7fb;
+  --card: rgba(10, 15, 29, 0.72);
+  --card-foreground: #f4f7fb;
+  --primary: #f4f7fb;
+  --primary-foreground: #05070d;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f4f7fb;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #9aa8c2;
+  --accent: #e10600;
+  --accent-foreground: #ffffff;
+  --destructive: #e10600;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #e10600;
+  --red: #e10600;
+  --cc-navy: #0a0f1d;
+  --cc-glass: rgba(10, 15, 29, 0.72);
+  --cc-glow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 50px -28px rgba(56, 132, 255, 0.45);
+  --cc-chart-grid: rgba(255, 255, 255, 0.12);
+  --cc-chart-axis: rgba(255, 255, 255, 0.2);
+  --cc-chart-label: #c5cddd;
+  --cc-chart-name: #f4f7fb;
+  --cc-chart-hover: rgba(255, 255, 255, 0.06);
+  --cc-chart-dot: #0a0f1d;
   min-height: 100vh;
+  color: var(--foreground);
   background:
-    radial-gradient(1100px 640px at 82% 8%, rgba(36, 92, 180, 0.18), transparent 58%),
-    radial-gradient(820px 480px at 8% 0%, rgba(225, 6, 0, 0.1), transparent 52%),
+    radial-gradient(900px 480px at 88% -8%, rgba(56, 132, 255, 0.16), transparent 58%),
+    radial-gradient(720px 420px at 8% 0%, rgba(225, 6, 0, 0.1), transparent 52%),
     #05070d;
 }
 
 .dashboard-command-center ::selection {
-  background: rgba(225, 6, 0, 0.35);
+  background: rgba(225, 6, 0, 0.45);
+  color: #fff;
 }
 
-.dashboard-glass {
+.dashboard-command-center .cc-glass {
+  background: var(--cc-glass);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(180deg, rgba(16, 22, 38, 0.72), rgba(8, 12, 22, 0.78));
-  box-shadow:
-    0 0 0 1px rgba(70, 150, 255, 0.06),
-    0 24px 60px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--cc-glow);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
 
-.dashboard-command-center .bg-white:not([data-slot="switch-thumb"]),
+.dashboard-command-center .bg-white:not(.cc-keep-light),
 .dashboard-command-center .bg-card,
 .dashboard-command-center .bg-\[\#fafafa\],
-.dashboard-command-center .bg-\[\#f6f6f6\],
+.dashboard-command-center .bg-\[\#fff8f7\],
 .dashboard-command-center .bg-\[\#f4f4f4\] {
-  background-color: var(--card) !important;
-  color: var(--card-foreground);
-}
-
-.dashboard-command-center .bg-primary {
-  background-color: #e10600 !important;
-  color: #ffffff !important;
-}
-
-.dashboard-command-center .text-\[\#111\],
-.dashboard-command-center .text-\[\#111111\],
-.dashboard-command-center .text-foreground {
+  background-color: var(--cc-glass) !important;
   color: var(--foreground);
 }
 
-.dashboard-command-center .text-\[\#6d6d6d\],
-.dashboard-command-center .text-muted-foreground {
-  color: var(--muted-foreground);
+.dashboard-command-center .bg-card:not(:is(button, a, input, textarea, select)) {
+  box-shadow: var(--cc-glow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.dashboard-command-center :is(button, a, input, textarea, select):focus-visible,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #e10600;
+  outline-offset: 2px;
 }
 
 .dashboard-command-center .border-\[\#ececec\],
 .dashboard-command-center .border-\[\#dedede\],
-.dashboard-command-center .border-\[\#e6e6e6\],
-.dashboard-command-center .border-border {
-  border-color: var(--border);
+.dashboard-command-center .border-\[\#111\] {
+  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
-.dashboard-command-center input,
+.dashboard-command-center .text-\[\#111\],
+.dashboard-command-center .text-\[\#6d6d6d\] {
+  color: var(--muted-foreground) !important;
+}
+
+.dashboard-command-center [class~="text-[#e10600]"],
+html:has(.dashboard-command-center) [data-slot="dialog-content"] [class~="text-[#e10600]"] {
+  color: #ff8a84 !important;
+}
+
+.dashboard-command-center input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
 .dashboard-command-center textarea,
-.dashboard-command-center select {
-  color: var(--foreground);
+.dashboard-command-center select,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+html:has(.dashboard-command-center) [data-slot="dialog-content"] textarea,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] select {
   background-color: rgba(5, 7, 13, 0.72);
+  color: var(--foreground);
   border-color: var(--input);
 }
 
 .dashboard-command-center input::placeholder,
-.dashboard-command-center textarea::placeholder {
-  color: #9aa6bd;
+.dashboard-command-center textarea::placeholder,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] input::placeholder,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] textarea::placeholder {
+  color: var(--muted-foreground);
 }
 
-body:has(.dashboard-command-center) [data-slot="dialog-overlay"] {
-  background: rgba(5, 7, 13, 0.72);
+.dashboard-command-center select option,
+html:has(.dashboard-command-center) [data-slot="dialog-content"] select option {
+  background-color: #0a0f1d;
+  color: #f4f7fb;
 }
 
-body:has(.dashboard-command-center) [data-slot="dialog-content"] {
+.dashboard-command-center pre {
+  background: rgba(5, 7, 13, 0.8);
+  color: var(--foreground);
+}
+
+.dashboard-command-center table {
+  color: var(--foreground);
+}
+
+.dashboard-command-center thead {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--muted-foreground);
+}
+
+.dashboard-command-center iframe {
+  background-color: #ffffff;
+  color-scheme: light;
+}
+
+html:has(.dashboard-command-center) [data-slot="dialog-content"],
+html:has(.dashboard-command-center) [role="dialog"] {
   background: #0a0f1d;
-  color: #f5f7fb;
+  color: #f4f7fb;
   border-color: rgba(255, 255, 255, 0.12);
 }

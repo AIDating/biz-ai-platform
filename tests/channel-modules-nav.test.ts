@@ -16,10 +16,22 @@ const COMMAND_CENTER_HREFS = [
   "/dashboard/clienti",
   "/dashboard/conversatii",
   "/dashboard/widget",
+  "/dashboard/integrations",
+  "/dashboard/billing",
+  "/dashboard/support",
+];
+
+const PREMIUM_HREFS = [
+  "/dashboard/phone-ai",
+  "/dashboard/whatsapp",
+  "/dashboard/programari",
+  "/dashboard/clienti",
+  "/dashboard/conversatii",
+  "/dashboard/widget",
 ];
 
 describe("dashboard nav: WhatsApp and Phone AI", () => {
-  it("lists command-center items in the approved order (ro)", () => {
+  it("lists Command Center items in the approved order (ro)", () => {
     const items = buildDashboardNavItems(ro, "premium");
     expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
     expect(items.find((item) => item.href === "/dashboard/whatsapp")).toMatchObject({
@@ -30,14 +42,7 @@ describe("dashboard nav: WhatsApp and Phone AI", () => {
       label: "Apeluri AI",
       icon: "phoneAi",
     });
-    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([
-      "/dashboard/phone-ai",
-      "/dashboard/whatsapp",
-      "/dashboard/programari",
-      "/dashboard/clienti",
-      "/dashboard/conversatii",
-      "/dashboard/widget",
-    ]);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([]);
     expect(items.every((item) => !item.locked)).toBe(true);
   });
 
@@ -45,6 +50,13 @@ describe("dashboard nav: WhatsApp and Phone AI", () => {
     const items = buildDashboardNavItems(en, "premium");
     expect(items.find((item) => item.href === "/dashboard/phone-ai")?.label).toBe("AI Phone Calls");
     expect(items.find((item) => item.href === "/dashboard/whatsapp")?.label).toBe("WhatsApp");
+  });
+
+  it("keeps Premium items visible and locked on Business Store", () => {
+    const items = buildDashboardNavItems(en, "business");
+    expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
+    expect(items.filter((item) => item.locked).map((item) => item.href)).toEqual(PREMIUM_HREFS);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual(PREMIUM_HREFS);
   });
 });
 

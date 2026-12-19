@@ -11,7 +11,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:opacity-90",
         secondary: "bg-secondary text-secondary-foreground hover:bg-muted",
-        outline: "border border-border bg-card text-foreground hover:border-foreground",
+        outline: "border border-border bg-card hover:border-foreground",
         ghost: "hover:bg-secondary",
         destructive: "bg-destructive text-white hover:bg-[#c10500]",
         brass: "bg-[#e10600] text-white hover:bg-[#c10500]",

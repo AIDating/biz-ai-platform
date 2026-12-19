@@ -61,7 +61,7 @@ async function Thread({ params }: { params: Promise<{ id: string }> }) {
               <p className="mb-1 text-xs text-muted-foreground">
                 {mine ? dict.chat.you : dict.chat.desk} · {formatWhen(message.createdAt, timezone, locale)}
               </p>
-              <p className={mine ? "rounded-2xl bg-primary px-3 py-2 text-sm text-primary-foreground whitespace-pre-wrap" : "rounded-2xl border bg-white px-3 py-2 text-sm whitespace-pre-wrap"}>
+              <p className={mine ? "rounded-2xl bg-primary px-3 py-2 text-sm text-primary-foreground whitespace-pre-wrap" : "rounded-2xl border bg-muted px-3 py-2 text-sm whitespace-pre-wrap"}>
                 {message.content}
               </p>
             </div>

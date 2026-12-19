@@ -21,7 +21,7 @@ type VoiceOption = {
 };
 
 const selectClass =
-  "flex h-11 w-full rounded-md border border-input bg-white px-3 text-sm text-foreground outline-none focus-visible:border-[#e10600] focus-visible:ring-1 focus-visible:ring-[#e10600]";
+  "flex h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-[#e10600] focus-visible:ring-1 focus-visible:ring-[#e10600]";
 
 function fieldValue(id: string) {
   const el = document.getElementById(id);

@@ -5,14 +5,11 @@ export function LocaleSwitch({
   locale,
   label,
   prominent = false,
-  compact = false,
 }: {
   locale: Locale;
   label: string;
   /** Outlined header control. Text links stay the default everywhere else. */
   prominent?: boolean;
-  /** Tighter gap for the dashboard mobile top bar. */
-  compact?: boolean;
 }) {
   const classFor = (code: Locale) =>
     prominent
@@ -25,11 +22,7 @@ export function LocaleSwitch({
 
   return (
     <div
-      className={
-        prominent
-          ? "rl-locale-switch"
-          : `flex items-center ${compact ? "gap-2" : "gap-4"} text-[11px] font-medium tracking-[0.16em]`
-      }
+      className={prominent ? "rl-locale-switch" : "flex items-center gap-4 text-[11px] font-medium tracking-[0.16em]"}
       aria-label={label}
     >
       <form action={setLocale.bind(null, "en")}>

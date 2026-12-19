@@ -6,29 +6,20 @@ import { DashboardTopBar } from "@/components/dashboard/top-bar";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
-import { hasPremiumPlan, normalizePlan } from "@/lib/billing";
+import { localizeActivityDetail, localizeActivityTitle } from "@/lib/activity-labels";
 import { loadDashboardChrome } from "@/lib/command-center";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
 import { onboardingBlocksApp } from "@/lib/onboarding/skips";
-import { ownerQuickActionsForPlan } from "@/lib/owner-quick-actions";
-import { formatWhen } from "@/lib/time";
 
 export const instant = false;
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="dashboard-command-center min-h-screen" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#05070d]" />}>
       <Shell>{children}</Shell>
     </Suspense>
   );
-}
-
-function statusTone(status: string): "good" | "warn" | "bad" | "neutral" {
-  if (status === "active") return "good";
-  if (status === "trial") return "warn";
-  if (status === "suspended") return "bad";
-  return "neutral";
 }
 
 async function Shell({ children }: { children: React.ReactNode }) {
@@ -43,77 +34,80 @@ async function Shell({ children }: { children: React.ReactNode }) {
     getLocale(),
     loadDashboardChrome(user.tenantId),
   ]);
-  const plan = chrome.plan;
-  const items = buildDashboardNavItems(dict, plan);
   const mode = llmMode();
-  const planLabel =
-    normalizePlan(plan) === "premium" ? dict.admin.planPremium : dict.admin.planBusiness;
-  const statusLabel =
-    chrome.status === "active"
-      ? dict.admin.statusActive
-      : chrome.status === "trial"
-        ? dict.admin.statusTrial
-        : chrome.status === "suspended"
-          ? dict.admin.statusSuspended
-          : chrome.status || dict.dash.statusUnknown;
-  const activity = chrome.activity.map((item) => ({
-    id: item.id,
-    title: item.title,
-    detail: item.detail,
-    when: formatWhen(item.at, chrome.timezone, locale),
-    href: item.href,
-  }));
-  const quickActions = ownerQuickActionsForPlan(plan).map((action) => ({
-    id: action.id,
-    label: locale === "en" ? action.promptEn : action.promptRo,
-  }));
+  const items = buildDashboardNavItems(dict, chrome.plan);
+  const adminHref = isPlatformAdmin(user) ? "/admin" : undefined;
 
   return (
-    <div className="dashboard-command-center">
+    <div className="dashboard-command-center min-h-screen overflow-x-clip">
       <DashboardTopBar
-        dict={dict}
         locale={locale}
-        businessName={user.tenantName || chrome.businessName}
-        ownerName={user.name}
-        planLabel={planLabel}
-        statusLabel={statusLabel}
-        statusTone={statusTone(chrome.status)}
+        copy={{
+          localeLabel: dict.localeLabel,
+          logout: dict.nav.logout,
+          openMenu: dict.nav.openMenu,
+          closeMenu: dict.nav.closeMenu,
+          coreGroup: dict.nav.coreGroup,
+          premiumGroup: dict.nav.premiumGroup,
+          accountGroup: dict.nav.accountGroup,
+          locked: dict.nav.locked,
+          adminOpen: dict.admin.open,
+          agentOn: dict.dash.agentToggleOn,
+          agentOff: dict.dash.agentToggleOff,
+          notifications: dict.dash.notifications,
+          notificationsEmpty: dict.dash.notificationsEmpty,
+          profile: dict.dash.profile,
+          planLabel: dict.dash.planLabel,
+          statusActive: dict.dash.statusActive,
+          statusTrial: dict.dash.statusTrial,
+          statusSuspended: dict.dash.statusSuspended,
+        }}
+        tenantName={user.tenantName || chrome.tenantName}
+        userName={user.name}
+        userEmail={user.email}
+        plan={chrome.plan}
+        status={chrome.status}
         agentEnabled={chrome.agentEnabled}
-        notificationCount={chrome.notificationCount}
-        activity={activity}
+        activityCount={chrome.activityCount}
+        activityItems={chrome.activityItems.map((item) => ({
+          id: item.id,
+          title: localizeActivityTitle(item, dict),
+          detail: localizeActivityDetail(item, dict),
+        }))}
         items={items}
-        adminHref={isPlatformAdmin(user) ? "/admin" : undefined}
+        adminHref={adminHref}
       />
-      <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <aside className="hidden border-r border-white/10 lg:block lg:min-h-[calc(100vh-4.5rem)]">
-          <div className="sticky top-[4.5rem] px-3 py-5">
+      <div className="lg:grid lg:grid-cols-[19rem_1fr]">
+        <aside className="hidden border-r border-white/10 lg:sticky lg:top-16 lg:flex lg:h-[calc(100vh-15rem)] lg:flex-col lg:overflow-y-auto">
+          <div className="flex flex-col px-3 py-6">
             <DashboardNav
               items={items}
-              coreLabel={dict.dash.navCore}
-              premiumLabel={dict.dash.navPremium}
-              lockedLabel={dict.dash.locked}
+              coreLabel={dict.nav.coreGroup}
+              premiumLabel={dict.nav.premiumGroup}
+              accountLabel={dict.nav.accountGroup}
+              lockedLabel={dict.nav.locked}
             />
           </div>
         </aside>
         <div className="min-w-0">
-          <div className="px-4 py-8 pb-44 sm:px-8 sm:pb-44">
+          <div className="px-4 py-8 pb-36 sm:px-8 sm:pb-40">
             {mode.id === "mock" ? (
               <p className="mb-6 border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{dict.dash.mockBanner}</p>
             ) : (
-              <p className="mb-6 border-l-2 border-white/30 px-4 py-1 text-sm">
+              <p className="mb-6 border-l-2 border-white/40 px-4 py-1 text-sm">
                 {dict.dash.liveBanner.replaceAll("{model}", mode.model)}
               </p>
             )}
             {children}
           </div>
+          <DashboardOwnerChat
+            copy={dict.ownerChat}
+            locale={locale}
+            plan={chrome.plan}
+            hasPremiumServices={chrome.premium}
+          />
         </div>
       </div>
-      <DashboardOwnerChat
-        copy={dict.ownerChat}
-        locale={locale}
-        hasPremiumServices={hasPremiumPlan(plan)}
-        quickActions={quickActions}
-      />
     </div>
   );
 }

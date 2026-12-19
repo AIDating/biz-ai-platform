@@ -1,26 +1,30 @@
 "use client";
 
+import type { OwnerQuickPrompt } from "@/lib/owner-quick-prompts";
+
 export function AiCommandBar({
-  actions,
+  prompts,
+  label,
   disabled,
   onPick,
 }: {
-  actions: { id: string; label: string }[];
+  prompts: OwnerQuickPrompt[];
+  label: string;
   disabled?: boolean;
-  onPick: (label: string) => void;
+  onPick: (message: string) => void;
 }) {
-  if (actions.length === 0) return null;
+  if (prompts.length === 0) return null;
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1">
-      {actions.map((action) => (
+    <div className="flex flex-wrap items-center gap-2" aria-label={label}>
+      {prompts.map((prompt) => (
         <button
-          key={action.id}
+          key={prompt.id}
           type="button"
           disabled={disabled}
-          onClick={() => onPick(action.label)}
-          className="shrink-0 rounded-full border border-white/12 bg-white/5 px-3 py-1 text-xs text-foreground hover:border-[#e10600]/50 disabled:opacity-50"
+          onClick={() => onPick(prompt.message)}
+          className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-[11px] font-medium tracking-wide text-[#e8edf7] uppercase hover:border-[#e10600] hover:text-white disabled:opacity-50"
         >
-          {action.label}
+          {prompt.label}
         </button>
       ))}
     </div>

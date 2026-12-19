@@ -19,6 +19,9 @@ const BUSINESS_STORE_HREFS = [
   "/dashboard/ai-studio",
   "/dashboard/marketing",
   "/dashboard/analytics",
+  "/dashboard/integrations",
+  "/dashboard/billing",
+  "/dashboard/support",
 ];
 
 const COMMAND_CENTER_HREFS = [
@@ -33,16 +36,12 @@ const COMMAND_CENTER_HREFS = [
   "/dashboard/clienti",
   "/dashboard/conversatii",
   "/dashboard/widget",
+  "/dashboard/integrations",
+  "/dashboard/billing",
+  "/dashboard/support",
 ];
 
-const PREMIUM_NAV_HREFS = [
-  "/dashboard/phone-ai",
-  "/dashboard/whatsapp",
-  "/dashboard/programari",
-  "/dashboard/clienti",
-  "/dashboard/conversatii",
-  "/dashboard/widget",
-];
+const PREMIUM_SERVICES_HREFS = COMMAND_CENTER_HREFS;
 
 const PREMIUM_ONLY_HREFS = [
   "/dashboard/clienti",
@@ -109,29 +108,26 @@ describe("dashboard nav per plan", () => {
   it.each([
     ["ro", ro],
     ["en", en],
-  ] as const)("Business Store sees all eleven entries, with Premium items locked (%s)", (_locale, dict) => {
+  ] as const)("Business Store sees all fourteen entries, with Premium items locked and badged (%s)", (_locale, dict) => {
     for (const plan of ["business", "start"]) {
       const items = buildDashboardNavItems(dict, plan);
       expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
-      expect(items.filter((item) => item.locked).map((item) => item.href)).toEqual(PREMIUM_NAV_HREFS);
-      expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual(PREMIUM_NAV_HREFS);
+      expect(items.filter((item) => !item.locked).map((item) => item.href)).toEqual(BUSINESS_STORE_HREFS);
       expect(items.filter((item) => item.locked).every((item) => item.badge === dict.nav.premium)).toBe(true);
-      expect(items.filter((item) => !item.locked).every((item) => !item.badge)).toBe(true);
     }
   });
 
   it.each([
     ["ro", ro],
     ["en", en],
-  ] as const)("Premium Services sees all eleven entries unlocked, badge only on Premium ones (%s)", (_locale, dict) => {
+  ] as const)("Premium Services sees all fourteen entries, badge only on Premium Services-only ones (%s)", (_locale, dict) => {
     const items = buildDashboardNavItems(dict, "premium");
-    expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
+    expect(items.map((item) => item.href)).toEqual(PREMIUM_SERVICES_HREFS);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([]);
     expect(items.every((item) => !item.locked)).toBe(true);
-    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual(PREMIUM_NAV_HREFS);
-    expect(items.every((item) => !item.badge || item.badge === dict.nav.premium)).toBe(true);
   });
 
-  it("uses the expected labels for the command-center menu in RO and EN", () => {
+  it("uses the expected labels for the Command Center menu in RO and EN", () => {
     expect(buildDashboardNavItems(ro, "business").map((item) => item.label)).toEqual([
       "Prezentare",
       "Agent AI",
@@ -143,7 +139,10 @@ describe("dashboard nav per plan", () => {
       "Programări",
       "CRM Clienți",
       "Conversații",
-      "Website Widget",
+      "Widget website",
+      "Integrări",
+      "Facturare și facturi",
+      "Suport",
     ]);
     expect(buildDashboardNavItems(en, "business").map((item) => item.label)).toEqual([
       "Overview",
@@ -154,9 +153,12 @@ describe("dashboard nav per plan", () => {
       "AI Phone Calls",
       "WhatsApp",
       "Bookings & Appointments",
-      "CRM Clients",
+      "CRM Customers",
       "Conversations",
       "Website Widget",
+      "Integrations",
+      "Billing & Invoices",
+      "Support",
     ]);
   });
 });
@@ -183,6 +185,9 @@ describe("route gating per plan", () => {
   it("does not treat look-alike paths as gated", () => {
     expect(planAllowsDashboardPath("business", "/dashboard/agenti")).toBe(true);
     expect(planAllowsDashboardPath("business", "/dashboard/widgetx")).toBe(true);
+    expect(planAllowsDashboardPath("business", "/dashboard/integrations")).toBe(true);
+    expect(planAllowsDashboardPath("business", "/dashboard/billing")).toBe(true);
+    expect(planAllowsDashboardPath("business", "/dashboard/support")).toBe(true);
   });
 });
 

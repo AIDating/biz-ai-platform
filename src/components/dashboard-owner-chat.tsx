@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, MessageSquare } from "lucide-react";
 import { AiCommandBar } from "@/components/dashboard/ai-command-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Dictionary } from "@/i18n/ro";
+import { ownerQuickPrompts } from "@/lib/owner-quick-prompts";
 
 type Message = { id: string; role: string; content: string; createdAt: string };
 type ActionBadge = { summary: string; href?: string; ok: boolean };
@@ -15,13 +16,13 @@ type ActionBadge = { summary: string; href?: string; ok: boolean };
 export function DashboardOwnerChat({
   copy,
   locale,
+  plan = "premium",
   hasPremiumServices = true,
-  quickActions = [],
 }: {
   copy: Dictionary["ownerChat"];
   locale: "ro" | "en";
+  plan?: string;
   hasPremiumServices?: boolean;
-  quickActions?: { id: string; label: string }[];
 }) {
   const router = useRouter();
   const scroller = useRef<HTMLDivElement>(null);
@@ -33,6 +34,7 @@ export function DashboardOwnerChat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [actions, setActions] = useState<ActionBadge[]>([]);
   const [businessName, setBusinessName] = useState("");
+  const prompts = ownerQuickPrompts(plan, locale);
 
   useEffect(() => {
     void fetch("/api/dashboard/owner-chat")
@@ -80,13 +82,13 @@ export function DashboardOwnerChat({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
-      <div className="pointer-events-auto border-t border-white/10 bg-[#05070d]/92 shadow-[0_-18px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+      <div className="pointer-events-auto border-t border-white/10 bg-[#05070d]/92 shadow-[0_-18px_50px_-28px_rgba(56,132,255,0.45)] backdrop-blur-xl">
         {open ? (
           <div className="mx-auto flex h-[min(52vh,28rem)] max-w-5xl flex-col">
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2 sm:px-6">
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold tracking-[0.18em] text-[#E10600] uppercase">{copy.kicker}</p>
-                <p className="truncate text-sm font-medium">
+                <p className="truncate text-sm font-medium text-white">
                   {copy.title}
                   {businessName ? ` · ${businessName}` : ""}
                 </p>
@@ -110,8 +112,8 @@ export function DashboardOwnerChat({
                     <div
                       className={
                         mine
-                          ? "max-w-[90%] rounded-2xl bg-[#e10600] px-3 py-2 text-sm text-white"
-                          : "dashboard-glass max-w-[90%] rounded-2xl px-3 py-2 text-sm"
+                          ? "max-w-[90%] bg-[#e10600] px-3 py-2 text-sm text-white"
+                          : "max-w-[90%] border border-white/12 bg-white/5 px-3 py-2 text-sm text-white"
                       }
                     >
                       <p className="mb-1 text-[10px] tracking-wide uppercase opacity-70">
@@ -129,14 +131,14 @@ export function DashboardOwnerChat({
                       <Link
                         key={`${action.summary}-${index}`}
                         href={action.href}
-                        className="inline-flex items-center rounded-full border border-[#E10600] px-2 py-1 text-[11px] font-medium text-[#E10600]"
+                        className="inline-flex items-center border border-[#E10600] px-2 py-1 text-[11px] font-medium text-[#E10600]"
                       >
                         {action.summary}
                       </Link>
                     ) : (
                       <span
                         key={`${action.summary}-${index}`}
-                        className="inline-flex items-center rounded-full border border-white/12 px-2 py-1 text-[11px] text-muted-foreground"
+                        className="inline-flex items-center border border-white/12 px-2 py-1 text-[11px] text-muted-foreground"
                       >
                         {action.summary}
                       </span>
@@ -148,16 +150,18 @@ export function DashboardOwnerChat({
           </div>
         ) : null}
 
-        <div className="mx-auto max-w-5xl space-y-2 px-4 pt-3 sm:px-6">
+        <div className={`mx-auto max-w-5xl space-y-2 px-4 pt-3 sm:px-6 ${open ? "" : "hidden sm:block"}`}>
           <AiCommandBar
-            actions={quickActions}
+            prompts={prompts}
+            label={copy.promptsLabel}
             disabled={pending}
-            onPick={(label) => {
-              setText(label);
-              void send(label);
+            onPick={(message) => {
+              setText(message);
+              void send(message);
             }}
           />
         </div>
+
         <form
           className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3 sm:px-6"
           onSubmit={(event) => {
@@ -167,12 +171,12 @@ export function DashboardOwnerChat({
         >
           <button
             type="button"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/12 text-foreground"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center border border-white/15 text-white"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
             aria-label={open ? copy.collapse : copy.expand}
           >
-            {open ? <ChevronDown className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+            {open ? <ChevronDown className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
           </button>
           <Input
             value={text}

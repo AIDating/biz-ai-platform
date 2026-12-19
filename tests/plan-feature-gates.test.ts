@@ -5,12 +5,13 @@ import {
   PLAN_NOT_INCLUDED,
   PREMIUM_SERVICES_OWNER_TOOLS,
   VISITOR_BOOKING_TOOLS,
+  planAllowsDashboardPath,
   planAllowsOwnerTool,
   planAllowsPublicWidget,
   planAllowsVisitorBookingTool,
   publicWidgetPlanError,
 } from "@/lib/billing";
-import { ownerQuickActionsForPlan } from "@/lib/owner-quick-actions";
+import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { buildSystemPrompt } from "@/lib/prompt";
 import { buildOwnerSystemPrompt } from "@/lib/owner-prompt";
 import { isPremiumServicesOwnerIntent } from "@/lib/owner-llm";
@@ -59,21 +60,6 @@ describe("owner chat tool gates", () => {
         expect(planAllowsOwnerTool(plan, name), `${plan} ${name}`).toBe(true);
       }
     }
-  });
-
-  it("offers only plan-allowed owner tools as command-center quick actions", () => {
-    const store = ownerQuickActionsForPlan("business").map((action) => action.tool);
-    const premium = ownerQuickActionsForPlan("premium").map((action) => action.tool);
-    expect(store).toEqual(["list_services", "list_marketing", "get_agent_profile"]);
-    expect(store.some((name) => (PREMIUM_SERVICES_OWNER_TOOLS as readonly string[]).includes(name))).toBe(false);
-    expect(premium).toEqual([
-      "list_services",
-      "list_marketing",
-      "get_agent_profile",
-      "list_appointments",
-      "list_conversations",
-      "list_customers",
-    ]);
   });
 
   it("allows every owner tool on Premium Services", () => {
@@ -128,6 +114,26 @@ describe("owner chat tool gates", () => {
     expect(store).not.toContain("list_free_slots");
     expect(premium).toContain("list_free_slots");
     expect(premium).not.toContain("RedLine Business Store");
+  });
+});
+
+describe("locked Premium nav items keep server-side path gates", () => {
+  it("shows Premium sections in the Business Store menu while planAllowsDashboardPath still blocks them", () => {
+    const items = buildDashboardNavItems(en, "business");
+    const locked = items.filter((item) => item.locked).map((item) => item.href);
+    expect(locked).toEqual([
+      "/dashboard/phone-ai",
+      "/dashboard/whatsapp",
+      "/dashboard/programari",
+      "/dashboard/clienti",
+      "/dashboard/conversatii",
+      "/dashboard/widget",
+    ]);
+    for (const href of locked) {
+      expect(planAllowsDashboardPath("business", href)).toBe(false);
+      expect(planAllowsDashboardPath("start", href)).toBe(false);
+      expect(planAllowsDashboardPath("premium", href)).toBe(true);
+    }
   });
 });
 
