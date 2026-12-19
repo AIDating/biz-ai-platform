@@ -179,6 +179,9 @@ export const ro = {
     rate: "Prea multe încercări. Așteptați un minut.",
     demoTitle: "Conturi demo",
     working: "Se verifică…",
+    accountDeletedTitle: "Cont șters",
+    accountDeletedBody:
+      "Contul a fost șters și abonamentul a fost anulat. Nu vor mai exista taxe viitoare.",
   },
   dash: {
     hello: "Bună, {name}",
@@ -1552,6 +1555,24 @@ export const ro = {
     invoicesEmpty: "Nu există plăți de abonament salvate pentru această afacere.",
     invoicesNote:
       "Rândurile de factură apar aici doar după ce sunt salvate în platformă. Pagina aceasta nu generează PDF-uri și nu trimite facturi.",
+    dangerKicker: "Zonă periculoasă",
+    dangerTitle: "Ștergere cont și anulare abonament",
+    dangerAnytime: "Puteți anula și șterge acest cont în orice moment.",
+    dangerBillingStopped:
+      "Abonamentul se oprește imediat. După ștergere nu veți mai fi facturat.",
+    dangerDataDeleted:
+      "Toate datele afacerii sunt șterse definitiv, inclusiv agentul AI, conversațiile, programările, clienții potențiali, integrările și înregistrările de facturare. Veți fi deconectat imediat.",
+    dangerTrigger: "Ștergere cont și anulare abonament",
+    dangerPassword: "Parola curentă",
+    dangerConfirmCheckbox:
+      "Înțeleg că această acțiune șterge definitiv contul și oprește imediat orice facturare viitoare.",
+    dangerCancel: "Anulează",
+    dangerConfirm: "Confirmă ștergerea",
+    dangerWorking: "Se șterge contul…",
+    dangerInvalidPassword: "Parola curentă este incorectă. Contul nu a fost șters.",
+    dangerBillingFailed:
+      "Facturarea nu a putut fi anulată, așa că am păstrat contul. Contul nu a fost șters și facturarea nu a rămas activă pe un cont închis.",
+    dangerFailed: "Contul nu a putut fi șters. Încercați din nou.",
   },
   supportHub: {
     kicker: "Cont",

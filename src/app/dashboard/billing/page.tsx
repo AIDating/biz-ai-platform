@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { DeleteAccountSection } from "@/components/dashboard/delete-account-section";
 import { Badge } from "@/components/ui/badge";
 import { getDictionary, getLocale } from "@/i18n";
 import type { Dictionary } from "@/i18n/ro";
+import { canSelfDeleteAccount } from "@/lib/account-deletion";
 import { requireUser } from "@/lib/auth";
 import { formatGbp, normalizePlan } from "@/lib/billing";
 import { loadBillingHub } from "@/lib/billing-hub";
@@ -91,6 +93,27 @@ async function BillingHub() {
         )}
         <p className="mt-4 text-sm text-muted-foreground">{copy.invoicesNote}</p>
       </section>
+
+      {canSelfDeleteAccount(user) ? (
+        <DeleteAccountSection
+          copy={{
+            kicker: copy.dangerKicker,
+            title: copy.dangerTitle,
+            anytime: copy.dangerAnytime,
+            billingStopped: copy.dangerBillingStopped,
+            dataDeleted: copy.dangerDataDeleted,
+            trigger: copy.dangerTrigger,
+            password: copy.dangerPassword,
+            confirmCheckbox: copy.dangerConfirmCheckbox,
+            cancel: copy.dangerCancel,
+            confirm: copy.dangerConfirm,
+            working: copy.dangerWorking,
+            invalidPassword: copy.dangerInvalidPassword,
+            billingFailed: copy.dangerBillingFailed,
+            failed: copy.dangerFailed,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

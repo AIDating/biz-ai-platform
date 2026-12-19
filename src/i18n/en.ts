@@ -180,6 +180,9 @@ export const en: Dictionary = {
     rate: "Too many attempts. Wait a minute.",
     demoTitle: "Demo accounts",
     working: "Checking…",
+    accountDeletedTitle: "Account deleted",
+    accountDeletedBody:
+      "Your account was deleted and the subscription was cancelled. No future charges will occur.",
   },
   dash: {
     hello: "Hello, {name}",
@@ -1552,6 +1555,24 @@ export const en: Dictionary = {
     invoicesEmpty: "No subscription payments are stored for this business.",
     invoicesNote:
       "Invoice rows appear here only after they are saved in the platform. This page does not generate PDFs or send invoices.",
+    dangerKicker: "Danger zone",
+    dangerTitle: "Delete account & cancel subscription",
+    dangerAnytime: "You can cancel and delete this account at any time.",
+    dangerBillingStopped:
+      "Your subscription stops immediately. After deletion you will not be billed again.",
+    dangerDataDeleted:
+      "All business data is permanently deleted, including the AI agent, conversations, bookings, leads, integrations, and billing records. You are logged out immediately.",
+    dangerTrigger: "Delete account & cancel subscription",
+    dangerPassword: "Current password",
+    dangerConfirmCheckbox:
+      "I understand this permanently deletes the account and immediately stops all future billing.",
+    dangerCancel: "Cancel",
+    dangerConfirm: "Confirm delete",
+    dangerWorking: "Deleting account…",
+    dangerInvalidPassword: "The current password is incorrect. The account was not deleted.",
+    dangerBillingFailed:
+      "Billing could not be cancelled, so the account was kept. You have not been deleted and billing was not left running on a closed account.",
+    dangerFailed: "The account could not be deleted. Try again.",
   },
   supportHub: {
     kicker: "Account",
