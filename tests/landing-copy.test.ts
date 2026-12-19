@@ -124,6 +124,47 @@ describe("homepage copy", () => {
     expect(homepage).not.toContain("£200");
   });
 
+  it("keeps the compact language switch in the mobile header beside the menu button", () => {
+    const nav = readFileSync(path.join(process.cwd(), "src/components/homepage/homepage-nav.tsx"), "utf8");
+    const css = readFileSync(path.join(process.cwd(), "src/app/homepage.css"), "utf8");
+    const header = nav.slice(nav.indexOf("<header"), nav.indexOf("</header>"));
+    const drawer = nav.slice(nav.indexOf("rl-mobile-panel"));
+    expect(header).toContain('className="rl-locale"');
+    expect(header).toContain("LocaleSwitch");
+    expect(header).toContain("rl-menu-btn");
+    expect(nav.match(/<LocaleSwitch/g)).toHaveLength(1);
+    expect(drawer).not.toContain("LocaleSwitch");
+    expect(nav).not.toContain("rl-mobile-locale");
+    expect(css).not.toContain(".rl-mobile-locale");
+    expect(css).not.toMatch(/\.rl-header-actions \.rl-locale\s*\{\s*display:\s*none/);
+    expect(css).toContain(".rl-header-actions .rl-locale");
+  });
+
+  it("draws the RedLine wordmark with a tapered red swoosh over RedL", () => {
+    const nav = readFileSync(path.join(process.cwd(), "src/components/homepage/homepage-nav.tsx"), "utf8");
+    const css = readFileSync(path.join(process.cwd(), "src/app/homepage.css"), "utf8");
+    expect(nav).toContain('className="rl-logo-swoosh"');
+    expect(nav).toContain('viewBox="0 0 120 18"');
+    expect(nav).toContain('fill="#e10600"');
+    expect(nav).not.toContain("rl-logo-arc");
+    expect(css).toContain(".rl-logo-swoosh");
+    expect(css).toContain("width: 66%");
+    expect(css).toContain("letter-spacing: -0.03em");
+    expect(css).toContain("color: #e10600");
+    expect(css).toContain("color: #ffffff");
+    expect(css).not.toContain(".rl-logo-arc");
+  });
+
+  it("rotates the night-Earth globe at a visible cinematic pace with a lighter pixel budget", () => {
+    const globe = readFileSync(path.join(process.cwd(), "src/components/homepage/earth-globe.tsx"), "utf8");
+    expect(globe).toContain("(Math.PI * 2) / 50000");
+    expect(globe).not.toContain("(Math.PI * 2) / 180000");
+    expect(globe).toContain("window.innerWidth < 760 ? 280 : 420");
+    expect(globe).toContain("baseLon");
+    expect(globe).toContain("visibilitychange");
+    expect(globe).toContain("prefers-reduced-motion");
+  });
+
   it("defaults the document language to English until a locale cookie is set", async () => {
     const { localeFromCookie } = await import("@/i18n/locale");
     const layout = readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
