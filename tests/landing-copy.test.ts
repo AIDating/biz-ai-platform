@@ -50,7 +50,8 @@ describe("homepage copy", () => {
       "AI phone calls (Twilio & ElevenLabs)",
       "WhatsApp automation",
       "Automated bookings & appointments",
-      "Customers CRM, conversations & website chat widget",
+      "Client website integration & booking capture",
+      "Customers CRM, conversations & website widget",
     ]);
     expect(ro.homepage.businessFeatures).toEqual([
       "AI Studio (creare conținut vizual și video)",
@@ -63,7 +64,8 @@ describe("homepage copy", () => {
       "Apeluri telefonice AI (Twilio și ElevenLabs)",
       "Automatizare WhatsApp",
       "Programări și rezervări automate",
-      "CRM Clienți, conversații și widget de chat pe site",
+      "Interconectare cu website-ul clientului și preluare programări",
+      "CRM Clienți, conversații și widget pe site",
     ]);
     expect(en.homepage.features.map((feature) => feature.title)).toEqual([
       "AI Calls (Twilio)",
