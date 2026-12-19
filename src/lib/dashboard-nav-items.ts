@@ -14,53 +14,44 @@ export type DashboardNavIcon =
   | "whatsapp"
   | "phoneAi";
 
+export type DashboardNavGroup = "core" | "premium";
+
 export type DashboardNavItem = {
   href: string;
   label: string;
   icon: DashboardNavIcon;
+  group: DashboardNavGroup;
   badge?: string;
+  locked?: boolean;
 };
 
-/** All left sidebar entries, in display order. WhatsApp and Phone AI come after the earlier nine. */
+/** All left sidebar entries, in the approved command-center order. */
 export function allDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
   return [
-    { href: "/dashboard", label: dict.nav.overview, icon: "overview" },
-    { href: "/dashboard/clienti", label: dict.nav.customers, icon: "customers" },
-    { href: "/dashboard/conversatii", label: dict.nav.conversations, icon: "conversations" },
-    { href: "/dashboard/programari", label: dict.nav.appointments, icon: "appointments" },
-    { href: "/dashboard/agent", label: dict.nav.agent, icon: "agent" },
-    { href: "/dashboard/widget", label: dict.nav.widget, icon: "widget" },
-    {
-      href: "/dashboard/marketing",
-      label: dict.nav.marketing,
-      icon: "marketing",
-    },
-    {
-      href: "/dashboard/analytics",
-      label: dict.nav.analytics,
-      icon: "analytics",
-    },
-    {
-      href: "/dashboard/ai-studio",
-      label: dict.nav.aiStudio,
-      icon: "aiStudio",
-    },
-    { href: "/dashboard/whatsapp", label: dict.nav.whatsapp, icon: "whatsapp" },
-    { href: "/dashboard/phone-ai", label: dict.nav.phoneAi, icon: "phoneAi" },
+    { href: "/dashboard", label: dict.nav.overview, icon: "overview", group: "core" },
+    { href: "/dashboard/agent", label: dict.nav.aiAgent, icon: "agent", group: "core" },
+    { href: "/dashboard/ai-studio", label: dict.nav.aiStudio, icon: "aiStudio", group: "core" },
+    { href: "/dashboard/marketing", label: dict.nav.advertising, icon: "marketing", group: "core" },
+    { href: "/dashboard/analytics", label: dict.nav.analytics, icon: "analytics", group: "core" },
+    { href: "/dashboard/phone-ai", label: dict.nav.aiPhoneCalls, icon: "phoneAi", group: "premium" },
+    { href: "/dashboard/whatsapp", label: dict.nav.whatsapp, icon: "whatsapp", group: "premium" },
+    { href: "/dashboard/programari", label: dict.nav.bookings, icon: "appointments", group: "premium" },
+    { href: "/dashboard/clienti", label: dict.nav.crm, icon: "customers", group: "premium" },
+    { href: "/dashboard/conversatii", label: dict.nav.conversations, icon: "conversations", group: "premium" },
+    { href: "/dashboard/widget", label: dict.nav.websiteWidget, icon: "widget", group: "premium" },
   ];
 }
 
 /**
  * Sidebar entries for a tenant on the stored `plan`.
- * Business Store (and legacy Start): Prezentare, Agent, Marketing, Analitică, AI Studio.
- * Premium Services: all entries; Premium Services-only entries carry the Premium Services badge.
+ * Business Store (and legacy Start): core items unlocked; Premium items stay visible with a lock.
+ * Premium Services: all entries unlocked. Server-side PREMIUM_SERVICES_PATHS gating is unchanged.
  */
 export function buildDashboardNavItems(dict: Dictionary, plan: string): DashboardNavItem[] {
-  const all = allDashboardNavItems(dict);
-  if (normalizePlan(plan) === "premium") {
-    return all.map((item) =>
-      isPremiumServicesPath(item.href) ? { ...item, badge: dict.nav.premiumServices } : item,
-    );
-  }
-  return all.filter((item) => !isPremiumServicesPath(item.href));
+  const premium = normalizePlan(plan) === "premium";
+  return allDashboardNavItems(dict).map((item) => {
+    if (!isPremiumServicesPath(item.href)) return item;
+    if (premium) return { ...item, badge: dict.nav.premium };
+    return { ...item, badge: dict.nav.premium, locked: true };
+  });
 }

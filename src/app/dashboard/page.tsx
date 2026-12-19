@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { setLeadStatusAction } from "@/app/dashboard/actions";
-import { Badge } from "@/components/ui/badge";
+import {
+  CommandCenterAppointments,
+  CommandCenterChannels,
+  CommandCenterKpi,
+  CommandCenterLeads,
+} from "@/components/dashboard/command-center-cards";
 import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
-import { tenantHasPremiumServices } from "@/lib/plan-access";
-import { tenantDb } from "@/lib/tenant-db";
-import { formatStaySpan, overlapsRange } from "@/lib/stay";
-import { addZonedDays, formatWhen, startOfZonedDay } from "@/lib/time";
+import { loadCommandCenter } from "@/lib/command-center";
+import { formatStaySpan } from "@/lib/stay";
+import { formatWhen } from "@/lib/time";
 
 export const instant = false;
 
@@ -22,113 +25,85 @@ export default function OverviewPage() {
 
 async function Overview() {
   const user = await requireUser();
-  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
-  const db = tenantDb(user.tenantId);
-  const [agent, servicesPlan] = await Promise.all([
-    tenantDb(user.tenantId).agentProfile.findFirst(),
-    tenantHasPremiumServices(user.tenantId),
-  ]);
-  const timezone = agent?.timezone ?? "Europe/Bucharest";
-  const start = startOfZonedDay(new Date(), timezone);
-  const end = addZonedDays(start, 1, timezone);
-  const [newLeads, todayCount, conversations, leads, appointments] = await Promise.all([
-    db.lead.count({ where: { status: "new" } }),
-    db.appointment.count({ where: { status: "booked", ...overlapsRange(start, end) } }),
-    db.conversation.count(),
-    db.lead.findMany({ where: { status: "new" }, orderBy: { createdAt: "desc" }, take: 5 }),
-    db.appointment.findMany({
-      where: { status: "booked", ...overlapsRange(start, end) },
-      orderBy: { startsAt: "asc" },
-    }),
+  const [dict, locale, data] = await Promise.all([
+    getDictionary(),
+    getLocale(),
+    loadCommandCenter(user.tenantId),
   ]);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-4xl">{dict.dash.hello.replaceAll("{name}", user.name.split(" ")[0] ?? user.name)}</h1>
-        <p className="mt-2 text-muted-foreground">{agent?.enabled ? dict.dash.agentOn : dict.dash.agentOff}</p>
+        <p className="text-[11px] font-semibold tracking-[0.2em] text-[#e10600] uppercase">{dict.dash.commandKicker}</p>
+        <h1 className="mt-2 font-display text-4xl">{dict.dash.hello.replaceAll("{name}", user.name.split(" ")[0] ?? user.name)}</h1>
+        <p className="mt-2 text-muted-foreground">{data.agentEnabled ? dict.dash.agentOn : dict.dash.agentOff}</p>
       </div>
-      <section className="border border-[#ececec] border-t-2 border-t-[#E10600] p-5">
-        <h2 className="font-display text-2xl">{dict.dash.continueSetup}</h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{dict.dash.continueSetupBody}</p>
-        <Button asChild className="mt-4" variant="brass">
-          <Link href="/onboarding">{dict.dash.continueSetup}</Link>
-        </Button>
-      </section>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label={dict.dash.newLeads} value={newLeads} />
-        <Stat label={dict.dash.todayAppointments} value={todayCount} />
-        <Stat label={dict.dash.openConversations} value={conversations} />
+      {data.onboardingIncomplete ? (
+        <section className="dashboard-glass rounded-2xl border-t-2 border-t-[#E10600] p-5">
+          <h2 className="font-display text-2xl">{dict.dash.continueSetup}</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{dict.dash.continueSetupBody}</p>
+          <Button asChild className="mt-4" variant="brass">
+            <Link href="/onboarding">{dict.dash.continueSetup}</Link>
+          </Button>
+        </section>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <CommandCenterKpi label={dict.dash.newLeads} value={data.kpis.newLeads} />
+        <CommandCenterKpi
+          label={dict.dash.todayAppointments}
+          value={data.kpis.todayAppointments}
+          hint={data.premium ? undefined : dict.dash.premiumLockedBody}
+        />
+        <CommandCenterKpi label={dict.dash.openConversations} value={data.kpis.conversations} />
+        <CommandCenterKpi
+          label={dict.dash.channelEvents}
+          value={data.kpis.channelEvents}
+          hint={data.kpis.channelEvents === 0 ? dict.dash.emptyChannelEvents : undefined}
+        />
+        <CommandCenterKpi label={dict.dash.pendingMarketing} value={data.kpis.pendingProposals} />
+        <CommandCenterKpi
+          label={dict.dash.videoJobs}
+          value={data.kpis.videoJobs}
+          hint={data.channels.klingConnected ? undefined : dict.dash.klingDisconnected}
+        />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-3xl border bg-card p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-2xl">{dict.dash.recentLeads}</h2>
-            {servicesPlan ? (
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard/clienti">{dict.dash.seeCustomers}</Link>
-              </Button>
-            ) : null}
-          </div>
-          {leads.length === 0 ? <p className="text-sm text-muted-foreground">{dict.dash.emptyLeads}</p> : null}
-          <ul className="space-y-3">
-            {leads.map((lead) => (
-              <li key={lead.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 first:border-t-0 first:pt-0">
-                <div>
-                  <p className="font-medium">{lead.name}</p>
-                  <p className="text-sm text-muted-foreground">{lead.phone || lead.email}</p>
-                </div>
-                <form action={setLeadStatusAction}>
-                  <input type="hidden" name="id" value={lead.id} />
-                  <input type="hidden" name="status" value="handled" />
-                  <Button type="submit" size="sm" variant="secondary">
-                    {dict.dash.markHandled}
-                  </Button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="rounded-3xl border bg-card p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-2xl">{dict.dash.todayTitle}</h2>
-            {servicesPlan ? (
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard/programari">{dict.dash.seeCalendar}</Link>
-              </Button>
-            ) : null}
-          </div>
-          {appointments.length === 0 ? <p className="text-sm text-muted-foreground">{dict.dash.emptyToday}</p> : null}
-          <ul className="space-y-3">
-            {appointments.map((appointment) => (
-              <li key={appointment.id} className="flex items-center justify-between gap-2 border-t pt-3 first:border-t-0 first:pt-0">
-                <div>
-                  <p className="font-medium">{appointment.clientName}</p>
-                  <p className="text-sm text-muted-foreground">{appointment.service}</p>
-                </div>
-                <Badge>
-                  {Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000) >= 60
-                    ? formatStaySpan(appointment.startsAt, appointment.endsAt, timezone, locale)
-                    : formatWhen(appointment.startsAt, timezone, locale)}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <CommandCenterLeads dict={dict} premium={data.premium} leads={data.leads} />
+        <CommandCenterAppointments
+          dict={dict}
+          premium={data.premium}
+          appointments={data.appointments.map((appointment) => ({
+            id: appointment.id,
+            clientName: appointment.clientName,
+            service: appointment.service,
+            when:
+              Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000) >= 60
+                ? formatStaySpan(appointment.startsAt, appointment.endsAt, data.timezone, locale)
+                : formatWhen(appointment.startsAt, data.timezone, locale),
+          }))}
+        />
       </div>
-      <section className="rounded-3xl border border-dashed p-5">
-        <h2 className="font-display text-2xl">{dict.dash.comingTitle}</h2>
-        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{dict.dash.comingBody}</p>
+      <CommandCenterChannels dict={dict} premium={data.premium} channels={data.channels} />
+      <section className="dashboard-glass rounded-2xl p-5">
+        <h2 className="font-display text-2xl">{dict.dash.recentActivity}</h2>
+        {data.activity.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">{dict.dash.emptyActivity}</p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {data.activity.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{item.title}</p>
+                  <p className="truncate text-sm text-muted-foreground">{item.detail}</p>
+                </div>
+                <Link href={item.href} className="text-sm text-[#e10600]">
+                  {formatWhen(item.at, data.timezone, locale)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-3xl border bg-card px-5 py-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="font-display text-4xl">{value}</p>
     </div>
   );
 }

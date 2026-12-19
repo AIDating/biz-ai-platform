@@ -10,6 +10,7 @@ import {
   planAllowsVisitorBookingTool,
   publicWidgetPlanError,
 } from "@/lib/billing";
+import { ownerQuickActionsForPlan } from "@/lib/owner-quick-actions";
 import { buildSystemPrompt } from "@/lib/prompt";
 import { buildOwnerSystemPrompt } from "@/lib/owner-prompt";
 import { isPremiumServicesOwnerIntent } from "@/lib/owner-llm";
@@ -58,6 +59,21 @@ describe("owner chat tool gates", () => {
         expect(planAllowsOwnerTool(plan, name), `${plan} ${name}`).toBe(true);
       }
     }
+  });
+
+  it("offers only plan-allowed owner tools as command-center quick actions", () => {
+    const store = ownerQuickActionsForPlan("business").map((action) => action.tool);
+    const premium = ownerQuickActionsForPlan("premium").map((action) => action.tool);
+    expect(store).toEqual(["list_services", "list_marketing", "get_agent_profile"]);
+    expect(store.some((name) => (PREMIUM_SERVICES_OWNER_TOOLS as readonly string[]).includes(name))).toBe(false);
+    expect(premium).toEqual([
+      "list_services",
+      "list_marketing",
+      "get_agent_profile",
+      "list_appointments",
+      "list_conversations",
+      "list_customers",
+    ]);
   });
 
   it("allows every owner tool on Premium Services", () => {

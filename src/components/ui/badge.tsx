@@ -9,9 +9,9 @@ export function Badge({
     <span
       className={cn(
         "inline-flex items-center rounded-sm px-2 py-0.5 text-[11px] font-medium tracking-wide uppercase",
-        tone === "neutral" && "bg-[#f4f4f4] text-foreground",
-        tone === "good" && "bg-white text-foreground ring-1 ring-[#111]",
-        tone === "warn" && "bg-white text-[#e10600] ring-1 ring-[#e10600]",
+        tone === "neutral" && "bg-muted text-foreground",
+        tone === "good" && "bg-card text-foreground ring-1 ring-border",
+        tone === "warn" && "bg-card text-[#e10600] ring-1 ring-[#e10600]",
         tone === "bad" && "bg-[#e10600] text-white",
         className,
       )}

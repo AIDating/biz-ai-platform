@@ -1,30 +1,34 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { logoutAction, setAgentEnabledAction } from "@/app/dashboard/actions";
 import { DashboardNav } from "@/components/dashboard-nav";
 import { DashboardOwnerChat } from "@/components/dashboard-owner-chat";
-import { LocaleSwitch } from "@/components/locale-switch";
-import { Logo } from "@/components/logo";
-import { Button } from "@/components/ui/button";
+import { DashboardTopBar } from "@/components/dashboard/top-bar";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
-import { hasPremiumPlan } from "@/lib/billing";
-import { basePrisma } from "@/lib/db";
+import { hasPremiumPlan, normalizePlan } from "@/lib/billing";
+import { loadDashboardChrome } from "@/lib/command-center";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { llmMode } from "@/lib/llm";
 import { onboardingBlocksApp } from "@/lib/onboarding/skips";
-import { tenantDb } from "@/lib/tenant-db";
+import { ownerQuickActionsForPlan } from "@/lib/owner-quick-actions";
+import { formatWhen } from "@/lib/time";
 
 export const instant = false;
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<div className="dashboard-command-center min-h-screen" />}>
       <Shell>{children}</Shell>
     </Suspense>
   );
+}
+
+function statusTone(status: string): "good" | "warn" | "bad" | "neutral" {
+  if (status === "active") return "good";
+  if (status === "trial") return "warn";
+  if (status === "suspended") return "bad";
+  return "neutral";
 }
 
 async function Shell({ children }: { children: React.ReactNode }) {
@@ -34,62 +38,82 @@ async function Shell({ children }: { children: React.ReactNode }) {
     redirect("/login");
   }
   if (onboardingBlocksApp()) redirect("/onboarding");
-  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
-  const [agent, tenant] = await Promise.all([
-    tenantDb(user.tenantId).agentProfile.findFirst(),
-    basePrisma.tenant.findUnique({
-      where: { id: user.tenantId },
-      select: { subscriptionPlan: true },
-    }),
+  const [dict, locale, chrome] = await Promise.all([
+    getDictionary(),
+    getLocale(),
+    loadDashboardChrome(user.tenantId),
   ]);
-  const enabled = Boolean(agent?.enabled);
+  const plan = chrome.plan;
+  const items = buildDashboardNavItems(dict, plan);
   const mode = llmMode();
-  const items = buildDashboardNavItems(dict, tenant?.subscriptionPlan ?? "");
+  const planLabel =
+    normalizePlan(plan) === "premium" ? dict.admin.planPremium : dict.admin.planBusiness;
+  const statusLabel =
+    chrome.status === "active"
+      ? dict.admin.statusActive
+      : chrome.status === "trial"
+        ? dict.admin.statusTrial
+        : chrome.status === "suspended"
+          ? dict.admin.statusSuspended
+          : chrome.status || dict.dash.statusUnknown;
+  const activity = chrome.activity.map((item) => ({
+    id: item.id,
+    title: item.title,
+    detail: item.detail,
+    when: formatWhen(item.at, chrome.timezone, locale),
+    href: item.href,
+  }));
+  const quickActions = ownerQuickActionsForPlan(plan).map((action) => ({
+    id: action.id,
+    label: locale === "en" ? action.promptEn : action.promptRo,
+  }));
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
-      <aside className="border-b border-border bg-white lg:min-h-screen lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-5 py-6 lg:block">
-          <Logo href="/dashboard" />
-          <p className="mt-4 text-sm text-muted-foreground">{user.tenantName}</p>
+    <div className="dashboard-command-center">
+      <DashboardTopBar
+        dict={dict}
+        locale={locale}
+        businessName={user.tenantName || chrome.businessName}
+        ownerName={user.name}
+        planLabel={planLabel}
+        statusLabel={statusLabel}
+        statusTone={statusTone(chrome.status)}
+        agentEnabled={chrome.agentEnabled}
+        notificationCount={chrome.notificationCount}
+        activity={activity}
+        items={items}
+        adminHref={isPlatformAdmin(user) ? "/admin" : undefined}
+      />
+      <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <aside className="hidden border-r border-white/10 lg:block lg:min-h-[calc(100vh-4.5rem)]">
+          <div className="sticky top-[4.5rem] px-3 py-5">
+            <DashboardNav
+              items={items}
+              coreLabel={dict.dash.navCore}
+              premiumLabel={dict.dash.navPremium}
+              lockedLabel={dict.dash.locked}
+            />
+          </div>
+        </aside>
+        <div className="min-w-0">
+          <div className="px-4 py-8 pb-36 sm:px-8 sm:pb-40">
+            {mode.id === "mock" ? (
+              <p className="mb-6 border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{dict.dash.mockBanner}</p>
+            ) : (
+              <p className="mb-6 border-l-2 border-white/30 px-4 py-1 text-sm">
+                {dict.dash.liveBanner.replaceAll("{model}", mode.model)}
+              </p>
+            )}
+            {children}
+          </div>
         </div>
-        <div className="px-3 pb-6">
-          <DashboardNav items={items} />
-          {isPlatformAdmin(user) ? (
-            <Link href="/admin" className="mt-4 block px-3 text-sm text-[#e10600]">
-              {dict.admin.open}
-            </Link>
-          ) : null}
-          <form action={logoutAction} className="mt-6 px-3">
-            <Button type="submit" variant="outline" size="sm">
-              {dict.nav.logout}
-            </Button>
-          </form>
-        </div>
-      </aside>
-      <div className="min-w-0 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-8">
-          <form action={setAgentEnabledAction}>
-            <input type="hidden" name="enabled" value={enabled ? "0" : "1"} />
-            <Button type="submit" variant={enabled ? "outline" : "brass"}>
-              <span className={`inline-block h-2 w-2 ${enabled ? "bg-[#e10600]" : "bg-[#c8c8c8]"}`} />
-              {enabled ? dict.dash.pause : dict.dash.resume}
-            </Button>
-          </form>
-          <LocaleSwitch locale={locale} label={dict.localeLabel} />
-        </div>
-        <div className="px-4 py-8 pb-28 sm:px-8 sm:pb-32">
-          {mode.id === "mock" ? (
-            <p className="mb-6 border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{dict.dash.mockBanner}</p>
-          ) : (
-            <p className="mb-6 border-l-2 border-foreground px-4 py-1 text-sm">
-              {dict.dash.liveBanner.replaceAll("{model}", mode.model)}
-            </p>
-          )}
-          {children}
-        </div>
-        <DashboardOwnerChat copy={dict.ownerChat} locale={locale} hasPremiumServices={hasPremiumPlan(tenant?.subscriptionPlan ?? "")} />
       </div>
+      <DashboardOwnerChat
+        copy={dict.ownerChat}
+        locale={locale}
+        hasPremiumServices={hasPremiumPlan(plan)}
+        quickActions={quickActions}
+      />
     </div>
   );
 }

@@ -193,3 +193,119 @@ h2,
     animation: none !important;
   }
 }
+
+/* Dashboard command center: scoped so /admin, /embed, /login, /signup stay light. */
+html:has(.dashboard-command-center),
+html:has(.dashboard-command-center) body {
+  background: #05070d;
+  color: #f5f7fb;
+}
+
+.dashboard-command-center,
+.dashboard-command-portal {
+  --background: #05070d;
+  --foreground: #f5f7fb;
+  --card: rgba(10, 15, 29, 0.78);
+  --card-foreground: #f5f7fb;
+  --primary: #f5f7fb;
+  --primary-foreground: #05070d;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f5f7fb;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #c5cddd;
+  --accent: #e10600;
+  --accent-foreground: #ffffff;
+  --destructive: #e10600;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #e10600;
+  --glass: rgba(8, 12, 24, 0.62);
+  color: var(--foreground);
+}
+
+.dashboard-command-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.dashboard-command-center {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(1100px 640px at 82% 8%, rgba(36, 92, 180, 0.18), transparent 58%),
+    radial-gradient(820px 480px at 8% 0%, rgba(225, 6, 0, 0.1), transparent 52%),
+    #05070d;
+}
+
+.dashboard-command-center ::selection {
+  background: rgba(225, 6, 0, 0.35);
+}
+
+.dashboard-glass {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.72), rgba(8, 12, 22, 0.78));
+  box-shadow:
+    0 0 0 1px rgba(70, 150, 255, 0.06),
+    0 24px 60px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.dashboard-command-center .bg-white,
+.dashboard-command-center .bg-card,
+.dashboard-command-center .bg-\[\#fafafa\],
+.dashboard-command-center .bg-\[\#f6f6f6\],
+.dashboard-command-center .bg-\[\#f4f4f4\] {
+  background-color: var(--card) !important;
+  color: var(--card-foreground);
+}
+
+.dashboard-command-center .bg-primary {
+  background-color: #e10600 !important;
+  color: #ffffff !important;
+}
+
+.dashboard-command-center .text-\[\#111\],
+.dashboard-command-center .text-\[\#111111\],
+.dashboard-command-center .text-foreground {
+  color: var(--foreground);
+}
+
+.dashboard-command-center .text-\[\#6d6d6d\],
+.dashboard-command-center .text-muted-foreground {
+  color: var(--muted-foreground);
+}
+
+.dashboard-command-center .border-\[\#ececec\],
+.dashboard-command-center .border-\[\#dedede\],
+.dashboard-command-center .border-\[\#e6e6e6\],
+.dashboard-command-center .border-border {
+  border-color: var(--border);
+}
+
+.dashboard-command-center input,
+.dashboard-command-center textarea,
+.dashboard-command-center select {
+  color: var(--foreground);
+  background-color: rgba(5, 7, 13, 0.72);
+  border-color: var(--input);
+}
+
+.dashboard-command-center input::placeholder,
+.dashboard-command-center textarea::placeholder {
+  color: #9aa6bd;
+}
+
+body:has(.dashboard-command-center) [data-slot="dialog-overlay"] {
+  background: rgba(5, 7, 13, 0.72);
+}
+
+body:has(.dashboard-command-center) [data-slot="dialog-content"] {
+  background: #0a0f1d;
+  color: #f5f7fb;
+  border-color: rgba(255, 255, 255, 0.12);
+}
