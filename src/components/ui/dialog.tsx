@@ -16,10 +16,11 @@ export function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { closeLabel: string }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#1c2420]/40" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#05070d]/55" />
       <DialogPrimitive.Content
+        data-slot="dialog-content"
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 w-[min(100%-1.5rem,32rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border border-t-2 border-t-[#e10600] bg-white p-5 shadow-[0_24px_60px_-32px_rgba(0,0,0,0.35)]",
+          "fixed left-1/2 top-1/2 z-50 w-[min(100%-1.5rem,32rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border border-t-2 border-t-[#e10600] bg-card p-5 text-card-foreground shadow-[0_24px_60px_-32px_rgba(0,0,0,0.35)]",
           className,
         )}
         {...props}

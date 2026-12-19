@@ -16,24 +16,26 @@ import { signupSchema } from "@/lib/validators";
 const BUSINESS_STORE_HREFS = [
   "/dashboard",
   "/dashboard/agent",
+  "/dashboard/ai-studio",
   "/dashboard/marketing",
   "/dashboard/analytics",
-  "/dashboard/ai-studio",
 ];
 
-const PREMIUM_SERVICES_HREFS = [
+const COMMAND_CENTER_HREFS = [
   "/dashboard",
-  "/dashboard/clienti",
-  "/dashboard/conversatii",
-  "/dashboard/programari",
   "/dashboard/agent",
-  "/dashboard/widget",
+  "/dashboard/ai-studio",
   "/dashboard/marketing",
   "/dashboard/analytics",
-  "/dashboard/ai-studio",
-  "/dashboard/whatsapp",
   "/dashboard/phone-ai",
+  "/dashboard/whatsapp",
+  "/dashboard/programari",
+  "/dashboard/clienti",
+  "/dashboard/conversatii",
+  "/dashboard/widget",
 ];
+
+const PREMIUM_SERVICES_HREFS = COMMAND_CENTER_HREFS;
 
 const PREMIUM_ONLY_HREFS = [
   "/dashboard/clienti",
@@ -100,11 +102,12 @@ describe("dashboard nav per plan", () => {
   it.each([
     ["ro", ro],
     ["en", en],
-  ] as const)("Business Store sees five entries without a badge (%s)", (_locale, dict) => {
+  ] as const)("Business Store sees all eleven entries, with Premium items locked and badged (%s)", (_locale, dict) => {
     for (const plan of ["business", "start"]) {
       const items = buildDashboardNavItems(dict, plan);
-      expect(items.map((item) => item.href)).toEqual(BUSINESS_STORE_HREFS);
-      expect(items.every((item) => !item.badge)).toBe(true);
+      expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
+      expect(items.filter((item) => !item.locked).map((item) => item.href)).toEqual(BUSINESS_STORE_HREFS);
+      expect(items.filter((item) => item.locked).every((item) => item.badge === dict.nav.premium)).toBe(true);
     }
   });
 
@@ -114,31 +117,36 @@ describe("dashboard nav per plan", () => {
   ] as const)("Premium Services sees all eleven entries, badge only on Premium Services-only ones (%s)", (_locale, dict) => {
     const items = buildDashboardNavItems(dict, "premium");
     expect(items.map((item) => item.href)).toEqual(PREMIUM_SERVICES_HREFS);
-    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([
-      "/dashboard/clienti",
-      "/dashboard/conversatii",
-      "/dashboard/programari",
-      "/dashboard/widget",
-      "/dashboard/whatsapp",
-      "/dashboard/phone-ai",
-    ]);
-    expect(items.every((item) => !item.badge || item.badge === dict.nav.premiumServices)).toBe(true);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([]);
+    expect(items.every((item) => !item.locked)).toBe(true);
   });
 
-  it("uses the expected labels for the Business Store menu in RO and EN", () => {
+  it("uses the expected labels for the Command Center menu in RO and EN", () => {
     expect(buildDashboardNavItems(ro, "business").map((item) => item.label)).toEqual([
       "Prezentare",
-      "Servicii",
-      "Marketing",
-      "Analitică",
+      "Agent AI",
       "AI Studio",
+      "Publicitate / Marketing",
+      "Analitică",
+      "Apeluri AI",
+      "WhatsApp",
+      "Programări",
+      "CRM Clienți",
+      "Conversații",
+      "Widget website",
     ]);
     expect(buildDashboardNavItems(en, "business").map((item) => item.label)).toEqual([
       "Overview",
-      "Services",
-      "Marketing",
-      "Analytics",
+      "AI Agent",
       "AI Studio",
+      "Advertising / Marketing",
+      "Analytics",
+      "AI Phone Calls",
+      "WhatsApp",
+      "Bookings & Appointments",
+      "CRM Customers",
+      "Conversations",
+      "Website Widget",
     ]);
   });
 });

@@ -4,48 +4,56 @@ import { ro } from "@/i18n/ro";
 import { channelSections } from "@/lib/channel-modules";
 import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 
-const EXISTING_HREFS = [
+const COMMAND_CENTER_HREFS = [
   "/dashboard",
-  "/dashboard/clienti",
-  "/dashboard/conversatii",
-  "/dashboard/programari",
   "/dashboard/agent",
-  "/dashboard/widget",
+  "/dashboard/ai-studio",
   "/dashboard/marketing",
   "/dashboard/analytics",
-  "/dashboard/ai-studio",
+  "/dashboard/phone-ai",
+  "/dashboard/whatsapp",
+  "/dashboard/programari",
+  "/dashboard/clienti",
+  "/dashboard/conversatii",
+  "/dashboard/widget",
+];
+
+const PREMIUM_HREFS = [
+  "/dashboard/phone-ai",
+  "/dashboard/whatsapp",
+  "/dashboard/programari",
+  "/dashboard/clienti",
+  "/dashboard/conversatii",
+  "/dashboard/widget",
 ];
 
 describe("dashboard nav: WhatsApp and Phone AI", () => {
-  it("keeps the existing nine items and appends WhatsApp and Phone AI (ro)", () => {
+  it("lists Command Center items in the approved order (ro)", () => {
     const items = buildDashboardNavItems(ro, "premium");
-    expect(items.map((item) => item.href)).toEqual([
-      ...EXISTING_HREFS,
-      "/dashboard/whatsapp",
-      "/dashboard/phone-ai",
-    ]);
+    expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
     expect(items.find((item) => item.href === "/dashboard/whatsapp")).toMatchObject({
       label: "WhatsApp",
       icon: "whatsapp",
     });
     expect(items.find((item) => item.href === "/dashboard/phone-ai")).toMatchObject({
-      label: "Phone AI",
+      label: "Apeluri AI",
       icon: "phoneAi",
     });
-    // Marketing and AI Studio are in both plans now; the badge marks Premium Services-only entries.
-    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([
-      "/dashboard/clienti",
-      "/dashboard/conversatii",
-      "/dashboard/programari",
-      "/dashboard/widget",
-      "/dashboard/whatsapp",
-      "/dashboard/phone-ai",
-    ]);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual([]);
+    expect(items.every((item) => !item.locked)).toBe(true);
   });
 
   it("uses the English labels", () => {
     const items = buildDashboardNavItems(en, "premium");
-    expect(items.slice(-2).map((item) => item.label)).toEqual(["WhatsApp", "Phone AI"]);
+    expect(items.find((item) => item.href === "/dashboard/phone-ai")?.label).toBe("AI Phone Calls");
+    expect(items.find((item) => item.href === "/dashboard/whatsapp")?.label).toBe("WhatsApp");
+  });
+
+  it("keeps Premium items visible and locked on Business Store", () => {
+    const items = buildDashboardNavItems(en, "business");
+    expect(items.map((item) => item.href)).toEqual(COMMAND_CENTER_HREFS);
+    expect(items.filter((item) => item.locked).map((item) => item.href)).toEqual(PREMIUM_HREFS);
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual(PREMIUM_HREFS);
   });
 });
 
