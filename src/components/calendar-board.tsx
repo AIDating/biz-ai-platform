@@ -69,7 +69,7 @@ export function CalendarBoard({
         {days.map((day) => (
           <section
             key={day.date}
-            className={cn("rounded-3xl border bg-card p-3", day.isToday && "border-primary")}
+            className={cn("rounded-3xl border bg-card p-3", day.isToday && "border-[#e10600]")}
           >
             <h3 className="mb-2 text-sm font-medium capitalize">{day.label}</h3>
             {day.closed && day.slots.length === 0 ? (

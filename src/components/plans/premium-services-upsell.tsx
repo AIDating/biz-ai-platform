@@ -16,10 +16,10 @@ export function PremiumServicesUpsell({ dict }: { dict: Dictionary }) {
           <Badge tone="warn">{copy.badge}</Badge>
         </div>
       </div>
-      <Card className="border-[#e10600]/20 bg-[#fafafa]">
+      <Card className="border-[#e10600]/20 bg-card">
         <CardContent className="flex flex-col gap-4 py-8 sm:flex-row sm:items-start">
           <div
-            className="flex h-12 w-12 shrink-0 items-center justify-center border border-[#e10600]/30 bg-white text-[#e10600]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center border border-[#e10600]/30 bg-muted text-[#e10600]"
             aria-hidden
           >
             <Lock className="h-6 w-6" strokeWidth={1.75} />

@@ -32,7 +32,7 @@ async function WidgetSettings() {
         <p className="mt-2 max-w-2xl text-muted-foreground">{dict.widgetPage.subtitle}</p>
       </div>
       <div className="rounded-3xl border bg-card p-5">
-        <pre className="overflow-x-auto border border-[#ececec] bg-[#fafafa] p-4 text-sm text-foreground shadow-[inset_0_2px_0_#E10600]">{snippet}</pre>
+        <pre className="overflow-x-auto border border-border bg-muted p-4 text-sm text-foreground shadow-[inset_0_2px_0_#E10600]">{snippet}</pre>
         <div className="mt-3 flex flex-wrap gap-2">
           <CopyButton value={snippet} label={dict.widgetPage.copy} copiedLabel={dict.widgetPage.copied} />
           <Button asChild variant="outline">
@@ -46,7 +46,7 @@ async function WidgetSettings() {
         <iframe
           title={dict.widgetPage.preview}
           src={`/embed/${user.publicKey}?lang=${locale}`}
-          className="h-[640px] w-full max-w-sm rounded-[28px] border bg-card"
+          className="cc-keep-light h-[640px] w-full max-w-sm rounded-[28px] border border-border bg-white"
         />
       </div>
     </div>

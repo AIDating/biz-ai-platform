@@ -5,11 +5,13 @@ import {
   PLAN_NOT_INCLUDED,
   PREMIUM_SERVICES_OWNER_TOOLS,
   VISITOR_BOOKING_TOOLS,
+  planAllowsDashboardPath,
   planAllowsOwnerTool,
   planAllowsPublicWidget,
   planAllowsVisitorBookingTool,
   publicWidgetPlanError,
 } from "@/lib/billing";
+import { buildDashboardNavItems } from "@/lib/dashboard-nav-items";
 import { buildSystemPrompt } from "@/lib/prompt";
 import { buildOwnerSystemPrompt } from "@/lib/owner-prompt";
 import { isPremiumServicesOwnerIntent } from "@/lib/owner-llm";
@@ -112,6 +114,26 @@ describe("owner chat tool gates", () => {
     expect(store).not.toContain("list_free_slots");
     expect(premium).toContain("list_free_slots");
     expect(premium).not.toContain("RedLine Business Store");
+  });
+});
+
+describe("locked Premium nav items keep server-side path gates", () => {
+  it("shows Premium sections in the Business Store menu while planAllowsDashboardPath still blocks them", () => {
+    const items = buildDashboardNavItems(en, "business");
+    const locked = items.filter((item) => item.locked).map((item) => item.href);
+    expect(locked).toEqual([
+      "/dashboard/phone-ai",
+      "/dashboard/whatsapp",
+      "/dashboard/programari",
+      "/dashboard/clienti",
+      "/dashboard/conversatii",
+      "/dashboard/widget",
+    ]);
+    for (const href of locked) {
+      expect(planAllowsDashboardPath("business", href)).toBe(false);
+      expect(planAllowsDashboardPath("start", href)).toBe(false);
+      expect(planAllowsDashboardPath("premium", href)).toBe(true);
+    }
   });
 });
 
