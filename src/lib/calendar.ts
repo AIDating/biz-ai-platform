@@ -10,6 +10,7 @@ import {
 import { workerDisplayName } from "@/lib/booking-plan";
 import { formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
+import { annotateAppointmentsWithBlock } from "@/lib/clients";
 import { tenantDb } from "@/lib/tenant-db";
 import { generateSlots, rangesOverlap } from "@/lib/slots";
 import { formatStaySpan, stayDayCount } from "@/lib/stay";
@@ -42,6 +43,8 @@ export type CalendarAppointment = {
   endsAt: string;
   stayLabel: string;
   stayDays: number | null;
+  visitorId?: string | null;
+  clientBlocked?: boolean;
 };
 
 export type CalendarStay = CalendarAppointment & { continues: boolean };
@@ -90,11 +93,12 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     busy: [],
     includePast: true,
   });
-  const allAppointments = await db.appointment.findMany({
+  const loadedAppointments = await db.appointment.findMany({
     where: busyWindowOverlapWhere(anchor, end),
     include: { worker: true },
     orderBy: { startsAt: "asc" },
   });
+  const allAppointments = await annotateAppointmentsWithBlock(tenantId, loadedAppointments);
   const appointments = allAppointments.filter((appointment) => statusBlocksSlot(appointment.status));
   const released = allAppointments
     .filter((appointment) => !statusBlocksSlot(appointment.status))
@@ -214,6 +218,8 @@ export function toCalendarAppointment(
     workerId: string | null;
     startsAt: Date;
     endsAt: Date;
+    visitorId?: string | null;
+    clientBlocked?: boolean;
     worker?: { customName: string; position: number } | null;
   },
   timezone: string,
@@ -239,5 +245,7 @@ export function toCalendarAppointment(
     endsAt: appointment.endsAt.toISOString(),
     stayDays,
     stayLabel: stayDays ? formatStaySpan(appointment.startsAt, appointment.endsAt, timezone, locale) : "",
+    visitorId: appointment.visitorId ?? null,
+    clientBlocked: Boolean(appointment.clientBlocked),
   };
 }

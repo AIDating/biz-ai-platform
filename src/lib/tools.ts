@@ -1,5 +1,5 @@
 import { isVisitorBookingTool, planAllowsVisitorBookingTool, PLAN_NOT_INCLUDED } from "@/lib/billing";
-import { bookRequestedSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookRequestedSlot, BookingConflictError, isClientBlockedError, SlotUnavailableError } from "@/lib/booking";
 import { bookingChannel } from "@/lib/booking-plan";
 import { offerBooking } from "@/lib/booking-flow";
 import { getTenantPlan } from "@/lib/plan-access";
@@ -171,6 +171,7 @@ export async function executeTool(
     } catch (error) {
       if (error instanceof SlotUnavailableError) return { ok: false, error: "unavailable" };
       if (error instanceof BookingConflictError) return { ok: false, error: "conflict" };
+      if (isClientBlockedError(error)) return { ok: false, error: "client_blocked" };
       throw error;
     }
   }

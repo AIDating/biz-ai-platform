@@ -10,7 +10,7 @@ import { quoteServices } from "@/lib/fx-rate";
 import { formatOpenings } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { executeTool, saveLeadFromVisitor } from "@/lib/tools";
-import { bookRequestedSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookRequestedSlot, BookingConflictError, ClientBlockedError, isClientBlockedError, SlotUnavailableError } from "@/lib/booking";
 import { bookingChannel, workerDisplayName } from "@/lib/booking-plan";
 import { offerBooking } from "@/lib/booking-flow";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
@@ -208,9 +208,11 @@ export async function handleInbound(input: HandleInboundInput) {
       });
       const slots = alternatives.map((slot) => describeSlot(slot, agent.timezone, locale));
       const reply =
-        error instanceof BookingConflictError || error instanceof SlotUnavailableError
-          ? dict.chat.slotTaken
-          : dict.chat.failed;
+        error instanceof ClientBlockedError || isClientBlockedError(error)
+          ? dict.chat.clientBlocked
+          : error instanceof BookingConflictError || error instanceof SlotUnavailableError
+            ? dict.chat.slotTaken
+            : dict.chat.failed;
       return finish(reply, { slots });
     }
   }
@@ -241,6 +243,7 @@ export async function handleInbound(input: HandleInboundInput) {
   });
   const slots: PublicSlot[] = [];
   const workers: PublicWorker[] = [];
+  let blockedClient = false;
   try {
     const result = await getLlm().complete({
       context,
@@ -252,6 +255,15 @@ export async function handleInbound(input: HandleInboundInput) {
         })),
       execute: async (call) => {
         const output = await executeTool(input.tenantId, visitor.id, call, locale, input.channel);
+        if (
+          call.name === "book_appointment" &&
+          output &&
+          typeof output === "object" &&
+          (output as { error?: string }).error === "client_blocked"
+        ) {
+          blockedClient = true;
+          return { ok: false, error: "client_blocked", message: dict.chat.clientBlocked };
+        }
         if (call.name === "list_slots" && output && typeof output === "object") {
           const listed = (output as { slots?: PublicSlot[] }).slots ?? [];
           const choices = (output as { workers?: PublicWorker[] }).workers ?? [];
@@ -266,6 +278,7 @@ export async function handleInbound(input: HandleInboundInput) {
         return output;
       },
     });
+    if (blockedClient) return finish(dict.chat.clientBlocked, { slots: [], workers });
     const reply = result.text.trim() || dict.chat.fallback;
     return finish(reply, { slots, workers });
   } catch (error) {

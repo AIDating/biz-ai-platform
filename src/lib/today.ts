@@ -9,6 +9,7 @@ import {
 } from "@/lib/appointments";
 import { workerDisplayName } from "@/lib/booking-plan";
 import { formatStaySpan, overlapsRange, stayDayCount } from "@/lib/stay";
+import { annotateAppointmentsWithBlock } from "@/lib/clients";
 import { tenantDb } from "@/lib/tenant-db";
 import { addZonedDays, dayKey, formatTime, formatWhen, startOfZonedDay } from "@/lib/time";
 
@@ -16,6 +17,9 @@ export type TodayBoardItem = {
   id: string;
   clientName: string;
   clientPhone: string;
+  clientEmail?: string;
+  visitorId?: string | null;
+  clientBlocked?: boolean;
   service: string;
   workerId: string | null;
   workerName: string;
@@ -43,6 +47,9 @@ export type TodayBoardSource = {
   id: string;
   clientName: string;
   clientPhone?: string;
+  clientEmail?: string;
+  visitorId?: string | null;
+  clientBlocked?: boolean;
   service: string;
   workerId: string | null;
   workerName: string;
@@ -69,6 +76,9 @@ function toItem(row: TodayBoardSource): TodayBoardItem {
     id: row.id,
     clientName: row.clientName,
     clientPhone: row.clientPhone ?? "",
+    clientEmail: row.clientEmail ?? "",
+    visitorId: row.visitorId ?? null,
+    clientBlocked: Boolean(row.clientBlocked),
     service: row.service,
     workerId: row.workerId,
     workerName: row.workerName,
@@ -116,7 +126,7 @@ export async function loadTodayBoard(tenantId: string, locale: "ro" | "en"): Pro
   const end = addZonedDays(start, 1, timezone);
   const lookback = addZonedDays(start, -7, timezone);
 
-  const [todayRows, unpaidRows] = await Promise.all([
+  const [loadedTodayRows, loadedUnpaidRows] = await Promise.all([
     db.appointment.findMany({
       where: {
         status: { in: [...ACTIVE_TODAY_APPOINTMENT_STATUSES, "cancelled", "no_show"] },
@@ -137,6 +147,10 @@ export async function loadTodayBoard(tenantId: string, locale: "ro" | "en"): Pro
       take: 20,
     }),
   ]);
+  const [todayRows, unpaidRows] = await Promise.all([
+    annotateAppointmentsWithBlock(tenantId, loadedTodayRows),
+    annotateAppointmentsWithBlock(tenantId, loadedUnpaidRows),
+  ]);
 
   const byId = new Map<string, TodayBoardSource>();
   for (const row of [...todayRows, ...unpaidRows]) {
@@ -145,6 +159,9 @@ export async function loadTodayBoard(tenantId: string, locale: "ro" | "en"): Pro
       id: row.id,
       clientName: row.clientName,
       clientPhone: row.clientPhone,
+      clientEmail: row.clientEmail,
+      visitorId: row.visitorId,
+      clientBlocked: row.clientBlocked,
       service: row.service,
       workerId: row.workerId,
       workerName: row.worker ? workerDisplayName(row.worker, locale) : "",

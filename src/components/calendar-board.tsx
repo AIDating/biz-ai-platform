@@ -12,6 +12,8 @@ import {
   type ActionState,
 } from "@/app/dashboard/actions";
 import { AppointmentBlock, PaymentPill, StatusPill } from "@/components/appointment-block";
+import { BlockedClientBanner } from "@/components/blocked-client-banner";
+import { findBlockedClient, type BlockedIdentity } from "@/lib/client-identity";
 import { CalendarDayView } from "@/components/calendar-day-view";
 import { ConflictAlert } from "@/components/calendar-conflict";
 import { TodayBoardPanel } from "@/components/today-board";
@@ -69,6 +71,7 @@ export function CalendarBoard({
   workers,
   locale,
   dict,
+  blockedClients = [],
 }: {
   view: CalendarView;
   days: CalendarDay[];
@@ -88,6 +91,7 @@ export function CalendarBoard({
   workers: { id: string; name: string }[];
   locale: "ro" | "en";
   dict: Dictionary;
+  blockedClients?: BlockedIdentity[];
 }) {
   const router = useRouter();
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
@@ -369,6 +373,7 @@ export function CalendarBoard({
               workers={workers}
               locale={locale}
               dict={dict}
+              blockedClients={blockedClients}
               onDone={() => setCreateDraft(null)}
             />
           ) : null}
@@ -415,6 +420,7 @@ export function CalendarBoard({
                 locale={locale}
                 dict={dict}
                 defaults={editing}
+                blockedClients={blockedClients}
                 onDone={() => setEditingId(null)}
               />
             </div>
@@ -573,6 +579,7 @@ function BookingForm({
   locale,
   dict,
   defaults,
+  blockedClients = [],
   onDone,
 }: {
   mode: "create" | "edit";
@@ -587,6 +594,7 @@ function BookingForm({
   locale: "ro" | "en";
   dict: Dictionary;
   defaults?: CalendarAppointment;
+  blockedClients?: BlockedIdentity[];
   onDone: () => void;
 }) {
   const action = mode === "create" ? createAppointmentAction : updateAppointmentAction;
@@ -596,6 +604,16 @@ function BookingForm({
   const [service, setService] = useState(defaults?.service ?? "");
   const [duration, setDuration] = useState(String(durationMinutes));
   const [workerId, setWorkerId] = useState(defaults?.workerId ?? initialWorkerId);
+  const [clientPhone, setClientPhone] = useState(defaults?.clientPhone ?? "");
+  const [clientEmail, setClientEmail] = useState(defaults?.clientEmail ?? "");
+  const blockedMatch = Boolean(
+    defaults?.clientBlocked ||
+      findBlockedClient(blockedClients, {
+        phone: clientPhone,
+        email: clientEmail,
+        visitorId: defaults?.visitorId,
+      }),
+  );
   const selectedMinutes = Number(duration);
   const durationChoices = bookingDurationChoices(
     Number.isFinite(selectedMinutes) ? selectedMinutes : durationMinutes,
@@ -655,15 +673,27 @@ function BookingForm({
         </Field>
       </div>
       <p className="text-xs text-muted-foreground">{dict.appointments.durationHint}</p>
+      {blockedMatch ? <BlockedClientBanner message={dict.appointments.blockedBanner} /> : null}
       <Field label={dict.appointments.name}>
         <Input name="clientName" required defaultValue={defaults?.clientName ?? ""} maxLength={80} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={dict.appointments.phone}>
-          <Input name="clientPhone" defaultValue={defaults?.clientPhone ?? ""} maxLength={40} />
+          <Input
+            name="clientPhone"
+            value={clientPhone}
+            onChange={(event) => setClientPhone(event.target.value)}
+            maxLength={40}
+          />
         </Field>
         <Field label={dict.appointments.email}>
-          <Input name="clientEmail" type="email" defaultValue={defaults?.clientEmail ?? ""} maxLength={120} />
+          <Input
+            name="clientEmail"
+            type="email"
+            value={clientEmail}
+            onChange={(event) => setClientEmail(event.target.value)}
+            maxLength={120}
+          />
         </Field>
       </div>
       <Field label={dict.appointments.service}>

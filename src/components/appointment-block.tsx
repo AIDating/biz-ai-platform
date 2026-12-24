@@ -134,6 +134,11 @@ export function AppointmentBlock({
             +{appointment.bufferMinutes}m
           </span>
         ) : null}
+        {appointment.clientBlocked ? (
+          <span className="rounded bg-[#e10600] px-1.5 py-0.5 text-[10px] font-medium text-white">
+            {dict.appointments.blockedBadge}
+          </span>
+        ) : null}
       </span>
     </button>
   );

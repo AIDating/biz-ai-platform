@@ -39,6 +39,7 @@ model Tenant {
   onboardingDraft  OnboardingDraft?
   onboardingLogs   OnboardingLogEvent[]
   channelEvents    ChannelEvent[]
+  clients          Client[]
 
   /// Platform plan: business = RedLine Business Store (£99), premium = RedLine Premium Services (£199).
   /// Legacy "start" (£49) rows are treated as Business Store in code (see normalizePlan).
@@ -213,6 +214,31 @@ model Appointment {
   @@index([tenantId, startsAt])
   @@index([tenantId, workerId, startsAt])
   @@index([workerId])
+}
+
+/// Staff-saved CRM overlay for one grouped client. Rows are created only when
+/// reception saves notes, preferences, or a block — directory grouping of
+/// Appointment / Lead / Visitor happens at query time. Columns stay flexible
+/// TEXT/BOOLEAN so fields and rules can change without a migration.
+model Client {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// `'p:<digits>'` | `'e:<lowercase email>'` | `'v:<visitorId>'`
+  clientKey       String
+  name            String    @default("")
+  phone           String    @default("")
+  email           String    @default("")
+  preferencesJson String    @default("{}")
+  staffNotes      String    @default("")
+  isBlocked       Boolean   @default(false)
+  blockedReason   String    @default("")
+  blockedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, clientKey])
+  @@index([tenantId, isBlocked])
 }
 
 /// Someone who takes appointments for one business: a doctor, barber, waiter, table, room, or a custom role.
