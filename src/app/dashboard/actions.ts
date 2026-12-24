@@ -3,11 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDictionary, getLocale } from "@/i18n";
+import type { Dictionary } from "@/i18n/ro";
+import type { ConflictDetails } from "@/lib/appointments";
 import { requireUser, destroySession } from "@/lib/auth";
 import {
   BookingConflictError,
   bookRequestedSlot,
   bookStay,
+  inspectBookingConflict,
+  setAppointmentPaymentStatus,
   setAppointmentStatus,
   SlotUnavailableError,
 } from "@/lib/booking";
@@ -25,7 +29,7 @@ import {
   TONE_KEYS,
   TIMEZONES,
 } from "@/lib/services";
-import { closingTimeToMinutes, timeToMinutes } from "@/lib/time";
+import { closingTimeToMinutes, timeToMinutes, zonedWallTime } from "@/lib/time";
 import { assignAppointmentWorker, createWorker, deleteWorker, updateWorker } from "@/lib/workers";
 import {
   disconnectChannel,
@@ -35,7 +39,9 @@ import {
 } from "@/lib/channels/store";
 import {
   agentFormSchema,
+  appointmentPaymentStatusSchema,
   appointmentSchema,
+  appointmentStatusSchema,
   assignWorkerSchema,
   hasReachableContact,
   leadStatusSchema,
@@ -45,7 +51,59 @@ import {
   workerSchema,
 } from "@/lib/validators";
 
-export type ActionState = { ok: boolean; error: string };
+export type ActionState = { ok: boolean; error: string; conflict?: ConflictDetails };
+
+function formatConflictError(conflict: ConflictDetails, dict: Dictionary): string {
+  if (conflict.reason === "hours") {
+    if (conflict.workerName) {
+      return dict.appointments.workerHoursError.replace("{worker}", conflict.workerName);
+    }
+    return dict.appointments.unavailable;
+  }
+  if (conflict.clash) {
+    const range = conflict.clash.includesBuffer
+      ? `${conflict.clash.timeRange} (${dict.appointments.conflictIncludesBuffer})`
+      : conflict.clash.timeRange;
+    if (conflict.workerName) {
+      return dict.appointments.conflictWorkerWith
+        .replace("{worker}", conflict.workerName)
+        .replace("{client}", conflict.clash.clientName)
+        .replace("{range}", range);
+    }
+    return dict.appointments.conflictWith
+      .replace("{client}", conflict.clash.clientName)
+      .replace("{range}", range);
+  }
+  if (conflict.workerName) return dict.appointments.workerConflict;
+  return dict.appointments.conflict;
+}
+
+function resolveFormStartsAt(formData: FormData, timezone: string): Date | null {
+  const startDate = String(formData.get("startDate") ?? "").trim();
+  const startTime = String(formData.get("startTime") ?? "").trim();
+  if (startDate && startTime) {
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate);
+    const timeMinutes = timeToMinutes(startTime);
+    if (!dateMatch || timeMinutes == null || timeMinutes >= DAY_MINUTES) return null;
+    const year = Number(dateMatch[1]);
+    const month = Number(dateMatch[2]);
+    const day = Number(dateMatch[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const result = zonedWallTime(
+      year,
+      month,
+      day,
+      Math.floor(timeMinutes / 60),
+      timeMinutes % 60,
+      timezone,
+    );
+    return Number.isNaN(result.getTime()) ? null : result;
+  }
+  const raw = String(formData.get("startsAt") ?? "").trim();
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export async function logoutAction() {
   await destroySession();
@@ -91,6 +149,7 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
     locale,
     names: formData.getAll("serviceName").map(String),
     durations,
+    buffers: formData.getAll("serviceBufferMin").map(String),
     prices: formData.getAll("servicePrice").map(String),
     notes: formData.getAll("serviceNote").map(String),
     touched: formData.getAll("servicePriceTouched").map(String),
@@ -110,9 +169,10 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
     parseFxSettings(existing?.servicesJson ?? "[]"),
   );
   if (!fx.ok) return { ok: false, error: dict.agent.invalid };
-  const services = built.services.map(({ name, durationMin, price, currency, note }) => ({
+  const services = built.services.map(({ name, durationMin, bufferMin, price, currency, note }) => ({
     name,
     durationMin,
+    ...(bufferMin != null ? { bufferMin } : {}),
     price,
     currency,
     note,
@@ -182,38 +242,56 @@ export async function saveAgentAction(_prev: ActionState, formData: FormData): P
 
 export async function createAppointmentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
-  const dict = await getDictionary();
+  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
+  const db = tenantDb(user.tenantId);
+  const profile = await db.agentProfile.findFirst();
+  if (!profile) return { ok: false, error: dict.appointments.unavailable };
+  const startsAt = resolveFormStartsAt(formData, profile.timezone);
   const parsed = appointmentSchema.safeParse({
     clientName: formData.get("clientName"),
     clientPhone: String(formData.get("clientPhone") ?? ""),
     clientEmail: String(formData.get("clientEmail") ?? ""),
     service: String(formData.get("service") ?? ""),
     notes: String(formData.get("notes") ?? ""),
-    startsAt: formData.get("startsAt"),
+    workerId: String(formData.get("workerId") ?? ""),
+    startsAt: startsAt ? startsAt.toISOString() : "",
   });
-  if (!parsed.success || !hasReachableContact(parsed.data?.clientPhone ?? "", parsed.data?.clientEmail ?? "")) {
+  if (!parsed.success || !startsAt || !hasReachableContact(parsed.data?.clientPhone ?? "", parsed.data?.clientEmail ?? "")) {
     return { ok: false, error: dict.appointments.missing };
   }
-  const startsAt = new Date(parsed.data.startsAt);
+  const workerId = parsed.data.workerId || null;
+  const durationReq = readStayRequest({ durationMinutes: formData.get("durationMinutes") });
+  const targetMinutes = durationReq.kind === "minutes" ? durationReq.minutes : profile.slotMinutes;
+  const targetEndsAt = endsAtFromMinutes(startsAt, targetMinutes, profile.timezone);
   try {
     await bookRequestedSlot(user.tenantId, {
       startsAt,
-      endsAt: startsAt,
+      endsAt: targetEndsAt,
       durationMinutes: formData.get("durationMinutes"),
       clientName: parsed.data.clientName,
       clientPhone: parsed.data.clientPhone,
       clientEmail: parsed.data.clientEmail,
       service: parsed.data.service,
       notes: parsed.data.notes,
+      workerId,
       source: "dashboard",
       allowPast: true,
     });
   } catch (error) {
-    if (error instanceof BookingConflictError) return { ok: false, error: dict.appointments.conflict };
-    if (error instanceof SlotUnavailableError) return { ok: false, error: dict.appointments.unavailable };
+    if (error instanceof BookingConflictError || error instanceof SlotUnavailableError) {
+      const reason = error instanceof BookingConflictError ? "conflict" : "hours";
+      const conflict = await inspectBookingConflict(user.tenantId, {
+        startsAt,
+        endsAt: targetEndsAt,
+        service: parsed.data.service,
+        workerId,
+        locale,
+        reason,
+      });
+      return { ok: false, error: formatConflictError(conflict, dict), conflict };
+    }
     throw error;
   }
-  const db = tenantDb(user.tenantId);
   await db.lead.create({
     data: {
       name: parsed.data.clientName,
@@ -233,26 +311,31 @@ export async function createAppointmentAction(_prev: ActionState, formData: Form
 
 export async function updateAppointmentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
-  const dict = await getDictionary();
+  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
   const id = String(formData.get("id") ?? "");
+  const db = tenantDb(user.tenantId);
+  const existing = await db.appointment.findFirst({ where: { id } });
+  const profile = await db.agentProfile.findFirst();
+  if (!existing || !profile) return { ok: false, error: dict.appointments.unavailable };
+  const startsAt = resolveFormStartsAt(formData, profile.timezone);
   const parsed = appointmentSchema.safeParse({
     clientName: formData.get("clientName"),
     clientPhone: String(formData.get("clientPhone") ?? ""),
     clientEmail: String(formData.get("clientEmail") ?? ""),
     service: String(formData.get("service") ?? ""),
     notes: String(formData.get("notes") ?? ""),
-    startsAt: formData.get("startsAt") || new Date().toISOString(),
+    workerId:
+      formData.has("workerId")
+        ? String(formData.get("workerId") ?? "")
+        : existing.workerId ?? "",
+    startsAt: startsAt ? startsAt.toISOString() : "",
   });
-  if (!parsed.success || !hasReachableContact(parsed.data.clientPhone, parsed.data.clientEmail)) {
+  if (!parsed.success || !startsAt || !hasReachableContact(parsed.data.clientPhone, parsed.data.clientEmail)) {
     return { ok: false, error: dict.appointments.missing };
   }
   const postedText = String(formData.get("durationMinutes") ?? "").trim();
   const postedMinutes = /^\d+$/.test(postedText) ? Number(postedText) : null;
   const request = readStayRequest({ durationMinutes: formData.get("durationMinutes") });
-  const db = tenantDb(user.tenantId);
-  const existing = await db.appointment.findFirst({ where: { id } });
-  const profile = await db.agentProfile.findFirst();
-  if (!existing || !profile) return { ok: false, error: dict.appointments.unavailable };
   const preservedDays = stayDayCount(existing.startsAt, existing.endsAt, profile.timezone);
   const existingMinutes =
     preservedDays != null
@@ -261,24 +344,38 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
   const decision = appointmentUpdateMinutes({ requested: request, postedMinutes, existingMinutes });
   if (!decision.ok) return { ok: false, error: dict.appointments.unavailable };
   const minutes = decision.minutes;
-  const startsAt = new Date(parsed.data.startsAt);
+  const targetEndsAt = endsAtFromMinutes(startsAt, minutes, profile.timezone);
+  const workerId = parsed.data.workerId || null;
   try {
     const updated = await bookStay(user.tenantId, {
       startsAt,
-      endsAt: endsAtFromMinutes(startsAt, minutes, profile.timezone),
+      endsAt: targetEndsAt,
       clientName: parsed.data.clientName,
       clientPhone: parsed.data.clientPhone,
       clientEmail: parsed.data.clientEmail,
       service: parsed.data.service,
       notes: parsed.data.notes,
+      workerId,
       ignoreAppointmentId: id,
       allowPast: true,
       keepLegacyDuration: decision.keepLegacyDuration,
     });
     if (!updated) return { ok: false, error: dict.appointments.unavailable };
   } catch (error) {
-    if (error instanceof BookingConflictError) return { ok: false, error: dict.appointments.conflict };
-    if (error instanceof SlotUnavailableError) return { ok: false, error: dict.appointments.unavailable };
+    if (error instanceof BookingConflictError || error instanceof SlotUnavailableError) {
+      const reason = error instanceof BookingConflictError ? "conflict" : "hours";
+      const conflict = await inspectBookingConflict(user.tenantId, {
+        startsAt,
+        endsAt: targetEndsAt,
+        service: parsed.data.service,
+        workerId,
+        ignoreAppointmentId: id,
+        locale,
+        reason,
+        keepLegacyDuration: decision.keepLegacyDuration,
+      });
+      return { ok: false, error: formatConflictError(conflict, dict), conflict };
+    }
     throw error;
   }
   revalidatePath("/dashboard/programari");
@@ -288,22 +385,99 @@ export async function updateAppointmentAction(_prev: ActionState, formData: Form
 
 export async function appointmentStatusAction(formData: FormData) {
   const user = await requireUser();
-  const id = String(formData.get("id") ?? "");
-  const status = formData.get("status");
-  if (status !== "cancelled" && status !== "completed" && status !== "booked") return;
-  await setAppointmentStatus(user.tenantId, id, status);
+  const parsed = appointmentStatusSchema.safeParse({
+    id: String(formData.get("id") ?? ""),
+    status: formData.get("status"),
+  });
+  if (!parsed.success) return;
+  try {
+    await setAppointmentStatus(user.tenantId, parsed.data.id, parsed.data.status);
+  } catch (error) {
+    if (error instanceof BookingConflictError) return;
+    throw error;
+  }
   revalidatePath("/dashboard/programari");
   revalidatePath("/dashboard");
 }
 
-/** The slot length applies to the whole business, so it lives on the agent profile. */
+export async function setAppointmentStatusAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
+  const parsed = appointmentStatusSchema.safeParse({
+    id: String(formData.get("id") ?? ""),
+    status: formData.get("status"),
+  });
+  if (!parsed.success) return { ok: false, error: dict.appointments.unavailable };
+  try {
+    const updated = await setAppointmentStatus(user.tenantId, parsed.data.id, parsed.data.status);
+    if (!updated) return { ok: false, error: dict.appointments.unavailable };
+  } catch (error) {
+    if (error instanceof BookingConflictError) {
+      const db = tenantDb(user.tenantId);
+      const current = await db.appointment.findFirst({ where: { id: parsed.data.id } });
+      if (current) {
+        const conflict = await inspectBookingConflict(user.tenantId, {
+          startsAt: current.startsAt,
+          endsAt: current.endsAt,
+          service: current.service,
+          workerId: current.workerId,
+          ignoreAppointmentId: current.id,
+          locale,
+          reason: "conflict",
+        });
+        return { ok: false, error: formatConflictError(conflict, dict), conflict };
+      }
+      return { ok: false, error: dict.appointments.conflict };
+    }
+    throw error;
+  }
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+  return { ok: true, error: "" };
+}
+
+export async function setAppointmentPaymentStatusAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const parsed = appointmentPaymentStatusSchema.safeParse({
+    id: String(formData.get("id") ?? ""),
+    paymentStatus: formData.get("paymentStatus"),
+  });
+  if (!parsed.success) return { ok: false, error: dict.appointments.unavailable };
+  const updated = await setAppointmentPaymentStatus(
+    user.tenantId,
+    parsed.data.id,
+    parsed.data.paymentStatus,
+  );
+  if (!updated) return { ok: false, error: dict.appointments.unavailable };
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+  return { ok: true, error: "" };
+}
+
+/** The slot length and default post-service buffer apply to the whole business, so they live on the agent profile. */
 export async function saveSlotPresetAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const dict = await getDictionary();
-  const parsed = slotPresetSchema.safeParse({ slotMinutes: formData.get("slotMinutes") });
+  const rawBuffer = formData.get("defaultBufferMinutes");
+  const parsed = slotPresetSchema.safeParse({
+    slotMinutes: formData.get("slotMinutes"),
+    ...(rawBuffer !== null ? { defaultBufferMinutes: rawBuffer } : {}),
+  });
   if (!parsed.success) return { ok: false, error: dict.workers.invalid };
   const db = tenantDb(user.tenantId);
-  await db.agentProfile.updateMany({ where: {}, data: { slotMinutes: parsed.data.slotMinutes } });
+  await db.agentProfile.updateMany({
+    where: {},
+    data: {
+      slotMinutes: parsed.data.slotMinutes,
+      ...(parsed.data.defaultBufferMinutes !== undefined
+        ? { defaultBufferMinutes: parsed.data.defaultBufferMinutes }
+        : {}),
+    },
+  });
   revalidatePath("/dashboard/agent");
   revalidatePath("/dashboard/programari");
   revalidatePath("/dashboard");
@@ -363,18 +537,35 @@ export async function deleteWorkerAction(formData: FormData) {
 /** The dropdown next to a booking. Empty value means "no worker yet". */
 export async function assignWorkerAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
-  const dict = await getDictionary();
+  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
   const parsed = assignWorkerSchema.safeParse({
     appointmentId: formData.get("appointmentId"),
     workerId: String(formData.get("workerId") ?? ""),
   });
   if (!parsed.success) return { ok: false, error: dict.appointments.unavailable };
+  const workerId = parsed.data.workerId || null;
   const result = await assignAppointmentWorker(
     user.tenantId,
     parsed.data.appointmentId,
-    parsed.data.workerId || null,
+    workerId,
   );
   if (!result.ok) {
+    if (result.error === "conflict" || result.error === "hours") {
+      const db = tenantDb(user.tenantId);
+      const current = await db.appointment.findFirst({ where: { id: parsed.data.appointmentId } });
+      if (current) {
+        const conflict = await inspectBookingConflict(user.tenantId, {
+          startsAt: current.startsAt,
+          endsAt: current.endsAt,
+          service: current.service,
+          workerId,
+          ignoreAppointmentId: current.id,
+          locale,
+          reason: result.error,
+        });
+        return { ok: false, error: formatConflictError(conflict, dict), conflict };
+      }
+    }
     return {
       ok: false,
       error: result.error === "conflict" ? dict.appointments.workerConflict : dict.appointments.unavailable,

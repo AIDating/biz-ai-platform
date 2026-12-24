@@ -44,12 +44,16 @@ export function WorkersSettings({
   workers,
   slotMinutes,
   slotPresets,
+  defaultBufferMinutes,
+  bufferPresets,
 }: {
   dict: Dictionary;
   locale: "ro" | "en";
   workers: WorkerRow[];
   slotMinutes: number;
   slotPresets: readonly number[];
+  defaultBufferMinutes: number;
+  bufferPresets: readonly number[];
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [slotState, slotAction, slotPending] = useActionState(saveSlotPresetAction, initialState);
@@ -125,27 +129,49 @@ export function WorkersSettings({
       <div className="rounded-3xl border bg-card p-5 sm:p-6">
         <h2 className="text-lg font-medium">{dict.workers.slotTitle}</h2>
         <p className="mt-1 max-w-xl text-sm text-muted-foreground">{dict.workers.slotHint}</p>
-        <form action={slotAction} className="mt-4 flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="slotMinutes">{dict.agent.slot}</Label>
-            <select
-              id="slotMinutes"
-              name="slotMinutes"
-              defaultValue={String(slotMinutes)}
-              className="h-11 w-44 rounded-xl border bg-card px-3 text-sm"
-            >
-              {slotPresets.map((preset) => (
-                <option key={preset} value={preset}>
-                  {formatSlotPreset(preset, locale)}
-                </option>
-              ))}
-            </select>
+        <form action={slotAction} className="mt-4 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="slotMinutes">{dict.agent.slot}</Label>
+              <select
+                id="slotMinutes"
+                name="slotMinutes"
+                defaultValue={String(slotMinutes)}
+                className="h-11 w-full rounded-xl border bg-card px-3 text-sm"
+              >
+                {slotPresets.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {formatSlotPreset(preset, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="defaultBufferMinutes">{dict.workers.bufferLabel}</Label>
+              <select
+                id="defaultBufferMinutes"
+                name="defaultBufferMinutes"
+                defaultValue={String(defaultBufferMinutes)}
+                className="h-11 w-full rounded-xl border bg-card px-3 text-sm"
+              >
+                {bufferPresets.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes === 0
+                      ? dict.workers.bufferNone
+                      : dict.workers.bufferMinutes.replace("{minutes}", String(minutes))}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">{dict.workers.bufferHint}</p>
+            </div>
           </div>
-          <Button type="submit" disabled={slotPending}>
-            {slotPending ? dict.common.loading : dict.common.save}
-          </Button>
-          {slotState.ok ? <p className="text-sm text-muted-foreground">{dict.workers.slotSaved}</p> : null}
-          {slotState.error ? <p className="text-sm text-destructive">{slotState.error}</p> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={slotPending}>
+              {slotPending ? dict.common.loading : dict.common.save}
+            </Button>
+            {slotState.ok ? <p className="text-sm text-muted-foreground">{dict.workers.schedulingSaved}</p> : null}
+            {slotState.error ? <p className="text-sm text-destructive">{slotState.error}</p> : null}
+          </div>
         </form>
       </div>
     </div>

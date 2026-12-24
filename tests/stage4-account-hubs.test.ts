@@ -87,7 +87,7 @@ describe("appointment activity details keep service names", () => {
         { kind: "appointment", title: "Ana", detail: "booked", detailIsStatus: true },
         en,
       ),
-    ).toBe("Booked");
+    ).toBe("New");
   });
 });
 

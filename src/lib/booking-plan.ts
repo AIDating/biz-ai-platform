@@ -1,4 +1,14 @@
+import {
+  busyWindowOverlapWhere,
+  effectiveBusyUntil,
+  findClashingAppointment,
+  NON_BLOCKING_APPOINTMENT_STATUSES,
+  statusBlocksSlot,
+  type AvailableWorkerSuggestion,
+  type BusyAppointmentRow,
+} from "@/lib/appointments";
 import { generateSlots, type BusyRange, type Opening } from "@/lib/slots";
+import { stayWithinOpenings } from "@/lib/stay";
 import { addZonedDays, dayKey, parseDayKey, startOfZonedDay, zonedWeekday } from "@/lib/time";
 
 /**
@@ -142,16 +152,19 @@ export function appointmentClashWhere(input: {
   tenantId: string;
   startsAt: Date;
   endsAt: Date;
+  busyUntil?: Date;
   ignoreId?: string;
   workerId?: string | null;
 }) {
+  const candidateEnd = input.busyUntil ?? input.endsAt;
   return {
     tenantId: input.tenantId,
-    status: { not: "cancelled" as const },
-    startsAt: { lt: input.endsAt },
-    endsAt: { gt: input.startsAt },
+    status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },
     ...(input.ignoreId ? { id: { not: input.ignoreId } } : {}),
-    ...(input.workerId ? { OR: [{ workerId: input.workerId }, { workerId: null }] } : {}),
+    AND: [
+      busyWindowOverlapWhere(input.startsAt, candidateEnd),
+      ...(input.workerId ? [{ OR: [{ workerId: input.workerId }, { workerId: null }] }] : []),
+    ],
   };
 }
 
@@ -216,11 +229,57 @@ export function matchWorkerByText(text: string, workers: { id: string; name: str
 /** Unassigned bookings block every worker, the same way a chosen worker's slot list does. */
 export function busyRangesForWorker(
   workerId: string,
-  rows: { workerId: string | null; startsAt: Date; endsAt: Date }[],
+  rows: { workerId: string | null; startsAt: Date; endsAt: Date; busyUntil?: Date | null; status?: string }[],
 ) {
   return rows
-    .filter((row) => row.workerId === workerId || row.workerId == null)
-    .map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt }));
+    .filter((row) => (row.status == null || statusBlocksSlot(row.status)) && (row.workerId === workerId || row.workerId == null))
+    .map((row) => ({ startsAt: row.startsAt, endsAt: effectiveBusyUntil(row) }));
+}
+
+/**
+ * Workers who are open for `[startsAt, endsAt]` (aligned with endsAt) and have no
+ * blocking clash over `[startsAt, busyUntil]` (respecting post-service buffers).
+ */
+export function findAvailableWorkersForRange(input: {
+  workers: readonly WorkerSchedule[];
+  busyAppointments: readonly BusyAppointmentRow[];
+  startsAt: Date;
+  endsAt: Date;
+  busyUntil?: Date;
+  timezone: string;
+  locale: "ro" | "en";
+  excludeWorkerId?: string | null;
+  ignoreAppointmentId?: string;
+  keepLegacyDuration?: boolean;
+}): AvailableWorkerSuggestion[] {
+  const candidateBusyUntil = input.busyUntil ?? input.endsAt;
+  const available: AvailableWorkerSuggestion[] = [];
+  for (const worker of input.workers) {
+    if (input.excludeWorkerId && worker.id === input.excludeWorkerId) continue;
+    const fits = stayWithinOpenings({
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      timezone: input.timezone,
+      openings: weekForWorker(worker.hours),
+      minMinutes: input.keepLegacyDuration ? 1 : undefined,
+    });
+    if (!fits) continue;
+    const clash = findClashingAppointment({
+      busyAppointments: input.busyAppointments,
+      startsAt: input.startsAt,
+      busyUntil: candidateBusyUntil,
+      workerId: worker.id,
+      ignoreAppointmentId: input.ignoreAppointmentId,
+    });
+    if (clash) continue;
+    available.push({
+      id: worker.id,
+      name: workerDisplayName(worker, input.locale),
+      role: worker.role,
+      roleLabel: workerRoleLabel(worker.role, input.locale),
+    });
+  }
+  return available;
 }
 
 export function availableWorkersForDay(input: {
@@ -228,6 +287,7 @@ export function availableWorkersForDay(input: {
   day: string;
   timezone: string;
   slotMinutes: number;
+  bufferMinutes?: number;
   busyByWorkerId: Record<string, BusyRange[]>;
   now: Date;
   locale: "ro" | "en";
@@ -246,6 +306,7 @@ export function availableWorkersForDay(input: {
       to: end,
       timezone: input.timezone,
       slotMinutes: input.slotMinutes,
+      bufferMinutes: input.bufferMinutes,
       openings,
       busy: input.busyByWorkerId[worker.id] ?? [],
       now: input.now,
