@@ -96,7 +96,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
   const appointments = allAppointments.filter((appointment) => statusBlocksSlot(appointment.status));
   const released = allAppointments
     .filter((appointment) => !statusBlocksSlot(appointment.status))
-    .map((appointment) => toCard(appointment, timezone, locale));
+    .map((appointment) => toCalendarAppointment(appointment, timezone, locale));
 
   const workerRows = await db.worker.findMany({ orderBy: { position: "asc" } });
   const workers = workerRows.map((worker) => ({
@@ -137,7 +137,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
         startsAt: slot.startsAt.toISOString(),
         endsAt: slot.endsAt.toISOString(),
         timeLabel: formatTime(slot.startsAt, timezone, locale),
-        appointment: visit ? toCard(visit, timezone, locale) : null,
+        appointment: visit ? toCalendarAppointment(visit, timezone, locale) : null,
       });
     }
     for (const appointment of visits) {
@@ -146,7 +146,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
         startsAt: appointment.startsAt.toISOString(),
         endsAt: appointment.endsAt.toISOString(),
         timeLabel: formatTime(appointment.startsAt, timezone, locale),
-        appointment: toCard(appointment, timezone, locale),
+        appointment: toCalendarAppointment(appointment, timezone, locale),
       });
     }
     daySlots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -157,7 +157,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       isToday: key === today,
       slots: daySlots,
       stays: stayRows.map((appointment) => ({
-        ...toCard(appointment, timezone, locale),
+        ...toCalendarAppointment(appointment, timezone, locale),
         continues: appointment.startsAt < day,
       })),
     });
@@ -185,14 +185,14 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
   };
 }
 
-function startOfWeek(date: Date, timeZone: string) {
+export function startOfWeek(date: Date, timeZone: string) {
   const start = startOfZonedDay(date, timeZone);
   const weekday = zonedWeekday(start, timeZone);
   const delta = weekday === 0 ? -6 : 1 - weekday;
   return addZonedDays(start, delta, timeZone);
 }
 
-function toCard(
+export function toCalendarAppointment(
   appointment: {
     id: string;
     clientName: string;
