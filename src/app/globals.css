@@ -305,6 +305,10 @@ h2,
   outline-offset: 2px;
 }
 
+.rl-auth-shell :is(a, button, input, select, textarea, summary) {
+  scroll-margin-top: 5rem;
+}
+
 .rl-auth-shell input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
 .rl-auth-shell textarea,
 .rl-auth-shell select {
@@ -414,9 +418,17 @@ h2,
   -webkit-backdrop-filter: blur(18px);
 }
 
+.rl-admin-shell .rl-kpi {
+  border-top: 2px solid #e10600;
+}
+
 .rl-admin-shell :is(button, a, input, textarea, select):focus-visible {
   outline: 2px solid #e10600;
   outline-offset: 2px;
+}
+
+.rl-admin-shell :is(a, button, input, select, textarea, summary) {
+  scroll-margin-top: 8.5rem;
 }
 
 .rl-admin-shell input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),

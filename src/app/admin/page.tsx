@@ -217,7 +217,7 @@ async function AdminHome({ searchParams }: { searchParams: Promise<AdminSearch> 
 
 function Kpi({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <article className="rl-glass rounded-xl border-t-2 border-t-[#e10600] px-4 py-4">
+    <article className="rl-glass rl-kpi rounded-xl px-4 py-4">
       <p className="text-[11px] font-medium tracking-[0.16em] text-muted-foreground uppercase">{label}</p>
       <p className="mt-2 text-4xl font-medium tracking-tight">{value}</p>
       <p className="mt-2 text-sm text-muted-foreground">{hint}</p>
