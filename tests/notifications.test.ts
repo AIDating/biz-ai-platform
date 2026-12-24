@@ -7,11 +7,13 @@ import {
 import {
   dispatchNotification,
   dispatchNotificationSafe,
+  notificationWorkerName,
   type DispatchAppointment,
   type DispatchDeps,
   type NotificationLogWrite,
 } from "@/lib/notifications/dispatch";
-import { matchNotificationKeyword } from "@/lib/notifications/opt-out";
+import { onAppointmentCreated } from "@/lib/notifications/hooks";
+import { anyOverlayOptedOut, matchNotificationKeyword } from "@/lib/notifications/opt-out";
 import { isWithinQuietHours } from "@/lib/notifications/quiet-hours";
 import { reminderEventForStart, reminderWindow } from "@/lib/notifications/reminders";
 import { buildNotificationMessage } from "@/lib/notifications/templates";
@@ -51,9 +53,26 @@ function memoryDeps(overrides: Partial<DispatchDeps> = {}): { deps: DispatchDeps
       logs.filter((row) => row.dedupeKey.startsWith(prefix)).map((row) => ({ dedupeKey: row.dedupeKey, status: row.status })),
     writeLog: async (row) => {
       const index = logs.findIndex((item) => item.dedupeKey === row.dedupeKey);
-      if (index >= 0) logs[index] = row;
-      else logs.push(row);
-      return index >= 0 ? "duplicate" : "created";
+      if (index >= 0) {
+        if (logs[index]?.status === "sent" || logs[index]?.status === "opted_out") return "duplicate";
+        logs[index] = row;
+        return "duplicate";
+      }
+      logs.push(row);
+      return "created";
+    },
+    claimLog: async (row) => {
+      const index = logs.findIndex((item) => item.dedupeKey === row.dedupeKey);
+      if (index < 0) {
+        logs.push({ ...row, status: "pending" });
+        return "claimed";
+      }
+      const existing = logs[index];
+      if (existing?.status === "sent" || existing?.status === "opted_out" || existing?.status === "pending") {
+        return "duplicate";
+      }
+      logs[index] = { ...row, status: "pending" };
+      return "claimed";
     },
     insideWhatsAppWindow: async () => true,
     sendWhatsApp: async () => ({ ok: false, skipped: true, providerMessageId: "", error: "whatsapp_not_configured" }),
@@ -120,7 +139,20 @@ describe("dedupe keys", () => {
     expect(first.status).toBe("sent");
     expect(second.status).toBe("skipped");
     expect(second.error).toBe("duplicate");
-    expect(logs.filter((row) => row.status === "sent")).toHaveLength(1);
+    expect(logs.filter((row) => row.status === "sent" && row.channel !== "claim")).toHaveLength(1);
+  });
+
+  it("sends confirmed again after a cancellation at the same start time", async () => {
+    const { deps, logs } = memoryDeps({
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.c", error: "" }),
+    });
+    const first = await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "confirmed" }, deps);
+    const cancelled = await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "cancelled" }, deps);
+    const second = await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "confirmed" }, deps);
+    expect(first.status).toBe("sent");
+    expect(cancelled.status).toBe("sent");
+    expect(second.status).toBe("sent");
+    expect(logs.filter((row) => row.event === "confirmed" && row.status === "sent" && row.channel !== "claim")).toHaveLength(2);
   });
 });
 
@@ -190,6 +222,12 @@ describe("reminder windows and quiet hours", () => {
     expect(window.to.toISOString()).toBe("2026-12-26T10:30:00.000Z");
   });
 
+  it("catches up a 2h reminder after quiet hours instead of dropping it", () => {
+    const settings = parseNotificationSettings({});
+    const afterQuietHours = new Date("2026-12-25T06:00:00.000Z");
+    expect(reminderEventForStart(new Date("2026-12-25T07:00:00.000Z"), afterQuietHours, settings)).toBe("reminder_2h");
+  });
+
   it("defers non-urgent reminders during quiet hours and still sends cancellations", async () => {
     expect(
       isWithinQuietHours(new Date("2026-12-25T20:30:00.000Z"), "Europe/Bucharest", {
@@ -222,6 +260,99 @@ describe("reminder windows and quiet hours", () => {
     );
     expect(reminder.status).toBe("deferred");
     expect(cancelled.status).toBe("sent");
+  });
+});
+
+describe("dispatch guards", () => {
+  it("skips a reminder when the reloaded appointment is cancelled or moved", async () => {
+    const cancelled = memoryDeps({
+      loadAppointment: async () => appointment({ status: "cancelled", startsAt: new Date("2026-12-25T12:00:00.000Z") }),
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.r", error: "" }),
+    });
+    const cancelledResult = await dispatchNotification(
+      { tenantId: "ten_1", appointmentId: "apt_1", event: "reminder_2h" },
+      cancelled.deps,
+    );
+    expect(cancelledResult).toMatchObject({ status: "skipped", error: "appointment_inactive" });
+
+    const moved = memoryDeps({
+      loadAppointment: async () => appointment({ startsAt: new Date("2026-12-27T10:00:00.000Z") }),
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.r", error: "" }),
+    });
+    const movedResult = await dispatchNotification(
+      { tenantId: "ten_1", appointmentId: "apt_1", event: "reminder_2h" },
+      moved.deps,
+    );
+    expect(movedResult).toMatchObject({ status: "skipped", error: "outside_reminder_window" });
+  });
+
+  it("claims the send so overlapping dispatches deliver once", async () => {
+    let sends = 0;
+    const { deps } = memoryDeps({
+      sendWhatsApp: async () => {
+        sends += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return { ok: true, skipped: false, providerMessageId: "wamid.once", error: "" };
+      },
+    });
+    const [first, second] = await Promise.all([
+      dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "created" }, deps),
+      dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "created" }, deps),
+    ]);
+    expect(sends).toBe(1);
+    expect([first.status, second.status].sort()).toEqual(["sent", "skipped"]);
+  });
+
+  it("does not downgrade a sent log when a later write fails", async () => {
+    const { deps, logs } = memoryDeps({
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.keep", error: "" }),
+    });
+    await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "created" }, deps);
+    const sent = logs.find((row) => row.channel === "whatsapp" && row.status === "sent");
+    expect(sent).toBeTruthy();
+    await deps.writeLog?.({
+      ...sent!,
+      status: "failed",
+      error: "late_failure",
+    });
+    expect(logs.find((row) => row.dedupeKey === sent?.dedupeKey)?.status).toBe("sent");
+  });
+
+  it("uses the English default worker label when the tenant language is English", () => {
+    expect(notificationWorkerName({ customName: "", position: 2 }, "en")).toBe("Worker 2");
+    expect(notificationWorkerName({ customName: "", position: 2 }, "ro")).toBe("Lucrător 2");
+  });
+});
+
+describe("alias opt-out", () => {
+  it("treats an email or visitor overlay as opted out after the client later has a phone", () => {
+    const identity = { phone: "0733123456", email: "ioana@example.com", visitorId: "vis_1", clientKey: "p:40733123456" };
+    expect(
+      anyOverlayOptedOut(
+        [{ clientKey: "e:ioana@example.com", phone: "", email: "ioana@example.com", preferencesJson: "{\"notificationsOptOut\":true}" }],
+        identity,
+      ),
+    ).toBe(true);
+    expect(
+      anyOverlayOptedOut(
+        [{ clientKey: "v:vis_1", phone: "", email: "", preferencesJson: "{\"notificationsOptOut\":true}" }],
+        identity,
+      ),
+    ).toBe(true);
+    expect(
+      anyOverlayOptedOut(
+        [{ clientKey: "e:other@example.com", phone: "", email: "other@example.com", preferencesJson: "{\"notificationsOptOut\":true}" }],
+        identity,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("booking hooks", () => {
+  it("does not throw when scheduling a notification outside a Next request", () => {
+    expect(() =>
+      onAppointmentCreated("ten_1", { id: "apt_1", status: "booked", startsAt: STARTS }),
+    ).not.toThrow();
   });
 });
 

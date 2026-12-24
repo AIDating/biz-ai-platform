@@ -47,6 +47,15 @@ export const DEFAULT_REMINDER_OFFSETS_MINUTES = {
 /** Half-window around each reminder offset so a 30-minute cron still catches the slot. */
 export const DEFAULT_REMINDER_WINDOW_SLACK_MINUTES = 30;
 
+/** After quiet hours, still send a missed reminder for this long past the primary window. */
+export const DEFAULT_REMINDER_CATCHUP_MINUTES = 12 * 60;
+
+/** Do not send a late 2h reminder once the appointment is this close. */
+export const MIN_REMINDER_2H_CATCHUP_REMAINING_MINUTES = 45;
+
+export const NOTIFICATION_CLAIM_CHANNEL = "claim";
+export const NOTIFICATION_CLAIM_STALE_MS = 2 * 60_000;
+
 export const DEFAULT_QUIET_HOURS = {
   enabled: true,
   start: "21:00",
@@ -247,9 +256,17 @@ export function buildDedupeKey(input: {
   event: string;
   startsAt: Date | string;
   channel: string;
+  cycle?: number;
 }): string {
   const startsAtISO = input.startsAt instanceof Date ? input.startsAt.toISOString() : new Date(input.startsAt).toISOString();
-  return `${input.appointmentId}:${input.event}:${startsAtISO}:${input.channel}`;
+  const base = `${input.appointmentId}:${input.event}:${startsAtISO}:${input.channel}`;
+  return input.cycle && input.cycle > 0 ? `${base}:c${input.cycle}` : base;
+}
+
+export function dedupeKeyMatchesCycle(dedupeKey: string, cycle: number): boolean {
+  const match = /:c(\d+)$/.exec(dedupeKey);
+  if (cycle > 0) return match?.[1] === String(cycle);
+  return !match;
 }
 
 export function eventDedupePrefix(input: { appointmentId: string; event: string; startsAt: Date | string }): string {

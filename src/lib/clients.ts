@@ -586,14 +586,14 @@ export async function loadClientProfile(
           take: 40,
         });
 
-  const overlay = overlays.find(
+  const matchingOverlays = overlays.filter(
     (row) => row.clientKey === client.clientKey || client.aliasKeys.includes(row.clientKey),
   );
 
   return {
     ...client,
     appointments: history,
-    notificationsOptOut: clientNotificationsOptOut(overlay?.preferencesJson),
+    notificationsOptOut: matchingOverlays.some((row) => clientNotificationsOptOut(row.preferencesJson)),
     leads: leads.filter((lead) => leadIds.has(lead.id)),
     conversations: conversations.map((conversation) => ({
       id: conversation.id,

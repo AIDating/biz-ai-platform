@@ -1,18 +1,24 @@
+import { after } from "next/server";
 import type { Appointment } from "@prisma/client";
 import { dispatchNotificationSafe } from "@/lib/notifications/dispatch";
 
 type AppointmentLike = Pick<Appointment, "id" | "status" | "startsAt">;
 
-function fire(task: Promise<unknown>) {
-  void task.catch(() => undefined);
+function schedule(task: () => Promise<unknown>) {
+  const run = () => task().catch(() => undefined);
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }
 
 /** After a booking commit. Failures never surface to the caller. */
 export function onAppointmentCreated(tenantId: string, appointment: AppointmentLike | null | undefined) {
   if (!tenantId || !appointment?.id) return;
-  fire(dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "created" }));
+  schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "created" }));
   if (appointment.status === "confirmed") {
-    fire(dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "confirmed" }));
+    schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "confirmed" }));
   }
 }
 
@@ -24,10 +30,10 @@ export function onAppointmentStatusChanged(
   if (!tenantId || !appointment?.id) return;
   if (appointment.status === previousStatus) return;
   if (appointment.status === "confirmed") {
-    fire(dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "confirmed" }));
+    schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "confirmed" }));
   }
   if (appointment.status === "cancelled") {
-    fire(dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "cancelled" }));
+    schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "cancelled" }));
   }
 }
 

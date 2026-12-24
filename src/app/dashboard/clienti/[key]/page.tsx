@@ -32,7 +32,7 @@ async function ClientCard({ params }: { params: Promise<{ key: string }> }) {
   const timezone = agent?.timezone ?? "Europe/Bucharest";
   const notificationLogs = await loadClientNotificationLogs(
     user.tenantId,
-    profile.clientKey,
+    [profile.clientKey, ...profile.aliasKeys],
     profile.appointments.map((appointment) => appointment.id),
   );
 

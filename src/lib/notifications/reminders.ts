@@ -1,14 +1,24 @@
 import { basePrisma } from "@/lib/db";
 import {
-  DEFAULT_REMINDER_WINDOW_SLACK_MINUTES,
   isReminderEvent,
   loadTenantNotificationSettings,
-  type NotificationEvent,
-  type TenantNotificationSettings,
 } from "@/lib/notifications/config";
 import { dispatchNotification, type DispatchDeps, type DispatchResult } from "@/lib/notifications/dispatch";
+import {
+  isReminderEligibleStatus,
+  reminderEventForStart,
+  reminderScanRange,
+  reminderWindow,
+  REMINDER_SCAN_STATUSES_EXCLUDED,
+} from "@/lib/notifications/reminder-window";
 
-export const REMINDER_SCAN_STATUSES_EXCLUDED = ["cancelled", "no_show", "completed"] as const;
+export {
+  isReminderEligibleStatus,
+  reminderEventForStart,
+  reminderScanRange,
+  reminderWindow,
+  REMINDER_SCAN_STATUSES_EXCLUDED,
+};
 
 export type ReminderCandidate = {
   id: string;
@@ -23,36 +33,6 @@ export type ReminderScanSummary = {
   skipped: number;
   failed: number;
 };
-
-export function reminderWindow(
-  now: Date,
-  offsetMinutes: number,
-  slackMinutes = DEFAULT_REMINDER_WINDOW_SLACK_MINUTES,
-): { from: Date; to: Date } {
-  const offsetMs = offsetMinutes * 60_000;
-  const slackMs = slackMinutes * 60_000;
-  return {
-    from: new Date(now.getTime() + offsetMs - slackMs),
-    to: new Date(now.getTime() + offsetMs + slackMs),
-  };
-}
-
-export function reminderEventForStart(
-  startsAt: Date,
-  now: Date,
-  settings: Pick<TenantNotificationSettings, "reminderOffsetsMinutes">,
-  slackMinutes = DEFAULT_REMINDER_WINDOW_SLACK_MINUTES,
-): NotificationEvent | null {
-  const deltaMin = (startsAt.getTime() - now.getTime()) / 60_000;
-  const match = (offset: number) => Math.abs(deltaMin - offset) <= slackMinutes;
-  if (match(settings.reminderOffsetsMinutes.reminder_2h)) return "reminder_2h";
-  if (match(settings.reminderOffsetsMinutes.reminder_24h)) return "reminder_24h";
-  return null;
-}
-
-export function isReminderEligibleStatus(status: string): boolean {
-  return !(REMINDER_SCAN_STATUSES_EXCLUDED as readonly string[]).includes(status);
-}
 
 function tally(summary: ReminderScanSummary, result: DispatchResult) {
   if (result.status === "sent") summary.sent += 1;
@@ -76,20 +56,13 @@ export async function scanAndDispatchReminders(input?: {
     const settings = await loadTenantNotificationSettings(tenant.id);
     if (!settings.enabled) continue;
 
-    const windows = (["reminder_24h", "reminder_2h"] as const)
-      .filter((event) => settings.events[event])
-      .map((event) => ({
-        event,
-        ...reminderWindow(now, settings.reminderOffsetsMinutes[event]),
-      }));
-    if (windows.length === 0) continue;
+    const range = reminderScanRange(now, settings);
+    if (!range) continue;
 
-    const from = new Date(Math.min(...windows.map((window) => window.from.getTime())));
-    const to = new Date(Math.max(...windows.map((window) => window.to.getTime())));
     const appointments = await basePrisma.appointment.findMany({
       where: {
         tenantId: tenant.id,
-        startsAt: { gte: from, lte: to },
+        startsAt: { gte: range.from, lte: range.to },
         status: { notIn: [...REMINDER_SCAN_STATUSES_EXCLUDED] },
       },
       select: { id: true, tenantId: true, startsAt: true, status: true },
