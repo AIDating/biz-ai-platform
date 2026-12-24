@@ -155,14 +155,54 @@ describe("homepage copy", () => {
     expect(css).not.toContain(".rl-logo-arc");
   });
 
-  it("rotates the night-Earth globe at a visible cinematic pace with a lighter pixel budget", () => {
+  it("rotates the Earth globe smoothly on desktop and mobile with twinkling stars and motion safeguards", async () => {
     const globe = readFileSync(path.join(process.cwd(), "src/components/homepage/earth-globe.tsx"), "utf8");
-    expect(globe).toContain("(Math.PI * 2) / 50000");
+    const css = readFileSync(path.join(process.cwd(), "src/app/homepage.css"), "utf8");
+    expect(globe).toContain("(Math.PI * 2) / 36000");
     expect(globe).not.toContain("(Math.PI * 2) / 180000");
-    expect(globe).toContain("window.innerWidth < 760 ? 280 : 420");
+    expect(globe).toContain("window.innerWidth < 760 ? 380 : 600");
     expect(globe).toContain("baseLon");
     expect(globe).toContain("visibilitychange");
+    expect(globe).toContain("pageshow");
     expect(globe).toContain("prefers-reduced-motion");
+    expect(globe).toContain("rl-star");
+    expect(css).toContain("@keyframes rl-star-twinkle");
+    expect(css).toContain(".rl-star");
+
+    const { buildSphere, renderGlobe } = await import("@/components/homepage/earth-globe");
+    const size = 64;
+    const sphere = buildSphere(size);
+    expect(sphere.count).toBeGreaterThan(2500);
+
+    // Textured 1024x512 lookup with distinct ocean blue + bright continent/city band
+    const tex = new Uint8Array(1024 * 512 * 4);
+    for (let y = 0; y < 512; y += 1) {
+      for (let x = 0; x < 1024; x += 1) {
+        const idx = (y * 1024 + x) * 4;
+        const isBand = x > 420 && x < 540 && y > 180 && y < 320;
+        tex[idx] = isBand ? 18 : 30;
+        tex[idx + 1] = isBand ? 48 : 104;
+        tex[idx + 2] = isBand ? 110 : 196;
+        tex[idx + 3] = isBand && x % 6 === 0 && y % 6 === 0 ? 240 : 0;
+      }
+    }
+
+    const frameA = { width: size, height: size, data: new Uint8ClampedArray(size * size * 4) } as ImageData;
+    const frameB = { width: size, height: size, data: new Uint8ClampedArray(size * size * 4) } as ImageData;
+    const mockCtx = { putImageData: () => {} } as unknown as CanvasRenderingContext2D;
+
+    renderGlobe(mockCtx, frameA, tex, sphere, -0.45);
+    renderGlobe(mockCtx, frameB, tex, sphere, -0.1);
+
+    let changed = 0;
+    for (let i = 0; i < frameA.data.length; i += 4) {
+      const diff =
+        Math.abs(frameA.data[i] - frameB.data[i]) +
+        Math.abs(frameA.data[i + 1] - frameB.data[i + 1]) +
+        Math.abs(frameA.data[i + 2] - frameB.data[i + 2]);
+      if (diff > 10) changed += 1;
+    }
+    expect(changed).toBeGreaterThan(200);
   });
 
   it("defaults the document language to English until a locale cookie is set", async () => {
