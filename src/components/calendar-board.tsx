@@ -444,18 +444,22 @@ function StatusControls({
   const [state, formAction, pending] = useActionState(setAppointmentStatusAction, initial);
   const [submittedStatus, setSubmittedStatus] = useState<AppointmentStatus | null>(null);
   const transitions = new Set(allowedStatusTransitions(appointment.status));
-  const sawPending = useRef(false);
-  const releaseRequested = useRef(false);
+  const releaseGeneration = useRef(0);
+  const pendingGeneration = useRef(0);
 
   useEffect(() => {
     if (pending) {
-      sawPending.current = true;
+      pendingGeneration.current = releaseGeneration.current;
       return;
     }
-    if (!sawPending.current || !releaseRequested.current) return;
-    sawPending.current = false;
-    releaseRequested.current = false;
-    if (state.ok && (submittedStatus === "cancelled" || submittedStatus === "no_show")) {
+    if (pendingGeneration.current === 0) return;
+    const finishedGeneration = pendingGeneration.current;
+    pendingGeneration.current = 0;
+    if (
+      state.ok &&
+      finishedGeneration === releaseGeneration.current &&
+      (submittedStatus === "cancelled" || submittedStatus === "no_show")
+    ) {
       onReleased();
     }
   }, [pending, state.ok, submittedStatus, onReleased]);
@@ -487,7 +491,9 @@ function StatusControls({
               action={formAction}
               onSubmit={() => {
               setSubmittedStatus(status);
-              releaseRequested.current = status === "cancelled" || status === "no_show";
+              if (status === "cancelled" || status === "no_show") {
+                releaseGeneration.current += 1;
+              }
             }}
             >
               <input type="hidden" name="id" value={appointment.id} />
