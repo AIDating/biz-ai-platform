@@ -160,7 +160,10 @@ describe("homepage copy", () => {
     const css = readFileSync(path.join(process.cwd(), "src/app/homepage.css"), "utf8");
     expect(globe).toContain("(Math.PI * 2) / 36000");
     expect(globe).not.toContain("(Math.PI * 2) / 180000");
+    expect(globe).toContain("window.innerWidth < 760 ? 1280 : 2048");
     expect(globe).toContain("window.innerWidth < 760 ? 380 : 600");
+    expect(globe).toContain("webgl2");
+    expect(globe).toContain("webglcontextlost");
     expect(globe).toContain("baseLon");
     expect(globe).toContain("visibilitychange");
     expect(globe).toContain("pageshow");

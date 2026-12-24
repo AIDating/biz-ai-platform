@@ -72,7 +72,180 @@ function buildStarfield(count: number): StarSpec[] {
 
 const STARS = buildStarfield(72);
 
-type SphereSample = {
+const VERTEX_SHADER_SRC = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+const FRAGMENT_SHADER_SRC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+varying vec2 vUv;
+
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform float uRotation;
+uniform float uInvSize;
+uniform float uPrebaked;
+
+const float INV_TWO_PI = 0.15915494309189535;
+const float INV_PI = 0.3183098861837907;
+const float COS_TILT = 0.97589744933;
+const float SIN_TILT = 0.21822962308;
+
+vec4 sampleWrap(vec2 uv) {
+  return texture2D(uTex, vec2(fract(uv.x), clamp(uv.y, 0.001, 0.999)));
+}
+
+float citySignal(vec3 c) {
+  float warm = (c.r + c.g) * 0.5 - c.b * 0.78;
+  float lum = c.r * 0.36 + c.g * 0.50 + c.b * 0.14;
+  float w = clamp((warm - 0.015) / 0.175, 0.0, 1.0);
+  float l = clamp((lum - 0.125) / 0.62, 0.0, 1.0);
+  float raw = (warm > 0.015 && lum > 0.125) ? clamp(w * 0.68 + l * 0.56, 0.0, 1.0) : 0.0;
+  return raw;
+}
+
+float landSignal(vec3 c, float city) {
+  float nonCityBlue = max(0.0, c.b - city * 0.37);
+  float landBase = clamp((nonCityBlue - 0.060) / 0.080, 0.0, 1.0);
+  return max(landBase, city * 0.80);
+}
+
+void main() {
+  // Slight 0.8% inset keeps the anti-aliased atmospheric limb clear of canvas edges.
+  vec2 p = (vUv * 2.0 - 1.0) * 1.008;
+  float r2 = dot(p, p);
+  float dist = sqrt(r2);
+  float aa = max(uInvSize * 2.0, 0.001);
+  float edgeAlpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, dist);
+  if (edgeAlpha <= 0.001) discard;
+
+  float nz = sqrt(max(0.0, 1.0 - min(r2, 1.0)));
+  // Screen vUv.y grows upward in WebGL, so screen-up ny is p.y.
+  float ny = p.y;
+  float sy = ny * COS_TILT + nz * SIN_TILT;
+  float sz = -ny * SIN_TILT + nz * COS_TILT;
+
+  float lat = asin(clamp(sy, -1.0, 1.0));
+  float lon = atan(p.x, sz) - uRotation;
+  float u = fract(lon * INV_TWO_PI + 0.5);
+  float v = clamp(0.5 - lat * INV_PI, 0.001, 0.999);
+
+  // Key light from front-upper-right (in GL space where +y is up).
+  vec3 L = normalize(vec3(0.28, 0.24, 0.929));
+  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+
+  vec3 baseCol;
+  float cityCore;
+  float cityHalo;
+  float landMask;
+  vec2 reliefGrad = vec2(0.0);
+
+  if (uPrebaked > 0.5) {
+    vec4 s0 = sampleWrap(vec2(u, v));
+    baseCol = s0.rgb;
+    cityCore = s0.a;
+    cityHalo = s0.a * 0.4;
+    landMask = s0.b < 0.62 ? 1.0 : 0.0;
+  } else {
+    vec2 uv = vec2(u, v);
+    vec2 dx = vec2(uTexel.x, 0.0);
+    vec2 dy = vec2(0.0, uTexel.y);
+
+    vec3 c0 = sampleWrap(uv).rgb;
+    vec3 cL = sampleWrap(uv - dx).rgb;
+    vec3 cR = sampleWrap(uv + dx).rgb;
+    vec3 cU = sampleWrap(uv - dy).rgb;
+    vec3 cD = sampleWrap(uv + dy).rgb;
+
+    float k0 = citySignal(c0);
+    float kL = citySignal(cL);
+    float kR = citySignal(cR);
+    float kU = citySignal(cU);
+    float kD = citySignal(cD);
+
+    float l0 = landSignal(c0, k0);
+    float lL = landSignal(cL, kL);
+    float lR = landSignal(cR, kR);
+    float lU = landSignal(cU, kU);
+    float lD = landSignal(cD, kD);
+
+    // Unsharp-masked coastlines for 4K crispness along bays, islands, and peninsulas.
+    float lAvg = (lL + lR + lU + lD) * 0.25;
+    landMask = clamp(l0 + (l0 - lAvg) * 0.52, 0.0, 1.0);
+    float coast = clamp(abs(l0 - lAvg) * 2.4, 0.0, 1.0);
+    reliefGrad = vec2(lR - lL, lU - lD);
+
+    // Four wider diagonal taps for a silky golden atmospheric halo around urban clusters
+    // while keeping pinpoint city centers crisp at full native texture resolution.
+    vec2 d2 = uTexel * 1.85;
+    float kDL = citySignal(sampleWrap(uv + vec2(-d2.x, d2.y)).rgb);
+    float kDR = citySignal(sampleWrap(uv + vec2(d2.x, d2.y)).rgb);
+    float kUL = citySignal(sampleWrap(uv + vec2(-d2.x, -d2.y)).rgb);
+    float kUR = citySignal(sampleWrap(uv + vec2(d2.x, -d2.y)).rgb);
+
+    float kCardMax = max(max(kL, kR), max(kU, kD));
+    cityCore = pow(clamp(max(k0, kCardMax * 0.48), 0.0, 1.0), 0.92);
+    cityHalo = (kL + kR + kU + kD) * 0.14 + (kDL + kDR + kUL + kUR) * 0.095;
+
+    float latBoost = 1.0 - abs(v - 0.5) * 0.34;
+    vec3 oceanCol = vec3(
+      0.078 + 0.055 * latBoost,
+      0.306 + 0.122 * latBoost,
+      0.652 + 0.138 * latBoost
+    );
+    // Subtle turquoise-azure shelf brightening right along shallow coastlines.
+    oceanCol += vec3(0.035, 0.105, 0.145) * coast * (1.0 - landMask);
+
+    float nonCityBlue0 = max(0.0, c0.b - k0 * 0.37);
+    float relief = clamp((nonCityBlue0 - 0.108) / 0.185, 0.0, 1.0);
+    vec3 landCol = vec3(
+      0.047 + 0.062 * relief,
+      0.148 + 0.098 * relief,
+      0.352 + 0.138 * relief
+    );
+
+    baseCol = mix(oceanCol, landCol, landMask);
+  }
+
+  vec3 N = normalize(vec3(p.x, p.y, nz) + vec3(reliefGrad * 0.065, 0.0));
+  float ndotl = max(0.0, dot(N, L));
+  float shade = 0.44 + 0.62 * ndotl;
+
+  float spec = pow(max(0.0, dot(N, H)), 16.0) * mix(1.0, 0.18, landMask);
+  float fresnel = pow(1.0 - nz, 2.3);
+  float edgeRim = pow(1.0 - nz, 5.2);
+
+  vec3 col = baseCol * shade;
+  col += vec3(0.11, 0.22, 0.34) * spec;
+  col += vec3(0.30, 0.68, 0.99) * fresnel + vec3(0.46, 0.84, 1.0) * edgeRim * 0.52;
+
+  float cCore = cityCore * (1.28 - 0.20 * shade);
+  float cHalo = cityHalo * (1.16 - 0.18 * shade);
+  float totalCity = clamp(cCore + cHalo * 0.65, 0.0, 1.0);
+
+  if (totalCity > 0.008) {
+    // Dampen underlying blue under bright cities so lights glow warm gold & champagne-white.
+    col *= (1.0 - totalCity * 0.64);
+    col += vec3(1.0, 0.66, 0.18) * cHalo * 0.92;
+    col += vec3(1.0, 0.86, 0.46) * cCore + vec3(0.45, 0.48, 0.44) * (cCore * cCore);
+  }
+
+  col = clamp(col, 0.0, 1.0);
+  gl_FragColor = vec4(col * edgeAlpha, edgeAlpha);
+}
+`;
+
+export type SphereSample = {
   baseU: Float32Array;
   baseLon: Float32Array;
   row0: Int32Array;
@@ -109,7 +282,6 @@ export function buildSphere(size: number): SphereSample {
   const lx = 0.28;
   const ly = -0.24;
   const lz = 0.929;
-  // Half-vector between light and viewer (0, 0, 1) for soft ocean specular sheen.
   const hLen = Math.hypot(lx, ly, lz + 1);
   const hx = lx / hLen;
   const hy = ly / hLen;
@@ -252,8 +424,6 @@ function buildEnhancedTexture(img: HTMLImageElement): Uint8Array | null {
         const land = Math.min(1, Math.max(landBase, cityMax * 0.8));
         const relief = Math.max(0, Math.min(1, (nonCityBlue - 28) / 46));
 
-        // Lighter sapphire/cerulean oceans vs deeper twilight-cobalt continents
-        // so Earth stands out clearly from space and golden city lights stay razor-crisp.
         const oceanR = 20 + 14 * latBoost;
         const oceanG = 78 + 30 * latBoost;
         const oceanB = 166 + 34 * latBoost;
@@ -276,12 +446,9 @@ function buildEnhancedTexture(img: HTMLImageElement): Uint8Array | null {
     }
   }
 
-  // Release temporary strip canvas memory immediately (important on mobile Safari).
   stripCanvas.width = 0;
   stripCanvas.height = 0;
 
-  // Add a tight 4-neighbor micro-bloom around bright city cores so clusters read
-  // cleanly without blurring individual cities together.
   for (let y = 0; y < TEX_H; y += 1) {
     const yUp = y > 0 ? y - 1 : 0;
     const yDn = y < TEX_H - 1 ? y + 1 : TEX_H - 1;
@@ -318,9 +485,9 @@ function buildFallbackTexture(): Uint8Array {
       const land = wave > 0.35 ? Math.min(1, (wave - 0.35) * 2.2) : 0;
       const city = land > 0.55 && Math.sin(lon * 29) * Math.cos(lat * 23) > 0.86 ? 215 : 0;
       const idx = (y * TEX_W + x) * 4;
-      tex[idx] = Math.round(44 * (1 - land) + 24 * land);
-      tex[idx + 1] = Math.round((122 + 24 * latBoost) * (1 - land) + 66 * land);
-      tex[idx + 2] = Math.round((220 + 24 * latBoost) * (1 - land) + 134 * land);
+      tex[idx] = Math.round(30 * (1 - land) + 18 * land);
+      tex[idx + 1] = Math.round((102 + 24 * latBoost) * (1 - land) + 52 * land);
+      tex[idx + 2] = Math.round((188 + 24 * latBoost) * (1 - land) + 112 * land);
       tex[idx + 3] = city;
     }
   }
@@ -377,7 +544,6 @@ export function renderGlobe(
     if (sc > 0.015) {
       const cGlow = sc * (1.26 - 0.22 * sh);
       const cCore = sc * sc;
-      // Warm amber-gold outer glow with crisp champagne-white city cores.
       const damp = 1 - Math.min(0.65, cGlow * 0.72);
       r = r * damp + cGlow * 255 + cCore * 70;
       g = g * damp + cGlow * 184 + cCore * 90;
@@ -394,44 +560,347 @@ export function renderGlobe(
   ctx.putImageData(image, 0, 0);
 }
 
+type GlobeRenderer = {
+  kind: "webgl" | "2d";
+  resize: () => void;
+  setImage: (img: HTMLImageElement) => void;
+  setFallback: () => void;
+  draw: (rotation: number) => void;
+  dispose: () => void;
+};
+
+function compileShader(
+  gl: WebGLRenderingContext | WebGL2RenderingContext,
+  type: number,
+  source: string,
+): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function createWebGLRenderer(canvas: HTMLCanvasElement): GlobeRenderer | null {
+  const attrs: WebGLContextAttributes = {
+    alpha: true,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    premultipliedAlpha: true,
+    preserveDrawingBuffer: false,
+    powerPreference: "high-performance",
+  };
+
+  let isWebGL2 = false;
+  let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
+  try {
+    const gl2 = canvas.getContext("webgl2", attrs);
+    if (gl2) {
+      gl = gl2;
+      isWebGL2 = true;
+    } else {
+      gl =
+        canvas.getContext("webgl", attrs) ??
+        (canvas.getContext("experimental-webgl", attrs) as WebGLRenderingContext | null);
+    }
+  } catch {
+    return null;
+  }
+  if (!gl) return null;
+
+  const glCtx = gl;
+  let program: WebGLProgram | null = null;
+  let vbo: WebGLBuffer | null = null;
+  let texture: WebGLTexture | null = null;
+  let uTexLoc: WebGLUniformLocation | null = null;
+  let uTexelLoc: WebGLUniformLocation | null = null;
+  let uRotationLoc: WebGLUniformLocation | null = null;
+  let uInvSizeLoc: WebGLUniformLocation | null = null;
+  let uPrebakedLoc: WebGLUniformLocation | null = null;
+
+  let ready = false;
+  let texW = TEX_W;
+  let texH = TEX_H;
+  let prebaked = 0;
+  let lastSourceImg: HTMLImageElement | null = null;
+  let lastRotation = INITIAL_ROTATION;
+
+  const initPipeline = (): boolean => {
+    const vs = compileShader(glCtx, glCtx.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const fs = compileShader(glCtx, glCtx.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    if (!vs || !fs) {
+      if (vs) glCtx.deleteShader(vs);
+      if (fs) glCtx.deleteShader(fs);
+      return false;
+    }
+
+    const prog = glCtx.createProgram();
+    if (!prog) {
+      glCtx.deleteShader(vs);
+      glCtx.deleteShader(fs);
+      return false;
+    }
+    glCtx.attachShader(prog, vs);
+    glCtx.attachShader(prog, fs);
+    glCtx.linkProgram(prog);
+    glCtx.deleteShader(vs);
+    glCtx.deleteShader(fs);
+
+    if (!glCtx.getProgramParameter(prog, glCtx.LINK_STATUS)) {
+      glCtx.deleteProgram(prog);
+      return false;
+    }
+
+    const buf = glCtx.createBuffer();
+    const tex = glCtx.createTexture();
+    if (!buf || !tex) {
+      glCtx.deleteProgram(prog);
+      if (buf) glCtx.deleteBuffer(buf);
+      if (tex) glCtx.deleteTexture(tex);
+      return false;
+    }
+
+    glCtx.bindBuffer(glCtx.ARRAY_BUFFER, buf);
+    glCtx.bufferData(
+      glCtx.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      glCtx.STATIC_DRAW,
+    );
+
+    const aPos = glCtx.getAttribLocation(prog, "aPos");
+    glCtx.enableVertexAttribArray(aPos);
+    glCtx.vertexAttribPointer(aPos, 2, glCtx.FLOAT, false, 0, 0);
+
+    program = prog;
+    vbo = buf;
+    texture = tex;
+    uTexLoc = glCtx.getUniformLocation(prog, "uTex");
+    uTexelLoc = glCtx.getUniformLocation(prog, "uTexel");
+    uRotationLoc = glCtx.getUniformLocation(prog, "uRotation");
+    uInvSizeLoc = glCtx.getUniformLocation(prog, "uInvSize");
+    uPrebakedLoc = glCtx.getUniformLocation(prog, "uPrebaked");
+
+    glCtx.useProgram(prog);
+    glCtx.uniform1i(uTexLoc, 0);
+    glCtx.clearColor(0, 0, 0, 0);
+    return true;
+  };
+
+  if (!initPipeline()) return null;
+
+  const uploadImage = (img: HTMLImageElement) => {
+    if (!texture || glCtx.isContextLost()) return;
+    lastSourceImg = img;
+    const maxTex = (glCtx.getParameter(glCtx.MAX_TEXTURE_SIZE) as number) || 2048;
+    let source: TexImageSource = img;
+    let w = img.naturalWidth;
+    let h = img.naturalHeight;
+    let tempCanvas: HTMLCanvasElement | null = null;
+
+    if (w > maxTex || h > maxTex) {
+      const scale = Math.min(maxTex / w, maxTex / h);
+      w = Math.max(256, Math.floor(w * scale));
+      h = Math.max(128, Math.floor(h * scale));
+      tempCanvas = document.createElement("canvas");
+      tempCanvas.width = w;
+      tempCanvas.height = h;
+      const tCtx = tempCanvas.getContext("2d");
+      if (tCtx) {
+        tCtx.drawImage(img, 0, 0, w, h);
+        source = tempCanvas;
+      }
+    }
+
+    glCtx.activeTexture(glCtx.TEXTURE0);
+    glCtx.bindTexture(glCtx.TEXTURE_2D, texture);
+    glCtx.pixelStorei(glCtx.UNPACK_FLIP_Y_WEBGL, 0);
+    glCtx.texParameteri(
+      glCtx.TEXTURE_2D,
+      glCtx.TEXTURE_WRAP_S,
+      isWebGL2 ? glCtx.REPEAT : glCtx.CLAMP_TO_EDGE,
+    );
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_WRAP_T, glCtx.CLAMP_TO_EDGE);
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_MIN_FILTER, glCtx.LINEAR);
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_MAG_FILTER, glCtx.LINEAR);
+    glCtx.texImage2D(glCtx.TEXTURE_2D, 0, glCtx.RGBA, glCtx.RGBA, glCtx.UNSIGNED_BYTE, source);
+
+    if (tempCanvas) {
+      tempCanvas.width = 0;
+      tempCanvas.height = 0;
+    }
+
+    texW = w;
+    texH = h;
+    prebaked = 0;
+    ready = true;
+  };
+
+  const uploadFallback = () => {
+    if (!texture || glCtx.isContextLost()) return;
+    const fb = buildFallbackTexture();
+    glCtx.activeTexture(glCtx.TEXTURE0);
+    glCtx.bindTexture(glCtx.TEXTURE_2D, texture);
+    glCtx.pixelStorei(glCtx.UNPACK_FLIP_Y_WEBGL, 0);
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_WRAP_S, glCtx.REPEAT);
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_WRAP_T, glCtx.CLAMP_TO_EDGE);
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_MIN_FILTER, glCtx.LINEAR);
+    glCtx.texParameteri(glCtx.TEXTURE_2D, glCtx.TEXTURE_MAG_FILTER, glCtx.LINEAR);
+    glCtx.texImage2D(
+      glCtx.TEXTURE_2D,
+      0,
+      glCtx.RGBA,
+      TEX_W,
+      TEX_H,
+      0,
+      glCtx.RGBA,
+      glCtx.UNSIGNED_BYTE,
+      fb,
+    );
+    texW = TEX_W;
+    texH = TEX_H;
+    prebaked = 1;
+    ready = true;
+  };
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cap = window.innerWidth < 760 ? 1280 : 2048;
+    const css = canvas.clientWidth || (window.innerWidth < 760 ? 480 : 1024);
+    const size = Math.max(320, Math.min(cap, Math.round(css * dpr)));
+    if (canvas.width !== size || canvas.height !== size) {
+      canvas.width = size;
+      canvas.height = size;
+    }
+    if (!glCtx.isContextLost()) {
+      glCtx.viewport(0, 0, canvas.width, canvas.height);
+    }
+  };
+
+  const draw = (rotation: number) => {
+    lastRotation = rotation;
+    if (!ready || !program || glCtx.isContextLost()) return;
+    glCtx.useProgram(program);
+    glCtx.uniform2f(uTexelLoc, 1 / texW, 1 / texH);
+    glCtx.uniform1f(uRotationLoc, rotation);
+    glCtx.uniform1f(uInvSizeLoc, 1 / Math.max(1, canvas.width));
+    glCtx.uniform1f(uPrebakedLoc, prebaked);
+    glCtx.clear(glCtx.COLOR_BUFFER_BIT);
+    glCtx.drawArrays(glCtx.TRIANGLE_STRIP, 0, 4);
+  };
+
+  const onContextLost = (event: Event) => {
+    event.preventDefault();
+    ready = false;
+  };
+
+  const onContextRestored = () => {
+    if (!initPipeline()) return;
+    resize();
+    if (lastSourceImg && lastSourceImg.complete && lastSourceImg.naturalWidth > 0) {
+      uploadImage(lastSourceImg);
+    } else {
+      uploadFallback();
+    }
+    draw(lastRotation);
+  };
+
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  canvas.addEventListener("webglcontextrestored", onContextRestored);
+
+  return {
+    kind: "webgl",
+    resize,
+    setImage: uploadImage,
+    setFallback: uploadFallback,
+    draw,
+    dispose: () => {
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      if (!glCtx.isContextLost()) {
+        if (texture) glCtx.deleteTexture(texture);
+        if (vbo) glCtx.deleteBuffer(vbo);
+        if (program) glCtx.deleteProgram(program);
+      }
+      texture = null;
+      vbo = null;
+      program = null;
+      ready = false;
+    },
+  };
+}
+
+function createCanvas2DRenderer(canvas: HTMLCanvasElement): GlobeRenderer | null {
+  const ctx = canvas.getContext("2d", { alpha: true });
+  if (!ctx) return null;
+
+  let texture: Uint8Array | null = null;
+  let sphere: SphereSample | null = null;
+  let frameImage: ImageData | null = null;
+
+  const resize = () => {
+    const cap = window.innerWidth < 760 ? 380 : 600;
+    const css = canvas.clientWidth || cap;
+    const size = Math.max(180, Math.min(cap, Math.round(css)));
+    if (canvas.width !== size || canvas.height !== size) {
+      canvas.width = size;
+      canvas.height = size;
+      sphere = buildSphere(size);
+      frameImage = ctx.createImageData(size, size);
+    }
+  };
+
+  return {
+    kind: "2d",
+    resize,
+    setImage: (img) => {
+      texture = buildEnhancedTexture(img) ?? buildFallbackTexture();
+    },
+    setFallback: () => {
+      texture = buildFallbackTexture();
+    },
+    draw: (rotation) => {
+      if (!texture || !sphere || !frameImage) return;
+      renderGlobe(ctx, frameImage, texture, sphere, rotation);
+    },
+    dispose: () => {
+      texture = null;
+      sphere = null;
+      frameImage = null;
+    },
+  };
+}
+
 export function EarthGlobe({ label }: { label: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return;
+    const renderer = createWebGLRenderer(canvas) ?? createCanvas2DRenderer(canvas);
+    if (!renderer) return;
+
+    canvas.dataset.globeRenderer = renderer.kind;
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let texture: Uint8Array | null = null;
-    let sphere: SphereSample | null = null;
-    let frameImage: ImageData | null = null;
     let rotation = INITIAL_ROTATION;
     let raf = 0;
     let last = 0;
     let running = false;
     let disposed = false;
-
-    const sizeForViewport = () => {
-      const cap = window.innerWidth < 760 ? 380 : 600;
-      const css = canvas.clientWidth || cap;
-      return Math.max(180, Math.min(cap, Math.round(css)));
-    };
+    let textureReady = false;
 
     const draw = () => {
-      if (!texture || !sphere || !frameImage) return;
-      renderGlobe(ctx, frameImage, texture, sphere, rotation);
+      if (!textureReady) return;
+      renderer.draw(rotation);
     };
 
     const resize = () => {
-      const size = sizeForViewport();
-      if (canvas.width !== size || canvas.height !== size) {
-        canvas.width = size;
-        canvas.height = size;
-        sphere = buildSphere(size);
-        frameImage = ctx.createImageData(size, size);
-      }
+      renderer.resize();
       draw();
     };
 
@@ -452,7 +921,7 @@ export function EarthGlobe({ label }: { label: string }) {
     };
 
     const start = () => {
-      if (disposed || reduceMotion.matches || document.hidden || !texture) {
+      if (disposed || reduceMotion.matches || document.hidden || !textureReady) {
         stop();
         draw();
         return;
@@ -481,30 +950,29 @@ export function EarthGlobe({ label }: { label: string }) {
       }
     };
 
-    let textureReady = false;
-    const applyTexture = (nextTex: Uint8Array) => {
+    const onTextureLoaded = (img: HTMLImageElement) => {
       if (disposed || textureReady) return;
       textureReady = true;
-      texture = nextTex;
+      renderer.setImage(img);
+      resize();
+      start();
+    };
+
+    const onTextureError = () => {
+      if (disposed || textureReady) return;
+      textureReady = true;
+      renderer.setFallback();
       resize();
       start();
     };
 
     const img = new Image();
     img.decoding = "async";
-    img.onload = () => {
-      if (disposed) return;
-      const enhanced = buildEnhancedTexture(img) ?? buildFallbackTexture();
-      applyTexture(enhanced);
-    };
-    img.onerror = () => {
-      if (disposed) return;
-      applyTexture(buildFallbackTexture());
-    };
+    img.onload = () => onTextureLoaded(img);
+    img.onerror = () => onTextureError();
     img.src = TEXTURE_SRC;
     if (img.complete && img.naturalWidth > 0) {
-      const enhanced = buildEnhancedTexture(img) ?? buildFallbackTexture();
-      applyTexture(enhanced);
+      onTextureLoaded(img);
     }
 
     const observer =
@@ -531,6 +999,7 @@ export function EarthGlobe({ label }: { label: string }) {
       } else if (typeof reduceMotion.removeListener === "function") {
         reduceMotion.removeListener(onMotion);
       }
+      renderer.dispose();
     };
   }, []);
 
