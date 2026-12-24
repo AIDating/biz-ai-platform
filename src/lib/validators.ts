@@ -1,3 +1,10 @@
+import {
+  APPOINTMENT_PAYMENT_STATUSES,
+  APPOINTMENT_STATUSES,
+  isAcceptedBufferMinutes,
+  MAX_BUFFER_MINUTES,
+  MIN_BUFFER_MINUTES,
+} from "@/lib/appointments";
 import { BUSINESS_TYPES } from "@/lib/billing";
 import { z } from "zod";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
@@ -70,6 +77,7 @@ export const agentFormSchema = z.object({
       z.object({
         name: z.string().trim().min(1).max(80),
         durationMin: z.number().int().min(MIN_APPOINTMENT_MINUTES).max(MAX_APPOINTMENT_MINUTES).nullable(),
+        bufferMin: z.number().int().min(MIN_BUFFER_MINUTES).max(MAX_BUFFER_MINUTES).nullable().optional(),
         price: z.number().min(0).max(1_000_000).nullable(),
         currency: z.enum(SERVICE_CURRENCIES),
         note: z.string().trim().max(160),
@@ -94,7 +102,18 @@ export const appointmentSchema = z.object({
   clientEmail: email.default(""),
   service: z.string().trim().max(80).default(""),
   notes: z.string().trim().max(500).default(""),
+  workerId: z.string().trim().max(40).default(""),
   startsAt: z.string().min(10).max(40),
+});
+
+export const appointmentStatusSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  status: z.enum(APPOINTMENT_STATUSES),
+});
+
+export const appointmentPaymentStatusSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  paymentStatus: z.enum(APPOINTMENT_PAYMENT_STATUSES),
 });
 
 export const leadStatusSchema = z.object({
@@ -133,6 +152,10 @@ export const workerSchema = z
 
 export const slotPresetSchema = z.object({
   slotMinutes: z.coerce.number().refine((value) => isAcceptedSlotMinutes(value)),
+  defaultBufferMinutes: z.coerce
+    .number()
+    .refine((value) => isAcceptedBufferMinutes(value))
+    .optional(),
 });
 
 /** WhatsApp Cloud API credentials. Empty secrets keep the stored value. */

@@ -1,9 +1,18 @@
+import {
+  busyWindowOverlapWhere,
+  effectiveBusyUntil,
+  normalizeAppointmentStatus,
+  normalizePaymentStatus,
+  statusBlocksSlot,
+  type AppointmentPaymentStatus,
+  type AppointmentStatus,
+} from "@/lib/appointments";
 import { workerDisplayName } from "@/lib/booking-plan";
 import { formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
 import { tenantDb } from "@/lib/tenant-db";
 import { generateSlots, rangesOverlap } from "@/lib/slots";
-import { formatStaySpan, overlapsRange, stayDayCount } from "@/lib/stay";
+import { formatStaySpan, stayDayCount } from "@/lib/stay";
 import {
   addZonedDays,
   dayKey,
@@ -21,7 +30,11 @@ export type CalendarAppointment = {
   clientEmail: string;
   service: string;
   notes: string;
-  status: string;
+  status: AppointmentStatus;
+  paymentStatus: AppointmentPaymentStatus;
+  bufferMinutes: number;
+  busyUntil: string;
+  busyUntilLabel: string;
   /** Null means the booking sits in the business-wide slot and can take any worker. */
   workerId: string | null;
   workerName: string;
@@ -43,6 +56,7 @@ export type CalendarSlot = {
 export type CalendarServiceOption = {
   name: string;
   durationMin: number | null;
+  bufferMin: number | null;
   priceLabel: string;
   display: string;
 };
@@ -74,14 +88,16 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     busy: [],
     includePast: true,
   });
-  const appointments = await db.appointment.findMany({
-    where: {
-      status: { not: "cancelled" },
-      ...overlapsRange(anchor, end),
-    },
+  const allAppointments = await db.appointment.findMany({
+    where: busyWindowOverlapWhere(anchor, end),
     include: { worker: true },
     orderBy: { startsAt: "asc" },
   });
+  const appointments = allAppointments.filter((appointment) => statusBlocksSlot(appointment.status));
+  const released = allAppointments
+    .filter((appointment) => !statusBlocksSlot(appointment.status))
+    .map((appointment) => toCard(appointment, timezone, locale));
+
   const workerRows = await db.worker.findMany({ orderBy: { position: "asc" } });
   const workers = workerRows.map((worker) => ({
     id: worker.id,
@@ -97,14 +113,20 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     const weekday = zonedWeekday(day, timezone);
     const rule = openings.find((item) => item.dayOfWeek === weekday);
     const closed = !rule?.enabled;
-    const covering = appointments.filter((appointment) => appointment.startsAt < dayEnd && appointment.endsAt > day);
-    const stayRows = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) != null);
-    const visits = covering.filter((appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null);
+    const covering = appointments.filter(
+      (appointment) => appointment.startsAt < dayEnd && effectiveBusyUntil(appointment) > day,
+    );
+    const stayRows = covering.filter(
+      (appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) != null,
+    );
+    const visits = covering.filter(
+      (appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null,
+    );
     const daySlots: CalendarSlot[] = [];
     for (const slot of slots.filter((item) => dayKey(item.startsAt, timezone) === key)) {
       if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
       const visit = visits.find((appointment) =>
-        rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, appointment.endsAt),
+        rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, effectiveBusyUntil(appointment)),
       );
       if (visit) {
         const shown = daySlots.some((item) => item.appointment?.id === visit.id);
@@ -144,6 +166,8 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
   const quoted = await quoteServices(agent.servicesJson, locale);
   return {
     timezone,
+    slotMinutes: agent.slotMinutes,
+    defaultBufferMinutes: agent.defaultBufferMinutes,
     weekStart: dayKey(anchor, timezone),
     prevWeek: dayKey(addZonedDays(anchor, -7, timezone), timezone),
     nextWeek: dayKey(addZonedDays(anchor, 7, timezone), timezone),
@@ -151,11 +175,13 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     services: quoted.services.map((service) => ({
       name: service.name,
       durationMin: service.durationMin,
+      bufferMin: service.bufferMin ?? null,
       priceLabel: serviceMoney(service, locale, quoted.quote.ronPerGbp).label,
       display: formatServiceLine(service, locale, quoted.quote.ronPerGbp),
     })),
     fx: quoted.quote,
     days,
+    released,
   };
 }
 
@@ -175,6 +201,9 @@ function toCard(
     service: string;
     notes: string;
     status: string;
+    paymentStatus: string;
+    bufferMinutes: number;
+    busyUntil: Date | null;
     workerId: string | null;
     startsAt: Date;
     endsAt: Date;
@@ -184,6 +213,7 @@ function toCard(
   locale: "ro" | "en",
 ): CalendarAppointment {
   const stayDays = stayDayCount(appointment.startsAt, appointment.endsAt, timezone);
+  const effectiveEnd = effectiveBusyUntil(appointment);
   return {
     id: appointment.id,
     clientName: appointment.clientName,
@@ -191,7 +221,11 @@ function toCard(
     clientEmail: appointment.clientEmail,
     service: appointment.service,
     notes: appointment.notes,
-    status: appointment.status,
+    status: normalizeAppointmentStatus(appointment.status),
+    paymentStatus: normalizePaymentStatus(appointment.paymentStatus),
+    bufferMinutes: appointment.bufferMinutes ?? 0,
+    busyUntil: effectiveEnd.toISOString(),
+    busyUntilLabel: formatTime(effectiveEnd, timezone, locale),
     workerId: appointment.workerId,
     workerName: appointment.worker ? workerDisplayName(appointment.worker, locale) : "",
     startsAt: appointment.startsAt.toISOString(),

@@ -1,3 +1,4 @@
+import { MAX_BUFFER_MINUTES, MIN_BUFFER_MINUTES, parseBufferMinutes } from "@/lib/appointments";
 import { convertAmount, normalizeCurrency, parseRonPerGbp, type FxSettings, type ServiceCurrency } from "@/lib/fx";
 import { formatDurationLabel, halfHourDurations, MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 
@@ -9,6 +10,8 @@ export type ServiceItem = {
   /** Source-currency summary kept for older readers. Display conversion never overwrites this. */
   detail: string;
   durationMin: number | null;
+  /** Optional post-service buffer in minutes overriding the business default. Null/undefined inherits default. */
+  bufferMin?: number | null;
   /** Exact stored price in `currency`. Null when the service has no numeric price. */
   price: number | null;
   currency: ServiceCurrency;
@@ -229,6 +232,9 @@ function readService(item: unknown): ServiceItem | null {
     "durationMin" in record || "durationMinutes" in record || "duration" in record
       ? parseDurationValue(durationRaw)
       : legacy.durationMin;
+  const bufferRaw = "bufferMin" in record ? record.bufferMin : record.bufferMinutes;
+  const bufferMin =
+    "bufferMin" in record || "bufferMinutes" in record ? parseBufferMinutes(bufferRaw) : null;
   const priceRaw = "priceAmount" in record ? record.priceAmount : record.price;
   const price = "priceAmount" in record || "price" in record ? parsePriceValue(priceRaw) : legacy.price;
   const currency =
@@ -239,7 +245,15 @@ function readService(item: unknown): ServiceItem | null {
           .trim()
           .slice(0, 160)
       : legacy.note;
-  const service: ServiceItem = { name, durationMin, price, currency, note, detail: "" };
+  const service: ServiceItem = {
+    name,
+    durationMin,
+    ...(bufferMin != null ? { bufferMin } : {}),
+    price,
+    currency,
+    note,
+    detail: "",
+  };
   service.detail = legacyDetail || formatStoredDetail(service);
   return service;
 }
@@ -288,9 +302,11 @@ export function serializeServices(
 ) {
   const rows = services
     .map((service) => {
+      const bufferMin = service.bufferMin == null ? null : parseBufferMinutes(service.bufferMin);
       const next: ServiceItem = {
         name: service.name.trim().slice(0, 80),
         durationMin: service.durationMin,
+        ...(bufferMin != null ? { bufferMin } : {}),
         price: service.price,
         currency: service.currency === "GBP" ? "GBP" : "RON",
         note: service.note.trim().slice(0, 160),
@@ -304,6 +320,7 @@ export function serializeServices(
     .map((service) => ({
       name: service.name,
       durationMin: service.durationMin,
+      ...(service.bufferMin != null ? { bufferMin: service.bufferMin } : {}),
       price: service.price,
       currency: service.currency,
       priceAmount: service.price,
@@ -320,6 +337,7 @@ export function serializeServices(
 export function servicesFromForm(input: {
   names: string[];
   durations: string[];
+  buffers?: string[];
   prices: string[];
   currencies: string[];
   notes: string[];
@@ -330,13 +348,23 @@ export function servicesFromForm(input: {
     if (!name) continue;
     const duration = readFormDuration(input.durations[index] ?? "");
     if (duration === "invalid") return { ok: false, error: "duration" };
+    const buffer = readFormBuffer(input.buffers?.[index] ?? "");
+    if (buffer === "invalid") return { ok: false, error: "invalid" };
     const price = readFormPrice(input.prices[index] ?? "");
     if (price === "invalid") return { ok: false, error: "invalid" };
     const currencyRaw = (input.currencies[index] ?? "").trim();
     const currency = currencyRaw ? normalizeCurrency(currencyRaw) : "RON";
     if (!currency) return { ok: false, error: "invalid" };
     const note = (input.notes[index] ?? "").trim().slice(0, 160);
-    const service: ServiceItem = { name, durationMin: duration, price, currency, note, detail: "" };
+    const service: ServiceItem = {
+      name,
+      durationMin: duration,
+      ...(buffer != null ? { bufferMin: buffer } : {}),
+      price,
+      currency,
+      note,
+      detail: "",
+    };
     service.detail = formatStoredDetail(service);
     services.push(service);
   }
@@ -348,6 +376,7 @@ export function servicesFromLocaleForm(input: {
   locale: "ro" | "en";
   names: string[];
   durations: string[];
+  buffers?: string[];
   prices: string[];
   notes: string[];
   touched: string[];
@@ -362,6 +391,8 @@ export function servicesFromLocaleForm(input: {
     if (!name) continue;
     const duration = readFormDuration(input.durations[index] ?? "");
     if (duration === "invalid") return { ok: false, error: "duration" };
+    const buffer = readFormBuffer(input.buffers?.[index] ?? "");
+    if (buffer === "invalid") return { ok: false, error: "invalid" };
     const note = (input.notes[index] ?? "").trim().slice(0, 160);
     const touched = (input.touched[index] ?? "") === "1";
     const isNew = (input.isNew[index] ?? "") === "1";
@@ -382,12 +413,29 @@ export function servicesFromLocaleForm(input: {
       price = typed;
       currency = active;
     }
-    const service: ServiceItem = { name, durationMin: duration, price, currency, note, detail: "" };
+    const service: ServiceItem = {
+      name,
+      durationMin: duration,
+      ...(buffer != null ? { bufferMin: buffer } : {}),
+      price,
+      currency,
+      note,
+      detail: "",
+    };
     service.detail = formatStoredDetail(service);
     services.push(service);
   }
   if (services.length > MAX_SERVICES) return { ok: false, error: "invalid" };
   return { ok: true, services };
+}
+
+function readFormBuffer(raw: string): number | null | "invalid" {
+  const text = raw.trim();
+  if (!text) return null;
+  if (!/^\d+$/.test(text)) return "invalid";
+  const numeric = Number(text);
+  if (numeric < MIN_BUFFER_MINUTES || numeric > MAX_BUFFER_MINUTES) return "invalid";
+  return numeric;
 }
 
 function readFormDuration(raw: string): number | null | "invalid" {
@@ -413,6 +461,7 @@ export function upsertServiceList(
   input: {
     name: string;
     durationMin?: unknown;
+    bufferMin?: unknown;
     price?: unknown;
     currency?: unknown;
     note?: unknown;
@@ -425,9 +474,10 @@ export function upsertServiceList(
   const base = index >= 0 ? services[index] : null;
   if (!base && services.length >= MAX_SERVICES) return { ok: false, error: "limit" };
 
-  const provided = (key: "durationMin" | "price" | "currency" | "note") =>
+  const provided = (key: "durationMin" | "bufferMin" | "price" | "currency" | "note") =>
     input[key] !== undefined && input[key] !== null && String(input[key]).trim() !== "";
-  const structured = provided("durationMin") || provided("price") || provided("currency") || provided("note");
+  const structured =
+    provided("durationMin") || provided("bufferMin") || provided("price") || provided("currency") || provided("note");
   const legacy =
     !structured && input.detail != null && String(input.detail).trim() ? parseLegacyDetail(String(input.detail)) : null;
 
@@ -437,6 +487,13 @@ export function upsertServiceList(
     if (parsed == null || parsed < MIN_APPOINTMENT_MINUTES) return { ok: false, error: "invalid" };
     durationMin = parsed;
   } else if (legacy) durationMin = legacy.durationMin;
+
+  let bufferMin = base?.bufferMin ?? null;
+  if (provided("bufferMin")) {
+    const parsed = parseBufferMinutes(input.bufferMin);
+    if (parsed == null) return { ok: false, error: "invalid" };
+    bufferMin = parsed;
+  }
 
   let price = base?.price ?? null;
   if (provided("price")) {
@@ -456,7 +513,15 @@ export function upsertServiceList(
   if (provided("note")) note = String(input.note).trim().slice(0, 160);
   else if (legacy) note = legacy.note;
 
-  const next: ServiceItem = { name, durationMin, price, currency, note, detail: "" };
+  const next: ServiceItem = {
+    name,
+    durationMin,
+    ...(bufferMin != null ? { bufferMin } : {}),
+    price,
+    currency,
+    note,
+    detail: "",
+  };
   next.detail = formatStoredDetail(next);
   const copy = services.slice();
   if (index >= 0) copy[index] = next;

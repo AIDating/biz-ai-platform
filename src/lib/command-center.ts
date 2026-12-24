@@ -1,4 +1,5 @@
 import "server-only";
+import { ACTIVE_TODAY_APPOINTMENT_STATUSES } from "@/lib/appointments";
 import { hasPremiumPlan, normalizePlan } from "@/lib/billing";
 import { readChannelConfig } from "@/lib/channels/store";
 import { basePrisma } from "@/lib/db";
@@ -73,10 +74,10 @@ export async function loadDashboardChrome(tenantId: string) {
   const end = addZonedDays(start, 1, timezone);
   const [todayAppointments, todayAgenda] = await Promise.all([
     db.appointment.count({
-      where: { status: "booked", ...overlapsRange(start, end) },
+      where: { status: { in: [...ACTIVE_TODAY_APPOINTMENT_STATUSES] }, ...overlapsRange(start, end) },
     }),
     db.appointment.findMany({
-      where: { status: "booked", ...overlapsRange(start, end) },
+      where: { status: { in: [...ACTIVE_TODAY_APPOINTMENT_STATUSES] }, ...overlapsRange(start, end) },
       orderBy: { startsAt: "asc" },
       take: 4,
     }),
@@ -164,14 +165,14 @@ export async function loadCommandCenter(tenantId: string): Promise<CommandCenter
     recentChannelEvents,
   ] = await Promise.all([
     db.lead.count({ where: { status: "new" } }),
-    db.appointment.count({ where: { status: "booked", ...overlapsRange(start, end) } }),
+    db.appointment.count({ where: { status: { in: [...ACTIVE_TODAY_APPOINTMENT_STATUSES] }, ...overlapsRange(start, end) } }),
     db.conversation.count({ where: { status: "open", channel: { not: "dashboard" } } }),
     db.contentProposal.count({ where: { status: "pending_approval" } }),
     db.aiVideoJob.count(),
     db.channelEvent.count(),
     db.lead.findMany({ where: { status: "new" }, orderBy: { createdAt: "desc" }, take: 5 }),
     db.appointment.findMany({
-      where: { status: "booked", ...overlapsRange(start, end) },
+      where: { status: { in: [...ACTIVE_TODAY_APPOINTMENT_STATUSES] }, ...overlapsRange(start, end) },
       orderBy: { startsAt: "asc" },
     }),
     db.conversation.findMany({ orderBy: { lastMessageAt: "desc" }, take: 5 }),

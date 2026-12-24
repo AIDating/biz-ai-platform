@@ -1,7 +1,30 @@
 import { Prisma } from "@prisma/client";
+import {
+  busyWindowOverlapWhere,
+  canTransitionAppointmentStatus,
+  effectiveBusyUntil,
+  findClashingAppointment,
+  findServiceBufferMinutes,
+  formatConflictTimeRange,
+  NON_BLOCKING_APPOINTMENT_STATUSES,
+  normalizeAppointmentStatus,
+  normalizePaymentStatus,
+  resolveAppointmentBuffer,
+  statusBlocksSlot,
+  statusReopensSlot,
+  type AppointmentPaymentStatus,
+  type AppointmentStatus,
+  type ConflictDetails,
+} from "@/lib/appointments";
 import { basePrisma } from "@/lib/db";
 import { TenantScopeError } from "@/lib/tenant-db";
-import { appointmentClashWhere, weekForWorker } from "@/lib/booking-plan";
+import {
+  appointmentClashWhere,
+  findAvailableWorkersForRange,
+  weekForWorker,
+  workerDisplayName,
+} from "@/lib/booking-plan";
+import { parseServices } from "@/lib/services";
 import { getAvailableSlots, rangesOverlap } from "@/lib/slots";
 import {
   endsAtFromMinutes,
@@ -37,7 +60,9 @@ export type BookingDraft = {
   notes?: string;
   visitorId?: string | null;
   source?: string;
-  status?: string;
+  status?: AppointmentStatus;
+  paymentStatus?: AppointmentPaymentStatus;
+  bufferMinutes?: number | null;
   workerId?: string | null;
 };
 
@@ -58,20 +83,32 @@ function isUniqueConflict(error: unknown) {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-async function assertFree(
+async function resolveTenantBuffer(
+  client: Pick<typeof basePrisma, "agentProfile">,
   tenantId: string,
-  startsAt: Date,
-  endsAt: Date,
-  ignoreId?: string,
-  workerId?: string | null,
+  input: {
+    startsAt: Date;
+    endsAt: Date;
+    service?: string;
+    explicitBufferMinutes?: number | null;
+    timeZone?: string;
+  },
 ) {
-  const clash = await basePrisma.appointment.findFirst({
-    where: appointmentClashWhere({ tenantId, startsAt, endsAt, ignoreId, workerId }),
-    select: { id: true, startsAt: true, endsAt: true },
+  const agent = await client.agentProfile.findFirst({
+    where: { tenantId },
+    select: { timezone: true, defaultBufferMinutes: true, servicesJson: true },
   });
-  if (clash && rangesOverlap(startsAt, endsAt, clash.startsAt, clash.endsAt)) {
-    throw new BookingConflictError();
-  }
+  const timeZone = input.timeZone ?? agent?.timezone ?? "UTC";
+  const services = agent ? parseServices(agent.servicesJson) : [];
+  const serviceBufferMinutes = findServiceBufferMinutes(services, input.service);
+  return resolveAppointmentBuffer({
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    timeZone,
+    defaultBufferMinutes: agent?.defaultBufferMinutes ?? 0,
+    serviceBufferMinutes,
+    explicitBufferMinutes: input.explicitBufferMinutes,
+  });
 }
 
 export async function bookAppointment(tenantId: string, input: BookingDraft, timeZone?: string) {
@@ -83,11 +120,19 @@ export async function bookAppointment(tenantId: string, input: BookingDraft, tim
   try {
     return await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
+      const { bufferMinutes, busyUntil } = await resolveTenantBuffer(tx, tenantId, {
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        service: input.service,
+        explicitBufferMinutes: input.bufferMinutes,
+        timeZone,
+      });
       const clash = await tx.appointment.findFirst({
         where: appointmentClashWhere({
           tenantId,
           startsAt: input.startsAt,
           endsAt: input.endsAt,
+          busyUntil,
           workerId: input.workerId,
         }),
         select: { id: true },
@@ -104,7 +149,10 @@ export async function bookAppointment(tenantId: string, input: BookingDraft, tim
           service: (input.service ?? "").slice(0, 80),
           notes: (input.notes ?? "").slice(0, 500),
           source: input.source ?? "dashboard",
-          status: input.status ?? "booked",
+          status: normalizeAppointmentStatus(input.status),
+          paymentStatus: normalizePaymentStatus(input.paymentStatus),
+          bufferMinutes,
+          busyUntil,
           startsAt: input.startsAt,
           endsAt: input.endsAt,
         },
@@ -121,12 +169,20 @@ export async function bookAvailableSlot(
   tenantId: string,
   input: BookingDraft & { ignoreAppointmentId?: string; allowPast?: boolean },
 ) {
+  const agent = await basePrisma.agentProfile.findFirst({
+    where: { tenantId },
+    select: { defaultBufferMinutes: true, servicesJson: true },
+  });
+  const serviceBuffer = agent ? findServiceBufferMinutes(parseServices(agent.servicesJson), input.service) : null;
+  const effectiveBuffer = input.bufferMinutes ?? serviceBuffer ?? agent?.defaultBufferMinutes ?? 0;
+
   const slots = await getAvailableSlots(tenantId, {
     from: new Date(input.startsAt.getTime() - 60_000),
     to: new Date(input.startsAt.getTime() + 36 * 60 * 60 * 1000),
     ignoreAppointmentId: input.ignoreAppointmentId,
     now: input.allowPast ? new Date(0) : new Date(),
     workerId: input.workerId || undefined,
+    bufferMinutes: effectiveBuffer,
   });
   const match = slots.find((slot) => slot.startsAt.getTime() === input.startsAt.getTime());
   if (!match) throw new SlotUnavailableError();
@@ -166,8 +222,8 @@ export async function bookStay(
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
   if (!input.allowPast && input.startsAt.getTime() <= Date.now()) throw new SlotUnavailableError();
-  let workerId = input.workerId || null;
-  if (input.ignoreAppointmentId && !workerId) {
+  let workerId: string | null = input.workerId !== undefined ? input.workerId || null : null;
+  if (input.ignoreAppointmentId && input.workerId === undefined) {
     const current = await basePrisma.appointment.findFirst({
       where: { id: input.ignoreAppointmentId, tenantId },
       select: { workerId: true },
@@ -241,14 +297,24 @@ export async function moveAppointment(
     return await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
       const current = await tx.appointment.findFirst({ where: { id, tenantId } });
-      if (!current || current.status === "cancelled") return null;
+      if (!current || !statusBlocksSlot(current.status)) return null;
+      const nextWorkerId = input.workerId !== undefined ? input.workerId || null : current.workerId;
+      const nextService = input.service ?? current.service;
+      const { bufferMinutes, busyUntil } = await resolveTenantBuffer(tx, tenantId, {
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        service: nextService,
+        explicitBufferMinutes: input.bufferMinutes,
+        timeZone,
+      });
       const clash = await tx.appointment.findFirst({
         where: appointmentClashWhere({
           tenantId,
           startsAt: input.startsAt,
           endsAt: input.endsAt,
+          busyUntil,
           ignoreId: id,
-          workerId: input.workerId ?? current.workerId,
+          workerId: nextWorkerId,
         }),
         select: { id: true },
       });
@@ -258,11 +324,17 @@ export async function moveAppointment(
         data: {
           startsAt: input.startsAt,
           endsAt: input.endsAt,
+          bufferMinutes,
+          busyUntil,
+          workerId: nextWorkerId,
           clientName: input.clientName.trim().slice(0, 80),
           clientPhone: (input.clientPhone ?? current.clientPhone).slice(0, 40),
           clientEmail: (input.clientEmail ?? current.clientEmail).slice(0, 120),
-          service: (input.service ?? current.service).slice(0, 80),
+          service: nextService.slice(0, 80),
           notes: (input.notes ?? current.notes).slice(0, 500),
+          ...(input.paymentStatus !== undefined
+            ? { paymentStatus: normalizePaymentStatus(input.paymentStatus) }
+            : {}),
         },
       });
       return tx.appointment.findFirst({ where: { id, tenantId } });
@@ -277,18 +349,164 @@ export async function moveAppointment(
 export async function setAppointmentStatus(
   tenantId: string,
   id: string,
-  status: "booked" | "cancelled" | "completed",
+  status: AppointmentStatus,
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
-  if (status === "booked") {
-    const current = await basePrisma.appointment.findFirst({ where: { id, tenantId } });
-    if (!current) return null;
-    await assertFree(tenantId, current.startsAt, current.endsAt, id, current.workerId);
+  try {
+    return await basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
+      const current = await tx.appointment.findFirst({ where: { id, tenantId } });
+      if (!current) return null;
+      if (!canTransitionAppointmentStatus(current.status, status)) return null;
+      if (statusReopensSlot(current.status, status)) {
+        const currentBusyUntil = effectiveBusyUntil(current);
+        const clash = await tx.appointment.findFirst({
+          where: appointmentClashWhere({
+            tenantId,
+            startsAt: current.startsAt,
+            endsAt: current.endsAt,
+            busyUntil: currentBusyUntil,
+            ignoreId: id,
+            workerId: current.workerId,
+          }),
+          select: { id: true, startsAt: true, endsAt: true, busyUntil: true },
+        });
+        if (clash && rangesOverlap(current.startsAt, currentBusyUntil, clash.startsAt, effectiveBusyUntil(clash))) {
+          throw new BookingConflictError();
+        }
+      }
+      const result = await tx.appointment.updateMany({
+        where: { id, tenantId },
+        data: { status },
+      });
+      if (result.count === 0) return null;
+      return tx.appointment.findFirst({ where: { id, tenantId } });
+    });
+  } catch (error) {
+    if (error instanceof BookingConflictError) throw error;
+    if (isUniqueConflict(error)) throw new BookingConflictError();
+    throw error;
   }
+}
+
+export async function setAppointmentPaymentStatus(
+  tenantId: string,
+  id: string,
+  paymentStatus: AppointmentPaymentStatus,
+) {
+  if (!tenantId) throw new TenantScopeError("A tenant id is required.");
+  const normalized = normalizePaymentStatus(paymentStatus);
   const result = await basePrisma.appointment.updateMany({
     where: { id, tenantId },
-    data: { status },
+    data: { paymentStatus: normalized },
   });
   if (result.count === 0) return null;
   return basePrisma.appointment.findFirst({ where: { id, tenantId } });
+}
+
+/**
+ * Inspects a failed booking / reassignment attempt to name the exact clash and
+ * list every other worker available for the requested time window.
+ */
+export async function inspectBookingConflict(
+  tenantId: string,
+  input: {
+    startsAt: Date;
+    endsAt: Date;
+    service?: string;
+    workerId?: string | null;
+    ignoreAppointmentId?: string;
+    locale: "ro" | "en";
+    reason: "conflict" | "hours";
+    keepLegacyDuration?: boolean;
+  },
+): Promise<ConflictDetails> {
+  const [agent, workerRows] = await Promise.all([
+    basePrisma.agentProfile.findFirst({
+      where: { tenantId },
+      select: { timezone: true, defaultBufferMinutes: true, servicesJson: true },
+    }),
+    basePrisma.worker.findMany({
+      where: { tenantId },
+      include: { hours: true },
+      orderBy: { position: "asc" },
+    }),
+  ]);
+  const timezone = agent?.timezone ?? "Europe/Bucharest";
+  const services = agent ? parseServices(agent.servicesJson) : [];
+  const { busyUntil } = resolveAppointmentBuffer({
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    timeZone: timezone,
+    defaultBufferMinutes: agent?.defaultBufferMinutes ?? 0,
+    serviceBufferMinutes: findServiceBufferMinutes(services, input.service),
+  });
+
+  const busyRows = await basePrisma.appointment.findMany({
+    where: {
+      tenantId,
+      status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },
+      ...busyWindowOverlapWhere(input.startsAt, busyUntil),
+    },
+    select: {
+      id: true,
+      clientName: true,
+      service: true,
+      startsAt: true,
+      endsAt: true,
+      busyUntil: true,
+      bufferMinutes: true,
+      workerId: true,
+      status: true,
+    },
+    orderBy: { startsAt: "asc" },
+  });
+
+  const selectedWorker = input.workerId
+    ? workerRows.find((worker) => worker.id === input.workerId) ?? null
+    : null;
+  const workerName = selectedWorker ? workerDisplayName(selectedWorker, input.locale) : undefined;
+
+  const clashRow =
+    input.reason === "conflict"
+      ? findClashingAppointment({
+          busyAppointments: busyRows,
+          startsAt: input.startsAt,
+          busyUntil,
+          workerId: input.workerId,
+          ignoreAppointmentId: input.ignoreAppointmentId,
+        })
+      : null;
+
+  const availableWorkers = findAvailableWorkersForRange({
+    workers: workerRows.map((worker) => ({
+      id: worker.id,
+      position: worker.position,
+      customName: worker.customName,
+      role: worker.role,
+      hours: worker.hours,
+    })),
+    busyAppointments: busyRows,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    busyUntil,
+    timezone,
+    locale: input.locale,
+    excludeWorkerId: input.workerId,
+    ignoreAppointmentId: input.ignoreAppointmentId,
+    keepLegacyDuration: input.keepLegacyDuration,
+  });
+
+  return {
+    reason: input.reason,
+    workerName,
+    clash: clashRow
+      ? {
+          clientName: clashRow.clientName,
+          service: clashRow.service,
+          ...formatConflictTimeRange(clashRow, timezone, input.locale),
+        }
+      : undefined,
+    availableWorkers,
+  };
 }

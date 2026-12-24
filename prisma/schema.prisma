@@ -88,9 +88,11 @@ model AgentProfile {
   servicesJson       String   @default("[]")
   tone               String   @default("prietenos")
   customInstructions String   @default("")
-  enabled            Boolean  @default(true)
-  slotMinutes        Int      @default(30)
-  timezone           String   @default("Europe/Bucharest")
+  enabled              Boolean  @default(true)
+  slotMinutes          Int      @default(30)
+  /// Post-service buffer in minutes added after standard appointments (0 = disabled).
+  defaultBufferMinutes Int      @default(0)
+  timezone             String   @default("Europe/Bucharest")
   greeting           String   @default("")
   updatedAt          DateTime @updatedAt
   tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -188,10 +190,17 @@ model Appointment {
   clientPhone String   @default("")
   clientEmail String   @default("")
   service     String   @default("")
-  startsAt    DateTime
-  endsAt      DateTime
-  status      String   @default("booked")
-  notes       String   @default("")
+  startsAt      DateTime
+  endsAt        DateTime
+  /// Flexible workflow status (TEXT, no rigid enum): booked | confirmed | in_progress | completed | cancelled | no_show.
+  status        String    @default("booked")
+  /// Flexible payment state (TEXT, no rigid enum): unpaid | paid.
+  paymentStatus String    @default("unpaid")
+  /// Post-service cleanup/prep buffer in minutes applied to this booking.
+  bufferMinutes Int       @default(0)
+  /// End of the blocked window (endsAt + bufferMinutes). Null falls back to endsAt.
+  busyUntil     DateTime?
+  notes         String    @default("")
   source      String   @default("web_widget")
   /// Set when the visitor booked a specific worker. Null keeps the business-wide slot.
   workerId    String?

@@ -1,4 +1,8 @@
 import {
+  busyWindowOverlapWhere,
+  NON_BLOCKING_APPOINTMENT_STATUSES,
+} from "@/lib/appointments";
+import {
   availableWorkersForDay,
   busyRangesForWorker,
   planWorkerBooking,
@@ -32,6 +36,7 @@ export async function offerBooking(
   const agent = await db.agentProfile.findFirst();
   const timezone = agent?.timezone || "Europe/Bucharest";
   const slotMinutes = agent?.slotMinutes || 30;
+  const bufferMinutes = agent?.defaultBufferMinutes ?? 0;
   const now = input.now ?? new Date();
   const rows = await db.worker.findMany({
     orderBy: { position: "asc" },
@@ -55,13 +60,13 @@ export async function offerBooking(
   if (workers.length > 0 && day) {
     const start = parseDayKey(day, timezone)!;
     const end = addZonedDays(start, 1, timezone);
+    const queryEnd = bufferMinutes > 0 ? new Date(end.getTime() + bufferMinutes * 60_000) : end;
     const busyRows = await db.appointment.findMany({
       where: {
-        status: { not: "cancelled" },
-        startsAt: { lt: end },
-        endsAt: { gt: start },
+        status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },
+        ...busyWindowOverlapWhere(start, queryEnd),
       },
-      select: { workerId: true, startsAt: true, endsAt: true },
+      select: { workerId: true, startsAt: true, endsAt: true, busyUntil: true, status: true },
     });
     const busyByWorkerId: Record<string, { startsAt: Date; endsAt: Date }[]> = {};
     for (const worker of workers) {
@@ -72,6 +77,7 @@ export async function offerBooking(
       day,
       timezone,
       slotMinutes,
+      bufferMinutes,
       busyByWorkerId,
       now,
       locale: input.locale,

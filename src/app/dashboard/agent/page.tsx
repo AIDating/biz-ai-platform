@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { AgentForm } from "@/components/agent-form";
 import { WorkersSettings } from "@/components/workers-settings";
 import { getDictionary, getLocale } from "@/i18n";
+import { BUFFER_MINUTE_PRESETS } from "@/lib/appointments";
 import { requireUser } from "@/lib/auth";
 import { quoteServices } from "@/lib/fx-rate";
 import { BUSINESS_SLOT_PRESETS, TIMEZONES, TONE_KEYS } from "@/lib/services";
@@ -29,6 +30,9 @@ async function AgentSettings() {
   const workers = await listWorkers(user.tenantId);
   // Keep an older stored value visible (45, 90) instead of silently snapping it to a preset.
   const slotPresets = [...new Set<number>([...BUSINESS_SLOT_PRESETS, agent.slotMinutes])].sort((a, b) => a - b);
+  const bufferPresets = [...new Set<number>([...BUFFER_MINUTE_PRESETS, agent.defaultBufferMinutes])].sort(
+    (a, b) => a - b,
+  );
   const quoted = await quoteServices(agent.servicesJson, locale);
   const openings = [0, 1, 2, 3, 4, 5, 6].map((day) => {
     const rule = rules.find((item) => item.dayOfWeek === day);
@@ -72,6 +76,8 @@ async function AgentSettings() {
         workers={workers}
         slotMinutes={agent.slotMinutes}
         slotPresets={slotPresets}
+        defaultBufferMinutes={agent.defaultBufferMinutes}
+        bufferPresets={bufferPresets}
       />
     </div>
   );
