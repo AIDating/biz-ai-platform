@@ -10,7 +10,7 @@ import {
 import { workerDisplayName } from "@/lib/booking-plan";
 import { formatStaySpan, overlapsRange, stayDayCount } from "@/lib/stay";
 import { tenantDb } from "@/lib/tenant-db";
-import { addZonedDays, dayKey, formatTime, startOfZonedDay } from "@/lib/time";
+import { addZonedDays, dayKey, formatTime, formatWhen, startOfZonedDay } from "@/lib/time";
 
 export type TodayBoardItem = {
   id: string;
@@ -27,6 +27,7 @@ export type TodayBoardItem = {
   busyUntil: string;
   timeLabel: string;
   stayLabel: string;
+  whenLabel: string;
 };
 
 export type TodayBoard = {
@@ -53,6 +54,7 @@ export type TodayBoardSource = {
   busyUntil?: Date | string | null;
   timeLabel?: string;
   stayLabel?: string;
+  whenLabel?: string;
 };
 
 function asDate(value: Date | string): Date {
@@ -78,6 +80,7 @@ function toItem(row: TodayBoardSource): TodayBoardItem {
     busyUntil: busyUntil.toISOString(),
     timeLabel: row.timeLabel ?? "",
     stayLabel: row.stayLabel ?? "",
+    whenLabel: row.whenLabel ?? row.timeLabel ?? "",
   };
 }
 
@@ -153,6 +156,10 @@ export async function loadTodayBoard(tenantId: string, locale: "ro" | "en"): Pro
       busyUntil: effectiveBusyUntil(row),
       timeLabel: formatTime(row.startsAt, timezone, locale),
       stayLabel: stayDays ? formatStaySpan(row.startsAt, row.endsAt, timezone, locale) : "",
+      whenLabel:
+        stayDays || dayKey(row.startsAt, timezone) !== dayKey(start, timezone)
+          ? formatWhen(row.startsAt, timezone, locale)
+          : formatTime(row.startsAt, timezone, locale),
     });
   }
 

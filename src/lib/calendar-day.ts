@@ -109,6 +109,36 @@ export function minutesFromPointerOffset(
   return snapMinutesToSlot(raw, axisStartMin, slotMinutes, axisEndMin);
 }
 
+/** Linear position of a clock minute on the opening-hours axis, 0–100. */
+export function axisOffsetPct(minute: number, axisStartMin: number, axisEndMin: number): number {
+  const span = Math.max(1, axisEndMin - axisStartMin);
+  return ((minute - axisStartMin) / span) * 100;
+}
+
+export function axisHeightPx(axisStartMin: number, axisEndMin: number, slotMinutes: number, slotPx: number): number {
+  const slot = Number.isInteger(slotMinutes) && slotMinutes > 0 ? slotMinutes : 30;
+  const span = Math.max(slot, axisEndMin - axisStartMin);
+  return (span / slot) * slotPx;
+}
+
+/** Convert a drop pointer into the appointment start, preserving where the block was grabbed. */
+export function dropMinuteFromPointer(input: {
+  pointerOffsetY: number;
+  grabOffsetY: number;
+  height: number;
+  axisStartMin: number;
+  axisEndMin: number;
+  slotMinutes: number;
+}): number {
+  return minutesFromPointerOffset(
+    input.pointerOffsetY - input.grabOffsetY,
+    input.height,
+    input.axisStartMin,
+    input.axisEndMin,
+    input.slotMinutes,
+  );
+}
+
 export function wallTimeOnDay(dateKey: string, minute: number, timeZone: string): Date | null {
   const day = parseDayKey(dateKey, timeZone);
   if (!day) return null;
@@ -151,7 +181,7 @@ function positionAppointment(
     ...appointment,
     startMin,
     endMin,
-    topPct: ((clippedStart - axisStartMin) / span) * 100,
+    topPct: axisOffsetPct(clippedStart, axisStartMin, axisEndMin),
     heightPct: Math.max(4, ((clippedEnd - clippedStart) / span) * 100),
   };
 }

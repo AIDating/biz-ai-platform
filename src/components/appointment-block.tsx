@@ -52,6 +52,8 @@ export function AppointmentBlock({
   draggable = false,
   onDragStart,
   onDragEnd,
+  onDragOver,
+  onDrop,
   onPointerDown,
 }: {
   appointment: CalendarAppointment;
@@ -67,6 +69,8 @@ export function AppointmentBlock({
   draggable?: boolean;
   onDragStart?: (event: React.DragEvent<HTMLButtonElement>) => void;
   onDragEnd?: (event: React.DragEvent<HTMLButtonElement>) => void;
+  onDragOver?: (event: React.DragEvent<HTMLButtonElement>) => void;
+  onDrop?: (event: React.DragEvent<HTMLButtonElement>) => void;
   onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void;
 }) {
   const colors = appointmentBlockColors({
@@ -82,6 +86,8 @@ export function AppointmentBlock({
       onClick={onClick}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
       onPointerDown={onPointerDown}
       style={style}
       className={cn(

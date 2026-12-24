@@ -6,7 +6,14 @@ import {
   appointmentBlockColors,
   hashServiceColorIndex,
 } from "@/lib/appointments";
-import { buildDay, snapMinutesToSlot, type BuildDayInput } from "@/lib/calendar-day";
+import {
+  axisHeightPx,
+  axisOffsetPct,
+  buildDay,
+  dropMinuteFromPointer,
+  snapMinutesToSlot,
+  type BuildDayInput,
+} from "@/lib/calendar-day";
 import type { CalendarAppointment } from "@/lib/calendar";
 import { categorizeTodayBoard, type TodayBoardSource } from "@/lib/today";
 import { zonedWallTime } from "@/lib/time";
@@ -122,6 +129,43 @@ describe("buildDay worker columns and positioning", () => {
     expect(snapMinutesToSlot(10 * 60 + 14, 9 * 60, 30, 18 * 60)).toBe(10 * 60);
     expect(snapMinutesToSlot(10 * 60 + 16, 9 * 60, 30, 18 * 60)).toBe(10 * 60 + 30);
   });
+
+  it("keeps the appointment start when the block is grabbed below its top edge", () => {
+    const height = 540;
+    const grabOffsetY = 22;
+    const pointerAtTen = 60 + grabOffsetY;
+    expect(
+      dropMinuteFromPointer({
+        pointerOffsetY: pointerAtTen,
+        grabOffsetY,
+        height,
+        axisStartMin: 9 * 60,
+        axisEndMin: 18 * 60,
+        slotMinutes: 30,
+      }),
+    ).toBe(10 * 60);
+  });
+
+  it("aligns tick labels with appointment blocks when opening hours are not a whole slot multiple", () => {
+    const axisStartMin = 9 * 60;
+    const axisEndMin = 17 * 60 + 20;
+    const day = buildDay(
+      dayInput({
+        openings: [{ dayOfWeek: 4, enabled: true, startMin: axisStartMin, endMin: axisEndMin }],
+      }),
+    );
+    const ten = day.ticks.find((tick) => tick.label === "10:00");
+    expect(ten).toBeTruthy();
+    expect(axisOffsetPct(ten!.minute, day.axisStartMin, day.axisEndMin)).toBeCloseTo(
+      ((10 * 60 - axisStartMin) / (axisEndMin - axisStartMin)) * 100,
+      5,
+    );
+    expect(day.columns[0]?.appointments[0]?.topPct).toBeCloseTo(
+      axisOffsetPct(10 * 60, axisStartMin, axisEndMin),
+      5,
+    );
+    expect(axisHeightPx(axisStartMin, axisEndMin, 30, 68)).toBeCloseTo(((axisEndMin - axisStartMin) / 30) * 68, 5);
+  });
 });
 
 describe("loadTodayBoard categorization", () => {
@@ -189,6 +233,33 @@ describe("loadTodayBoard categorization", () => {
     expect(categorized.unpaid.map((item) => item.id)).toEqual(["past-unpaid"]);
     expect(categorized.timeline[0]?.bufferMinutes).toBe(10);
     expect(categorized.timeline[0]?.workerName).toBe("Dr. Ana");
+  });
+
+  it("keeps stay and calendar labels so unpaid rows from earlier days can show the date", () => {
+    const categorized = categorizeTodayBoard(
+      [
+        row({
+          id: "stay",
+          status: "confirmed",
+          startsAt: zonedWallTime(2026, 12, 24, 10, 0, TZ),
+          endsAt: zonedWallTime(2026, 12, 26, 10, 0, TZ),
+          stayLabel: "24–26 dec.",
+          whenLabel: "24–26 dec.",
+        }),
+        row({
+          id: "yesterday-unpaid",
+          status: "completed",
+          paymentStatus: "unpaid",
+          startsAt: zonedWallTime(2026, 12, 23, 16, 0, TZ),
+          endsAt: zonedWallTime(2026, 12, 23, 16, 30, TZ),
+          timeLabel: "16:00",
+          whenLabel: "23 dec. 2026, 16:00",
+        }),
+      ],
+      now,
+    );
+    expect(categorized.timeline.find((item) => item.id === "stay")?.stayLabel).toBe("24–26 dec.");
+    expect(categorized.unpaid.find((item) => item.id === "yesterday-unpaid")?.whenLabel).toBe("23 dec. 2026, 16:00");
   });
 });
 

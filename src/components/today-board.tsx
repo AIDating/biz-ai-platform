@@ -114,7 +114,7 @@ function TodayRow({ item, dict }: { item: TodayBoardItem; dict: Dictionary }) {
         <div className="min-w-0">
           <p className="font-medium">{item.clientName}</p>
           <p className="text-xs text-muted-foreground">
-            {item.timeLabel}
+            {item.stayLabel || item.whenLabel || item.timeLabel}
             {item.service ? ` · ${item.service}` : ""}
             {` · ${item.workerName || dict.appointments.workerUnassigned}`}
             {item.bufferMinutes > 0

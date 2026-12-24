@@ -67,6 +67,8 @@ export type CalendarDay = {
   closed: boolean;
   isToday: boolean;
   slots: CalendarSlot[];
+  /** Every generated slot start for the day, including times covered by a longer visit. */
+  dropSlots: { startsAt: string; timeLabel: string }[];
   stays: CalendarStay[];
 };
 
@@ -123,7 +125,8 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       (appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null,
     );
     const daySlots: CalendarSlot[] = [];
-    for (const slot of slots.filter((item) => dayKey(item.startsAt, timezone) === key)) {
+    const dayGenerated = slots.filter((item) => dayKey(item.startsAt, timezone) === key);
+    for (const slot of dayGenerated) {
       if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
       const visit = visits.find((appointment) =>
         rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, effectiveBusyUntil(appointment)),
@@ -156,6 +159,10 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       closed,
       isToday: key === today,
       slots: daySlots,
+      dropSlots: dayGenerated.map((slot) => ({
+        startsAt: slot.startsAt.toISOString(),
+        timeLabel: formatTime(slot.startsAt, timezone, locale),
+      })),
       stays: stayRows.map((appointment) => ({
         ...toCalendarAppointment(appointment, timezone, locale),
         continues: appointment.startsAt < day,

@@ -47,6 +47,7 @@ type CreateDraft = {
   startsAt: string;
   durationMinutes: number;
   dayLabel: string;
+  workerId: string;
 };
 
 export function CalendarBoard({
@@ -128,6 +129,7 @@ export function CalendarBoard({
         startsAt: firstFree.startsAt,
         durationMinutes: minutesBetween(firstFree.startsAt, firstFree.endsAt),
         dayLabel: today?.label ?? weekStart,
+        workerId: "",
       });
       return;
     }
@@ -137,10 +139,11 @@ export function CalendarBoard({
       startsAt: "",
       durationMinutes: slotMinutes,
       dayLabel: today?.label ?? weekStart,
+      workerId: "",
     });
   }
 
-  function openCreateAt(startsAt: string, dayLabel: string) {
+  function openCreateAt(startsAt: string, dayLabel: string, workerId: string | null = null) {
     const parts = toZonedDateAndTime(startsAt, timezone);
     setCreateDraft({
       date: parts.date,
@@ -148,6 +151,7 @@ export function CalendarBoard({
       startsAt,
       durationMinutes: slotMinutes,
       dayLabel,
+      workerId: workerId ?? "",
     });
   }
 
@@ -248,7 +252,7 @@ export function CalendarBoard({
           locale={locale}
           dict={dict}
           onOpen={(appointment) => setEditingId(appointment.id)}
-          onCreateAt={(startsAt) => openCreateAt(startsAt, dayCalendar.label)}
+          onCreateAt={(startsAt, workerId) => openCreateAt(startsAt, dayCalendar.label, workerId)}
         />
       ) : null}
 
@@ -276,37 +280,47 @@ export function CalendarBoard({
                       onClick={() => setEditingId(stay.id)}
                     />
                   ))}
-                  {day.slots.map((slot) =>
-                    slot.appointment ? (
+                  {weekColumnRows(day).map((row) =>
+                    row.appointment ? (
                       <AppointmentBlock
-                        key={`${slot.appointment.id}-${slot.startsAt}`}
-                        appointment={slot.appointment}
-                        timeLabel={slot.timeLabel}
+                        key={`${row.appointment.id}-${row.startsAt}`}
+                        appointment={row.appointment}
+                        timeLabel={row.timeLabel}
                         dict={dict}
                         draggable
                         dragging={pendingDrop}
-                        onClick={() => setEditingId(slot.appointment!.id)}
+                        onClick={() => setEditingId(row.appointment!.id)}
                         onDragStart={(event) => {
-                          event.dataTransfer.setData("text/appointment-id", slot.appointment!.id);
-                          event.dataTransfer.setData("text/worker-id", slot.appointment!.workerId ?? "");
+                          event.dataTransfer.setData("text/appointment-id", row.appointment!.id);
+                          event.dataTransfer.setData("text/worker-id", row.appointment!.workerId ?? "");
                           event.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          const id = event.dataTransfer.getData("text/appointment-id");
+                          const workerId = event.dataTransfer.getData("text/worker-id");
+                          if (id) reschedule(id, row.startsAt, workerId);
                         }}
                       />
                     ) : (
                       <button
-                        key={slot.startsAt}
+                        key={row.startsAt}
                         type="button"
                         onDragOver={(event) => event.preventDefault()}
                         onDrop={(event) => {
                           event.preventDefault();
                           const id = event.dataTransfer.getData("text/appointment-id");
                           const workerId = event.dataTransfer.getData("text/worker-id");
-                          if (id) reschedule(id, slot.startsAt, workerId);
+                          if (id) reschedule(id, row.startsAt, workerId);
                         }}
-                        onClick={() => openCreateAt(slot.startsAt, day.label)}
-                        className="w-full rounded-2xl border border-dashed px-2 py-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground"
+                        onClick={() => openCreateAt(row.startsAt, day.label)}
+                        className={cn(
+                          "w-full rounded-2xl border border-dashed px-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground",
+                          row.covered ? "py-1 opacity-80" : "py-2",
+                        )}
                       >
-                        {slot.timeLabel}
+                        {row.timeLabel}
                       </button>
                     ),
                   )}
@@ -333,10 +347,11 @@ export function CalendarBoard({
           </DialogHeader>
           {createDraft ? (
             <BookingForm
-              key={`${createDraft.date}-${createDraft.time}`}
+              key={`${createDraft.date}-${createDraft.time}-${createDraft.workerId}`}
               mode="create"
               initialDate={createDraft.date}
               initialTime={createDraft.time}
+              initialWorkerId={createDraft.workerId}
               startsAt={createDraft.startsAt}
               durationMinutes={createDraft.durationMinutes}
               services={services}
@@ -539,6 +554,7 @@ function BookingForm({
   id,
   initialDate,
   initialTime,
+  initialWorkerId = "",
   startsAt,
   durationMinutes,
   services,
@@ -552,6 +568,7 @@ function BookingForm({
   id?: string;
   initialDate: string;
   initialTime: string;
+  initialWorkerId?: string;
   startsAt: string;
   durationMinutes: number;
   services: CalendarServiceOption[];
@@ -567,7 +584,7 @@ function BookingForm({
   const [time, setTime] = useState(initialTime);
   const [service, setService] = useState(defaults?.service ?? "");
   const [duration, setDuration] = useState(String(durationMinutes));
-  const [workerId, setWorkerId] = useState(defaults?.workerId ?? "");
+  const [workerId, setWorkerId] = useState(defaults?.workerId ?? initialWorkerId);
   const selectedMinutes = Number(duration);
   const durationChoices = bookingDurationChoices(
     Number.isFinite(selectedMinutes) ? selectedMinutes : durationMinutes,
@@ -683,6 +700,43 @@ function toZonedDateAndTime(iso: string, timezone: string): { date: string; time
     date: `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`,
     time: `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`,
   };
+}
+
+function weekColumnRows(day: CalendarDay): {
+  startsAt: string;
+  timeLabel: string;
+  appointment: CalendarAppointment | null;
+  covered: boolean;
+}[] {
+  const appointmentByStart = new Map<string, CalendarAppointment>();
+  const freeStarts = new Set<string>();
+  for (const slot of day.slots) {
+    if (slot.appointment) appointmentByStart.set(slot.startsAt, slot.appointment);
+    else freeStarts.add(slot.startsAt);
+  }
+  const rows = new Map<
+    string,
+    { startsAt: string; timeLabel: string; appointment: CalendarAppointment | null; covered: boolean }
+  >();
+  for (const drop of day.dropSlots) {
+    const appointment = appointmentByStart.get(drop.startsAt) ?? null;
+    rows.set(drop.startsAt, {
+      startsAt: drop.startsAt,
+      timeLabel: drop.timeLabel,
+      appointment,
+      covered: !appointment && !freeStarts.has(drop.startsAt),
+    });
+  }
+  for (const slot of day.slots) {
+    if (rows.has(slot.startsAt)) continue;
+    rows.set(slot.startsAt, {
+      startsAt: slot.startsAt,
+      timeLabel: slot.timeLabel,
+      appointment: slot.appointment,
+      covered: false,
+    });
+  }
+  return [...rows.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
 function minutesBetween(startsAt: string, endsAt: string) {

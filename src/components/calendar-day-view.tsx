@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { rescheduleAppointmentAction, type ActionState } from "@/app/dashboard/actions";
 import { AppointmentBlock } from "@/components/appointment-block";
@@ -9,6 +9,9 @@ import type { Dictionary } from "@/i18n/ro";
 import type { ConflictDetails } from "@/lib/appointments";
 import type { CalendarAppointment } from "@/lib/calendar";
 import {
+  axisHeightPx,
+  axisOffsetPct,
+  dropMinuteFromPointer,
   minutesFromPointerOffset,
   wallTimeOnDay,
   type DayCalendar,
@@ -24,6 +27,7 @@ type DragState = {
   pointerId: number;
   originX: number;
   originY: number;
+  grabOffsetY: number;
   moved: boolean;
 };
 
@@ -38,7 +42,7 @@ export function CalendarDayView({
   locale: "ro" | "en";
   dict: Dictionary;
   onOpen: (appointment: CalendarAppointment) => void;
-  onCreateAt: (startsAt: string) => void;
+  onCreateAt: (startsAt: string, workerId: string | null) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -47,8 +51,9 @@ export function CalendarDayView({
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState<ConflictDetails | undefined>();
   const [retry, setRetry] = useState<{ id: string; startsAt: string; workerId: string } | null>(null);
+  const suppressClickRef = useRef(false);
 
-  const axisHeight = Math.max(SLOT_PX, day.ticks.length * SLOT_PX);
+  const axisHeight = axisHeightPx(day.axisStartMin, day.axisEndMin, day.slotMinutes, SLOT_PX);
 
   const submitReschedule = useCallback(
     (id: string, startsAt: string, workerId: string | null) => {
@@ -73,26 +78,30 @@ export function CalendarDayView({
     [router],
   );
 
-  const dropAt = useCallback((clientX: number, clientY: number, appointment: PositionedAppointment) => {
-    const columnEl = document.elementFromPoint(clientX, clientY)?.closest("[data-day-column]") as HTMLElement | null;
-    if (!columnEl) return;
-    const workerAttr = columnEl.dataset.workerId ?? "";
-    const workerId = workerAttr === "" ? null : workerAttr;
-    const rect = columnEl.getBoundingClientRect();
-    const minute = minutesFromPointerOffset(
-      clientY - rect.top,
-      rect.height,
-      day.axisStartMin,
-      day.axisEndMin,
-      day.slotMinutes,
-    );
-    const startsAt = wallTimeOnDay(day.date, minute, day.timezone);
-    if (!startsAt) return;
-    const sameTime = new Date(appointment.startsAt).getTime() === startsAt.getTime();
-    const sameWorker = (appointment.workerId ?? null) === workerId;
-    if (sameTime && sameWorker) return;
-    submitReschedule(appointment.id, startsAt.toISOString(), workerId);
-  }, [day.axisEndMin, day.axisStartMin, day.date, day.slotMinutes, day.timezone, submitReschedule]);
+  const dropAt = useCallback(
+    (clientX: number, clientY: number, appointment: PositionedAppointment, grabOffsetY: number) => {
+      const columnEl = document.elementFromPoint(clientX, clientY)?.closest("[data-day-column]") as HTMLElement | null;
+      if (!columnEl) return;
+      const workerAttr = columnEl.dataset.workerId ?? "";
+      const workerId = workerAttr === "" ? null : workerAttr;
+      const rect = columnEl.getBoundingClientRect();
+      const minute = dropMinuteFromPointer({
+        pointerOffsetY: clientY - rect.top,
+        grabOffsetY,
+        height: rect.height,
+        axisStartMin: day.axisStartMin,
+        axisEndMin: day.axisEndMin,
+        slotMinutes: day.slotMinutes,
+      });
+      const startsAt = wallTimeOnDay(day.date, minute, day.timezone);
+      if (!startsAt) return;
+      const sameTime = new Date(appointment.startsAt).getTime() === startsAt.getTime();
+      const sameWorker = (appointment.workerId ?? null) === workerId;
+      if (sameTime && sameWorker) return;
+      submitReschedule(appointment.id, startsAt.toISOString(), workerId);
+    },
+    [day.axisEndMin, day.axisStartMin, day.date, day.slotMinutes, day.timezone, submitReschedule],
+  );
 
   useEffect(() => {
     if (!drag) return;
@@ -110,18 +119,25 @@ export function CalendarDayView({
       if (!columnEl) return;
       const workerAttr = columnEl.dataset.workerId ?? "";
       const rect = columnEl.getBoundingClientRect();
-      const minute = minutesFromPointerOffset(
-        event.clientY - rect.top,
-        rect.height,
-        day.axisStartMin,
-        day.axisEndMin,
-        day.slotMinutes,
-      );
+      const minute = dropMinuteFromPointer({
+        pointerOffsetY: event.clientY - rect.top,
+        grabOffsetY: current.grabOffsetY,
+        height: rect.height,
+        axisStartMin: day.axisStartMin,
+        axisEndMin: day.axisEndMin,
+        slotMinutes: day.slotMinutes,
+      });
       setHover({ workerId: workerAttr === "" ? null : workerAttr, minute });
     }
     function onUp(event: PointerEvent) {
       if (event.pointerId !== current.pointerId) return;
-      if (moved) dropAt(event.clientX, event.clientY, current.appointment);
+      if (moved) {
+        suppressClickRef.current = true;
+        dropAt(event.clientX, event.clientY, current.appointment, current.grabOffsetY);
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
       setDrag(null);
       setHover(null);
     }
@@ -181,11 +197,11 @@ export function CalendarDayView({
               </div>
             ))}
             <div className="relative" style={{ height: axisHeight }}>
-              {day.ticks.map((tick, index) => (
+              {day.ticks.map((tick) => (
                 <div
                   key={tick.minute}
                   className="absolute right-2 text-[11px] text-muted-foreground"
-                  style={{ top: index * SLOT_PX }}
+                  style={{ top: `${axisOffsetPct(tick.minute, day.axisStartMin, day.axisEndMin)}%` }}
                 >
                   {tick.label}
                 </div>
@@ -203,7 +219,7 @@ export function CalendarDayView({
                 style={{ height: axisHeight }}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest("button")) return;
-                  if (drag?.moved) return;
+                  if (suppressClickRef.current) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   const minute = minutesFromPointerOffset(
                     event.clientY - rect.top,
@@ -213,24 +229,22 @@ export function CalendarDayView({
                     day.slotMinutes,
                   );
                   const startsAt = wallTimeOnDay(day.date, minute, day.timezone);
-                  if (startsAt) onCreateAt(startsAt.toISOString());
+                  if (startsAt) onCreateAt(startsAt.toISOString(), column.workerId);
                 }}
               >
-                {day.ticks.map((tick, index) => (
+                {day.ticks.map((tick) => (
                   <div
                     key={tick.minute}
                     className="pointer-events-none absolute inset-x-0 border-t border-white/8"
-                    style={{ top: index * SLOT_PX }}
+                    style={{ top: `${axisOffsetPct(tick.minute, day.axisStartMin, day.axisEndMin)}%` }}
                   />
                 ))}
                 {hover && hover.workerId === column.workerId ? (
                   <div
                     className="pointer-events-none absolute inset-x-1 rounded-lg border border-dashed border-[#e10600]/70 bg-[#e10600]/10"
                     style={{
-                      top:
-                        ((hover.minute - day.axisStartMin) / Math.max(1, day.axisEndMin - day.axisStartMin)) * 100 +
-                        "%",
-                      height: (day.slotMinutes / Math.max(1, day.axisEndMin - day.axisStartMin)) * 100 + "%",
+                      top: `${axisOffsetPct(hover.minute, day.axisStartMin, day.axisEndMin)}%`,
+                      height: `${(day.slotMinutes / Math.max(1, day.axisEndMin - day.axisStartMin)) * 100}%`,
                     }}
                   />
                 ) : null}
@@ -249,17 +263,19 @@ export function CalendarDayView({
                       dragging={drag?.appointment.id === appointment.id || pending}
                       className="h-full overflow-hidden touch-manipulation"
                       onClick={() => {
-                        if (drag?.moved) return;
+                        if (suppressClickRef.current) return;
                         onOpen(appointment);
                       }}
                       onPointerDown={(event) => {
                         if (event.pointerType === "touch") return;
                         event.preventDefault();
+                        const block = event.currentTarget.getBoundingClientRect();
                         setDrag({
                           appointment,
                           pointerId: event.pointerId,
                           originX: event.clientX,
                           originY: event.clientY,
+                          grabOffsetY: event.clientY - block.top,
                           moved: false,
                         });
                       }}

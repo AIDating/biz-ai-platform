@@ -55,7 +55,7 @@ async function Appointments({ searchParams }: { searchParams: Promise<Search> })
       <CalendarBoard
         view={view}
         days={week.days}
-        released={week.released}
+        released={view === "day" && dayCalendar ? dayCalendar.released : week.released}
         prevWeek={week.prevWeek}
         nextWeek={week.nextWeek}
         weekStart={week.weekStart}
