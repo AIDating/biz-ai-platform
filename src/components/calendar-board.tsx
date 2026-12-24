@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   createAppointmentAction,
@@ -28,7 +28,7 @@ import type { CalendarAppointment, CalendarDay, CalendarServiceOption } from "@/
 import { cn } from "@/lib/cn";
 import { durationAfterServicePick } from "@/lib/service-duration";
 import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
-import { formatWhen, zonedParts } from "@/lib/time";
+import { formatDay, formatWhen, parseDayKey, zonedParts } from "@/lib/time";
 
 const initial: ActionState = { ok: false, error: "" };
 
@@ -100,6 +100,23 @@ export function CalendarBoard({
   }, [days]);
 
   const editing = editingId ? activeById.get(editingId) ?? null : null;
+
+  const syncCreateSchedule = useCallback(
+    (date: string, time: string) => {
+      const parsed = parseDayKey(date, timezone);
+      setCreateDraft((current) =>
+        current
+          ? {
+              ...current,
+              date,
+              time,
+              dayLabel: parsed ? formatDay(parsed, timezone, locale) : current.dayLabel,
+            }
+          : current,
+      );
+    },
+    [locale, timezone],
+  );
 
   function openManualCreate() {
     const today = days.find((day) => day.isToday) ?? days[0];
@@ -287,7 +304,7 @@ export function CalendarBoard({
           </DialogHeader>
           {createDraft ? (
             <BookingForm
-              key={`${createDraft.date}-${createDraft.time}`}
+              key="manual-create"
               mode="create"
               initialDate={createDraft.date}
               initialTime={createDraft.time}
@@ -297,6 +314,7 @@ export function CalendarBoard({
               workers={workers}
               locale={locale}
               dict={dict}
+              onScheduleChange={syncCreateSchedule}
               onDone={() => setCreateDraft(null)}
             />
           ) : null}
@@ -612,6 +630,7 @@ function BookingForm({
   locale,
   dict,
   defaults,
+  onScheduleChange,
   onDone,
 }: {
   mode: "create" | "edit";
@@ -625,6 +644,7 @@ function BookingForm({
   locale: "ro" | "en";
   dict: Dictionary;
   defaults?: CalendarAppointment;
+  onScheduleChange?: (date: string, time: string) => void;
   onDone: () => void;
 }) {
   const action = mode === "create" ? createAppointmentAction : updateAppointmentAction;
@@ -642,6 +662,10 @@ function BookingForm({
   useEffect(() => {
     if (state.ok) onDone();
   }, [state.ok, onDone]);
+
+  useEffect(() => {
+    onScheduleChange?.(date, time);
+  }, [date, time, onScheduleChange]);
 
   function pickService(item: CalendarServiceOption) {
     setService(item.name);
