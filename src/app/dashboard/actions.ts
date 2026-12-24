@@ -616,7 +616,7 @@ export async function rescheduleAppointmentAction(_prev: ActionState, formData: 
   if (!timeChanged && !workerChanged) return { ok: true, error: "" };
 
   try {
-    if (!timeChanged && workerChanged && workerId) {
+    if (!timeChanged && workerChanged) {
       const assigned = await assignAppointmentWorker(user.tenantId, id, workerId);
       if (!assigned.ok) {
         const reason = assigned.error === "hours" ? "hours" : assigned.error === "conflict" ? "conflict" : null;

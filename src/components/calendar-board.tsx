@@ -303,6 +303,20 @@ export function CalendarBoard({
                           if (id) reschedule(id, row.startsAt, workerId);
                         }}
                       />
+                    ) : row.covered ? (
+                      <div
+                        key={row.startsAt}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          const id = event.dataTransfer.getData("text/appointment-id");
+                          const workerId = event.dataTransfer.getData("text/worker-id");
+                          if (id) reschedule(id, row.startsAt, workerId);
+                        }}
+                        className="w-full rounded-2xl border border-dashed px-2 py-1 text-left text-xs text-muted-foreground opacity-80"
+                      >
+                        {row.timeLabel}
+                      </div>
                     ) : (
                       <button
                         key={row.startsAt}
@@ -315,10 +329,7 @@ export function CalendarBoard({
                           if (id) reschedule(id, row.startsAt, workerId);
                         }}
                         onClick={() => openCreateAt(row.startsAt, day.label)}
-                        className={cn(
-                          "w-full rounded-2xl border border-dashed px-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground",
-                          row.covered ? "py-1 opacity-80" : "py-2",
-                        )}
+                        className="w-full rounded-2xl border border-dashed px-2 py-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground"
                       >
                         {row.timeLabel}
                       </button>
