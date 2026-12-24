@@ -1,14 +1,20 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createAppointmentAction,
+  rescheduleAppointmentAction,
   setAppointmentPaymentStatusAction,
   setAppointmentStatusAction,
   updateAppointmentAction,
   type ActionState,
 } from "@/app/dashboard/actions";
+import { AppointmentBlock, PaymentPill, StatusPill } from "@/components/appointment-block";
+import { CalendarDayView } from "@/components/calendar-day-view";
+import { ConflictAlert } from "@/components/calendar-conflict";
+import { TodayBoardPanel } from "@/components/today-board";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,33 +28,18 @@ import {
   statusBadgeTone,
   togglePaymentStatus,
   type AppointmentStatus,
-  type ConflictDetails,
 } from "@/lib/appointments";
 import type { CalendarAppointment, CalendarDay, CalendarServiceOption } from "@/lib/calendar";
+import type { DayCalendar } from "@/lib/calendar-day";
 import { cn } from "@/lib/cn";
 import { durationAfterServicePick } from "@/lib/service-duration";
 import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
+import type { TodayBoard } from "@/lib/today";
 import { formatWhen, zonedParts } from "@/lib/time";
 
 const initial: ActionState = { ok: false, error: "" };
 
-const STATUS_BORDER_CLASS: Record<AppointmentStatus, string> = {
-  booked: "border-l-amber-400",
-  confirmed: "border-l-sky-400",
-  in_progress: "border-l-[#e10600]",
-  completed: "border-l-emerald-400",
-  cancelled: "border-l-white/25",
-  no_show: "border-l-rose-400",
-};
-
-const STATUS_PILL_CLASS: Record<AppointmentStatus, string> = {
-  booked: "bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/35",
-  confirmed: "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/35",
-  in_progress: "bg-[#e10600]/20 text-rose-200 ring-1 ring-[#e10600]/50",
-  completed: "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/35",
-  cancelled: "bg-white/10 text-muted-foreground ring-1 ring-white/15",
-  no_show: "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/35",
-};
+type CalendarView = "day" | "week" | "today";
 
 type CreateDraft = {
   date: string;
@@ -56,14 +47,21 @@ type CreateDraft = {
   startsAt: string;
   durationMinutes: number;
   dayLabel: string;
+  workerId: string;
 };
 
 export function CalendarBoard({
+  view,
   days,
   released,
   prevWeek,
   nextWeek,
   weekStart,
+  selectedDay,
+  prevDay,
+  nextDay,
+  dayCalendar,
+  todayBoard,
   timezone,
   slotMinutes,
   defaultBufferMinutes,
@@ -72,11 +70,17 @@ export function CalendarBoard({
   locale,
   dict,
 }: {
+  view: CalendarView;
   days: CalendarDay[];
   released: CalendarAppointment[];
   prevWeek: string;
   nextWeek: string;
   weekStart: string;
+  selectedDay: string;
+  prevDay: string;
+  nextDay: string;
+  dayCalendar: DayCalendar | null;
+  todayBoard: TodayBoard | null;
   timezone: string;
   slotMinutes: number;
   defaultBufferMinutes: number;
@@ -85,8 +89,13 @@ export function CalendarBoard({
   locale: "ro" | "en";
   dict: Dictionary;
 }) {
+  const router = useRouter();
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [dropError, setDropError] = useState("");
+  const [dropConflict, setDropConflict] = useState<ActionState["conflict"]>();
+  const [dropRetry, setDropRetry] = useState<{ id: string; startsAt: string; workerId: string } | null>(null);
+  const [pendingDrop, startDrop] = useTransition();
 
   const activeById = useMemo(() => {
     const map = new Map<string, CalendarAppointment>();
@@ -96,8 +105,14 @@ export function CalendarBoard({
         if (slot.appointment) map.set(slot.appointment.id, slot.appointment);
       }
     }
+    if (dayCalendar) {
+      for (const stay of dayCalendar.stays) map.set(stay.id, stay);
+      for (const column of dayCalendar.columns) {
+        for (const appointment of column.appointments) map.set(appointment.id, appointment);
+      }
+    }
     return map;
-  }, [days]);
+  }, [days, dayCalendar]);
 
   const editing = editingId ? activeById.get(editingId) ?? null : null;
 
@@ -114,31 +129,93 @@ export function CalendarBoard({
         startsAt: firstFree.startsAt,
         durationMinutes: minutesBetween(firstFree.startsAt, firstFree.endsAt),
         dayLabel: today?.label ?? weekStart,
+        workerId: "",
       });
       return;
     }
     setCreateDraft({
-      date: today?.date ?? weekStart,
+      date: today?.date ?? selectedDay ?? weekStart,
       time: "09:00",
       startsAt: "",
       durationMinutes: slotMinutes,
       dayLabel: today?.label ?? weekStart,
+      workerId: "",
     });
   }
+
+  function openCreateAt(startsAt: string, dayLabel: string, workerId: string | null = null) {
+    const parts = toZonedDateAndTime(startsAt, timezone);
+    setCreateDraft({
+      date: parts.date,
+      time: parts.time,
+      startsAt,
+      durationMinutes: slotMinutes,
+      dayLabel,
+      workerId: workerId ?? "",
+    });
+  }
+
+  function reschedule(id: string, startsAt: string, workerId: string) {
+    const formData = new FormData();
+    formData.set("id", id);
+    formData.set("startsAt", startsAt);
+    formData.set("workerId", workerId);
+    startDrop(async () => {
+      const result = await rescheduleAppointmentAction({ ok: false, error: "" }, formData);
+      if (!result.ok) {
+        setDropError(result.error);
+        setDropConflict(result.conflict);
+        setDropRetry({ id, startsAt, workerId });
+        return;
+      }
+      setDropError("");
+      setDropConflict(undefined);
+      setDropRetry(null);
+      router.refresh();
+    });
+  }
+
+  const dayHref = (day: string, nextView: CalendarView = view) =>
+    `/dashboard/programari?view=${nextView}&day=${day}`;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/dashboard/programari?week=${prevWeek}`}>{dict.appointments.prev}</Link>
+          <Button asChild variant={view === "today" ? "default" : "outline"} size="sm">
+            <Link href={dayHref(selectedDay, "today")}>{dict.appointments.viewToday}</Link>
           </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/dashboard/programari">{dict.appointments.thisWeek}</Link>
+          <Button asChild variant={view === "day" ? "default" : "outline"} size="sm">
+            <Link href={dayHref(selectedDay, "day")}>{dict.appointments.viewDay}</Link>
           </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/dashboard/programari?week=${nextWeek}`}>{dict.appointments.next}</Link>
+          <Button asChild variant={view === "week" ? "default" : "outline"} size="sm">
+            <Link href={dayHref(weekStart, "week")}>{dict.appointments.viewWeek}</Link>
           </Button>
+          {view === "day" ? (
+            <>
+              <Button asChild variant="outline" size="sm">
+                <Link href={dayHref(prevDay, "day")}>{dict.appointments.prevDay}</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/dashboard/programari?view=day">{dict.appointments.viewToday}</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href={dayHref(nextDay, "day")}>{dict.appointments.nextDay}</Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/dashboard/programari?view=week&day=${prevWeek}`}>{dict.appointments.prev}</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/dashboard/programari?view=week">{dict.appointments.thisWeek}</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/dashboard/programari?view=week&day=${nextWeek}`}>{dict.appointments.next}</Link>
+              </Button>
+            </>
+          )}
           <Button type="button" size="sm" onClick={openManualCreate}>
             + {dict.appointments.newBooking}
           </Button>
@@ -149,133 +226,128 @@ export function CalendarBoard({
               {dict.appointments.bufferBadge.replace("{minutes}", String(defaultBufferMinutes))}
             </Badge>
           ) : null}
-          <span>{weekStart}</span>
+          <span>{view === "day" ? selectedDay : weekStart}</span>
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">{dict.appointments.pick}</p>
-      <div className="grid gap-3 lg:grid-cols-7">
-        {days.map((day) => (
-          <section
-            key={day.date}
-            className={cn("rounded-3xl border bg-card p-3", day.isToday && "border-[#e10600]")}
-          >
-            <h3 className="mb-2 text-sm font-medium capitalize">{day.label}</h3>
-            {day.closed && day.slots.length === 0 && day.stays.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{dict.appointments.closed}</p>
-            ) : null}
-            <div className="space-y-1.5">
-              {day.stays.map((stay) => (
-                <button
-                  key={stay.id}
-                  type="button"
-                  onClick={() => setEditingId(stay.id)}
-                  className={cn(
-                    "w-full rounded-2xl border border-white/15 border-l-4 bg-white/[0.06] px-2.5 py-2 text-left text-xs text-foreground transition hover:bg-white/[0.11]",
-                    STATUS_BORDER_CLASS[stay.status],
-                  )}
-                >
-                  {stay.continues ? (
-                    <span className="block text-[0.7em] font-medium text-muted-foreground">
-                      {dict.appointments.continues}
-                    </span>
-                  ) : null}
-                  <span className="block font-medium break-words">{stay.stayLabel}</span>
-                  <span className="block truncate font-medium">{stay.clientName}</span>
-                  <span className="mt-1 flex flex-wrap items-center gap-1">
-                    <StatusPill status={stay.status} label={dict.status[stay.status]} />
-                    <PaymentPill
-                      paid={stay.paymentStatus === "paid"}
-                      label={dict.paymentStatus[stay.paymentStatus]}
-                    />
-                  </span>
-                </button>
-              ))}
-              {day.slots.map((slot) =>
-                slot.appointment ? (
-                  <button
-                    key={`${slot.appointment.id}-${slot.startsAt}`}
-                    type="button"
-                    onClick={() => setEditingId(slot.appointment!.id)}
-                    className={cn(
-                      "w-full rounded-2xl border border-white/15 border-l-4 bg-white/[0.06] px-2.5 py-2 text-left text-xs text-foreground transition hover:bg-white/[0.11]",
-                      STATUS_BORDER_CLASS[slot.appointment.status],
-                    )}
-                  >
-                    <span className="flex items-center justify-between gap-1">
-                      <span className="font-medium">{slot.timeLabel}</span>
-                      <PaymentPill
-                        paid={slot.appointment.paymentStatus === "paid"}
-                        label={dict.paymentStatus[slot.appointment.paymentStatus]}
-                      />
-                    </span>
-                    <span className="mt-0.5 block truncate font-medium">{slot.appointment.clientName}</span>
-                    {slot.appointment.service ? (
-                      <span className="block truncate text-[0.72em] text-muted-foreground">
-                        {slot.appointment.service}
-                      </span>
-                    ) : null}
-                    {minutesBetween(slot.appointment.startsAt, slot.appointment.endsAt) >= 60 ? (
-                      <span className="block truncate text-[0.7em] text-muted-foreground">
-                        {formatDurationLabel(
-                          minutesBetween(slot.appointment.startsAt, slot.appointment.endsAt),
-                          locale,
-                        )}
-                      </span>
-                    ) : null}
-                    <span className="block truncate text-[0.7em] text-muted-foreground">
-                      {slot.appointment.workerName || dict.appointments.workerUnassigned}
-                    </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1">
-                      <StatusPill
-                        status={slot.appointment.status}
-                        label={dict.status[slot.appointment.status]}
-                      />
-                      {slot.appointment.bufferMinutes > 0 ? (
-                        <span className="rounded bg-white/8 px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                          +{slot.appointment.bufferMinutes}m
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    key={slot.startsAt}
-                    type="button"
-                    onClick={() => {
-                      const parts = toZonedDateAndTime(slot.startsAt, timezone);
-                      setCreateDraft({
-                        date: parts.date,
-                        time: parts.time,
-                        startsAt: slot.startsAt,
-                        durationMinutes: minutesBetween(slot.startsAt, slot.endsAt),
-                        dayLabel: day.label,
-                      });
-                    }}
-                    className="w-full rounded-2xl border border-dashed px-2 py-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground"
-                  >
-                    {slot.timeLabel}
-                  </button>
-                ),
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
 
-      {released.length > 0 ? (
-        <ReleasedAppointmentsList
-          items={released}
-          timezone={timezone}
-          locale={locale}
+      {dropError ? (
+        <ConflictAlert
+          error={dropError}
+          conflict={dropConflict}
           dict={dict}
+          onPickWorker={(workerId) => {
+            if (!dropRetry) return;
+            reschedule(dropRetry.id, dropRetry.startsAt, workerId);
+          }}
         />
       ) : null}
 
+      {view === "today" ? (
+        <TodayBoardPanel board={todayBoard} dict={dict} premium calendarHref="/dashboard/programari?view=day" />
+      ) : null}
+
+      {view === "day" && dayCalendar ? (
+        <CalendarDayView
+          day={dayCalendar}
+          locale={locale}
+          dict={dict}
+          onOpen={(appointment) => setEditingId(appointment.id)}
+          onCreateAt={(startsAt, workerId) => openCreateAt(startsAt, dayCalendar.label, workerId)}
+        />
+      ) : null}
+
+      {view === "week" ? (
+        <>
+          <p className="text-sm text-muted-foreground">{dict.appointments.weekHint}</p>
+          <div className="grid gap-3 lg:grid-cols-7">
+            {days.map((day) => (
+              <section
+                key={day.date}
+                className={cn("rounded-3xl border bg-card p-3", day.isToday && "border-[#e10600]")}
+              >
+                <h3 className="mb-2 text-sm font-medium capitalize">{day.label}</h3>
+                {day.closed && day.slots.length === 0 && day.stays.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">{dict.appointments.closed}</p>
+                ) : null}
+                <div className="space-y-1.5">
+                  {day.stays.map((stay) => (
+                    <AppointmentBlock
+                      key={stay.id}
+                      appointment={stay}
+                      timeLabel={stay.stayLabel}
+                      dict={dict}
+                      continues={stay.continues}
+                      onClick={() => setEditingId(stay.id)}
+                    />
+                  ))}
+                  {weekColumnRows(day).map((row) =>
+                    row.appointment ? (
+                      <AppointmentBlock
+                        key={`${row.appointment.id}-${row.startsAt}`}
+                        appointment={row.appointment}
+                        timeLabel={row.timeLabel}
+                        dict={dict}
+                        draggable
+                        dragging={pendingDrop}
+                        onClick={() => setEditingId(row.appointment!.id)}
+                        onDragStart={(event) => {
+                          event.dataTransfer.setData("text/appointment-id", row.appointment!.id);
+                          event.dataTransfer.setData("text/worker-id", row.appointment!.workerId ?? "");
+                          event.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          const id = event.dataTransfer.getData("text/appointment-id");
+                          const workerId = event.dataTransfer.getData("text/worker-id");
+                          if (id) reschedule(id, row.startsAt, workerId);
+                        }}
+                      />
+                    ) : row.covered ? (
+                      <div
+                        key={row.startsAt}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          const id = event.dataTransfer.getData("text/appointment-id");
+                          const workerId = event.dataTransfer.getData("text/worker-id");
+                          if (id) reschedule(id, row.startsAt, workerId);
+                        }}
+                        className="w-full rounded-2xl border border-dashed px-2 py-1 text-left text-xs text-muted-foreground opacity-80"
+                      >
+                        {row.timeLabel}
+                      </div>
+                    ) : (
+                      <button
+                        key={row.startsAt}
+                        type="button"
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          const id = event.dataTransfer.getData("text/appointment-id");
+                          const workerId = event.dataTransfer.getData("text/worker-id");
+                          if (id) reschedule(id, row.startsAt, workerId);
+                        }}
+                        onClick={() => openCreateAt(row.startsAt, day.label)}
+                        className="w-full rounded-2xl border border-dashed px-2 py-2 text-left text-xs text-muted-foreground hover:border-primary hover:text-foreground"
+                      >
+                        {row.timeLabel}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {released.length > 0 && view !== "today" ? (
+        <ReleasedAppointmentsList items={released} timezone={timezone} locale={locale} dict={dict} />
+      ) : null}
+
       <Dialog open={Boolean(createDraft)} onOpenChange={(open) => !open && setCreateDraft(null)}>
-        <DialogContent
-          closeLabel={dict.common.close}
-          className="max-h-[90vh] overflow-y-auto"
-        >
+        <DialogContent closeLabel={dict.common.close} className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{dict.appointments.bookTitle}</DialogTitle>
             {createDraft ? (
@@ -286,10 +358,11 @@ export function CalendarBoard({
           </DialogHeader>
           {createDraft ? (
             <BookingForm
-              key={`${createDraft.date}-${createDraft.time}`}
+              key={`${createDraft.date}-${createDraft.time}-${createDraft.workerId}`}
               mode="create"
               initialDate={createDraft.date}
               initialTime={createDraft.time}
+              initialWorkerId={createDraft.workerId}
               startsAt={createDraft.startsAt}
               durationMinutes={createDraft.durationMinutes}
               services={services}
@@ -303,10 +376,7 @@ export function CalendarBoard({
       </Dialog>
 
       <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditingId(null)}>
-        <DialogContent
-          closeLabel={dict.common.close}
-          className="max-h-[90vh] overflow-y-auto"
-        >
+        <DialogContent closeLabel={dict.common.close} className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{dict.appointments.editTitle}</DialogTitle>
             {editing?.stayLabel ? <p className="text-sm text-muted-foreground">{editing.stayLabel}</p> : null}
@@ -330,11 +400,7 @@ export function CalendarBoard({
                 <PaymentToggleButton appointment={editing} dict={dict} />
               </div>
 
-              <StatusControls
-                appointment={editing}
-                dict={dict}
-                onReleased={() => setEditingId(null)}
-              />
+              <StatusControls appointment={editing} dict={dict} onReleased={() => setEditingId(null)} />
 
               <BookingForm
                 key={`${editing.id}-${editing.startsAt}-${editing.endsAt}-${editing.workerId ?? "none"}`}
@@ -356,34 +422,6 @@ export function CalendarBoard({
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function StatusPill({ status, label }: { status: AppointmentStatus; label: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none",
-        STATUS_PILL_CLASS[status],
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
-function PaymentPill({ paid, label }: { paid: boolean; label: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none",
-        paid
-          ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
-          : "bg-white/8 text-muted-foreground ring-1 ring-white/15",
-      )}
-    >
-      {label}
-    </span>
   );
 }
 
@@ -443,22 +481,15 @@ function StatusControls({
               <span
                 key={status}
                 aria-current="true"
-                className={cn(
-                  "inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold",
-                  STATUS_PILL_CLASS[status],
-                )}
+                className="inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold"
               >
-                {dict.status[status]}
+                <StatusPill status={status} label={dict.status[status]} />
               </span>
             );
           }
           if (!transitions.has(status)) return null;
           return (
-            <form
-              key={status}
-              action={formAction}
-              onSubmit={() => setSubmittedStatus(status)}
-            >
+            <form key={status} action={formAction} onSubmit={() => setSubmittedStatus(status)}>
               <input type="hidden" name="id" value={appointment.id} />
               <input type="hidden" name="status" value={status} />
               <Button
@@ -473,9 +504,7 @@ function StatusControls({
           );
         })}
       </div>
-      {state.error ? (
-        <ConflictAlert error={state.error} conflict={state.conflict} dict={dict} />
-      ) : null}
+      {state.error ? <ConflictAlert error={state.error} conflict={state.conflict} dict={dict} /> : null}
     </div>
   );
 }
@@ -498,9 +527,7 @@ function ReleasedAppointmentsList({
         <h2 className="text-base font-medium">{dict.appointments.releasedTitle}</h2>
         <p className="text-xs text-muted-foreground">{dict.appointments.releasedHint}</p>
       </div>
-      {state.error ? (
-        <ConflictAlert error={state.error} conflict={state.conflict} dict={dict} />
-      ) : null}
+      {state.error ? <ConflictAlert error={state.error} conflict={state.conflict} dict={dict} /> : null}
       <ul className="space-y-2">
         {items.map((item) => (
           <li
@@ -511,10 +538,7 @@ function ReleasedAppointmentsList({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-medium text-foreground">{item.clientName}</span>
                 <StatusPill status={item.status} label={dict.status[item.status]} />
-                <PaymentPill
-                  paid={item.paymentStatus === "paid"}
-                  label={dict.paymentStatus[item.paymentStatus]}
-                />
+                <PaymentPill paid={item.paymentStatus === "paid"} label={dict.paymentStatus[item.paymentStatus]} />
               </div>
               <p className="text-muted-foreground">
                 {formatWhen(new Date(item.startsAt), timezone, locale)}
@@ -536,62 +560,12 @@ function ReleasedAppointmentsList({
   );
 }
 
-function ConflictAlert({
-  error,
-  conflict,
-  dict,
-  onPickWorker,
-}: {
-  error: string;
-  conflict?: ConflictDetails;
-  dict: Dictionary;
-  onPickWorker?: (workerId: string) => void;
-}) {
-  return (
-    <div
-      role="alert"
-      className="space-y-2 rounded-2xl border border-[#e10600]/45 bg-[#e10600]/10 p-3 text-xs"
-    >
-      <p className="font-medium text-rose-200">{error}</p>
-      {conflict ? (
-        conflict.availableWorkers.length > 0 ? (
-          <div className="space-y-1.5">
-            <p className="text-muted-foreground">{dict.appointments.availableWorkersLabel}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {conflict.availableWorkers.map((worker) =>
-                onPickWorker ? (
-                  <button
-                    key={worker.id}
-                    type="button"
-                    onClick={() => onPickWorker(worker.id)}
-                    className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/25"
-                  >
-                    {worker.name} · {worker.roleLabel}
-                  </button>
-                ) : (
-                  <span
-                    key={worker.id}
-                    className="rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200"
-                  >
-                    {worker.name} · {worker.roleLabel}
-                  </span>
-                ),
-              )}
-            </div>
-          </div>
-        ) : (
-          <p className="text-muted-foreground">{dict.appointments.noAvailableWorkers}</p>
-        )
-      ) : null}
-    </div>
-  );
-}
-
 function BookingForm({
   mode,
   id,
   initialDate,
   initialTime,
+  initialWorkerId = "",
   startsAt,
   durationMinutes,
   services,
@@ -605,6 +579,7 @@ function BookingForm({
   id?: string;
   initialDate: string;
   initialTime: string;
+  initialWorkerId?: string;
   startsAt: string;
   durationMinutes: number;
   services: CalendarServiceOption[];
@@ -620,7 +595,7 @@ function BookingForm({
   const [time, setTime] = useState(initialTime);
   const [service, setService] = useState(defaults?.service ?? "");
   const [duration, setDuration] = useState(String(durationMinutes));
-  const [workerId, setWorkerId] = useState(defaults?.workerId ?? "");
+  const [workerId, setWorkerId] = useState(defaults?.workerId ?? initialWorkerId);
   const selectedMinutes = Number(duration);
   const durationChoices = bookingDurationChoices(
     Number.isFinite(selectedMinutes) ? selectedMinutes : durationMinutes,
@@ -642,22 +617,10 @@ function BookingForm({
       <input type="hidden" name="startsAt" value={startsAt} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={dict.appointments.date}>
-          <Input
-            type="date"
-            name="startDate"
-            value={date}
-            required
-            onChange={(event) => setDate(event.target.value)}
-          />
+          <Input type="date" name="startDate" value={date} required onChange={(event) => setDate(event.target.value)} />
         </Field>
         <Field label={dict.appointments.time}>
-          <Input
-            type="time"
-            name="startTime"
-            value={time}
-            required
-            onChange={(event) => setTime(event.target.value)}
-          />
+          <Input type="time" name="startTime" value={time} required onChange={(event) => setTime(event.target.value)} />
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -714,11 +677,7 @@ function BookingForm({
                 onClick={() => pickService(item)}
                 className="rounded-full border px-2.5 py-1 text-xs hover:border-[#E10600]"
               >
-                {[
-                  item.name,
-                  item.priceLabel,
-                  item.bufferMin != null && item.bufferMin > 0 ? `+${item.bufferMin}m` : "",
-                ]
+                {[item.name, item.priceLabel, item.bufferMin != null && item.bufferMin > 0 ? `+${item.bufferMin}m` : ""]
                   .filter(Boolean)
                   .join(" · ")}
               </button>
@@ -752,6 +711,43 @@ function toZonedDateAndTime(iso: string, timezone: string): { date: string; time
     date: `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`,
     time: `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`,
   };
+}
+
+function weekColumnRows(day: CalendarDay): {
+  startsAt: string;
+  timeLabel: string;
+  appointment: CalendarAppointment | null;
+  covered: boolean;
+}[] {
+  const appointmentByStart = new Map<string, CalendarAppointment>();
+  const freeStarts = new Set<string>();
+  for (const slot of day.slots) {
+    if (slot.appointment) appointmentByStart.set(slot.startsAt, slot.appointment);
+    else freeStarts.add(slot.startsAt);
+  }
+  const rows = new Map<
+    string,
+    { startsAt: string; timeLabel: string; appointment: CalendarAppointment | null; covered: boolean }
+  >();
+  for (const drop of day.dropSlots) {
+    const appointment = appointmentByStart.get(drop.startsAt) ?? null;
+    rows.set(drop.startsAt, {
+      startsAt: drop.startsAt,
+      timeLabel: drop.timeLabel,
+      appointment,
+      covered: !appointment && !freeStarts.has(drop.startsAt),
+    });
+  }
+  for (const slot of day.slots) {
+    if (rows.has(slot.startsAt)) continue;
+    rows.set(slot.startsAt, {
+      startsAt: slot.startsAt,
+      timeLabel: slot.timeLabel,
+      appointment: slot.appointment,
+      covered: false,
+    });
+  }
+  return [...rows.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
 function minutesBetween(startsAt: string, endsAt: string) {
