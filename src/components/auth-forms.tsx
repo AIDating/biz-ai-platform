@@ -21,7 +21,7 @@ export function LoginForm({ dict }: { dict: Dictionary }) {
         <Input name="password" type="password" autoComplete="current-password" required />
       </Field>
       {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" variant="brass" className="w-full" disabled={pending}>
         {pending ? dict.auth.working : dict.auth.submitLogin}
       </Button>
     </form>
@@ -60,7 +60,7 @@ export function SignupForm({ dict }: { dict: Dictionary }) {
         </div>
       </fieldset>
       {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" variant="brass" className="w-full" disabled={pending}>
         {pending ? dict.auth.working : dict.auth.submitSignup}
       </Button>
     </form>
@@ -79,7 +79,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function BusinessTypeOption({ value, title, hint }: { value: "products" | "services"; title: string; hint: string }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2 border border-[#dedede] bg-white p-3 text-sm has-[:checked]:border-[#e10600] has-[:checked]:bg-[#fff8f7]">
+    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/12 bg-white/[0.04] p-3 text-sm text-white has-[:checked]:border-[#e10600] has-[:checked]:bg-[rgba(225,6,0,0.14)]">
       <input type="radio" name="businessType" value={value} required className="mt-1 accent-[#e10600]" />
       <span className="min-w-0">
         <span className="block font-medium">{title}</span>

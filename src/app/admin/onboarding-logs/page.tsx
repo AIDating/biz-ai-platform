@@ -21,7 +21,7 @@ async function Logs() {
     <div className="space-y-6">
       <div>
         <p className="text-sm">
-          <Link href="/admin" className="underline">
+          <Link href="/admin" className="text-[#c5cddd] underline">
             {dict.admin.title}
           </Link>
         </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ErrorLine, Field, TextControl, selectClass } from "@/components/onboarding/fields";
+import { ErrorLine, Field, TextControl, panelClass, selectClass } from "@/components/onboarding/fields";
 import type { StepProps } from "@/components/onboarding/step-props";
 import { emptyCatalogItem } from "@/lib/onboarding/defaults";
 import type { CatalogDraftItem } from "@/lib/onboarding/types";
@@ -22,7 +22,7 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
       <p className="text-sm text-muted-foreground">{premium ? copy.catalog.serviceHint : copy.catalog.productHint}</p>
       <ErrorLine code={errors.items} errors={copy.errors} />
       {items.map((item, index) => (
-        <div key={item.id} data-catalog-id={item.id} className="grid gap-3 border border-[#ececec] p-3 sm:grid-cols-2">
+        <div key={item.id} data-catalog-id={item.id} className={`grid min-w-0 gap-3 sm:grid-cols-2 ${panelClass}`}>
           <Field label={copy.catalog.name}>
             <TextControl value={item.name} maxLength={80} onChange={(event) => update(index, { name: event.target.value })} />
             <ErrorLine code={errors[`items.${index}.name`]} errors={copy.errors} />
@@ -77,7 +77,7 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
           <div className="flex items-end">
             <button
               type="button"
-              className="h-11 text-sm underline"
+              className="h-11 text-sm text-[#c5cddd] underline"
               onClick={() => commit(items.length === 1 ? [emptyCatalogItem()] : items.filter((_, itemIndex) => itemIndex !== index))}
             >
               {copy.catalog.remove}
@@ -87,7 +87,7 @@ export function CatalogStep({ data, errors, copy, dict, onPatch }: StepProps) {
       ))}
       <button
         type="button"
-        className="h-11 border border-[#dedede] px-3 text-sm"
+        className="h-11 rounded-md border border-white/16 bg-white/[0.04] px-3 text-sm text-white"
         disabled={items.length >= 30}
         onClick={() => commit([...items, emptyCatalogItem()])}
       >

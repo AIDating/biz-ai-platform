@@ -200,7 +200,297 @@ h2,
   }
 }
 
-/* Dashboard Command Center — scoped so /admin, /embed, /login, /signup stay light. */
+/* Auth + onboarding — scoped to the visible shell so /embed stays light.
+   Hidden cached shells must not restyle the document. */
+.rl-auth-shell {
+  --background: #05070d;
+  --foreground: #f4f7fb;
+  --card: rgba(10, 15, 29, 0.72);
+  --card-foreground: #f4f7fb;
+  --primary: #e10600;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f4f7fb;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #9aa8c2;
+  --accent: #e10600;
+  --accent-foreground: #ffffff;
+  --destructive: #ff8a84;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #e10600;
+  --red: #e10600;
+  --cc-navy: #0a0f1d;
+  --cc-glass: rgba(10, 15, 29, 0.72);
+  --cc-glow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 50px -28px rgba(56, 132, 255, 0.45);
+  min-height: 100vh;
+  color: var(--foreground);
+  color-scheme: dark;
+  background:
+    radial-gradient(900px 480px at 88% -8%, rgba(56, 132, 255, 0.16), transparent 58%),
+    radial-gradient(720px 420px at 8% 0%, rgba(225, 6, 0, 0.1), transparent 52%),
+    #05070d;
+}
+
+.rl-auth-shell ::selection {
+  background: rgba(225, 6, 0, 0.45);
+  color: #fff;
+}
+
+.rl-auth-shell .rl-glass {
+  background: var(--cc-glass);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--cc-glow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.rl-auth-shell .rl-locale-switch,
+.rl-admin-shell .rl-locale-switch {
+  display: flex;
+  align-items: stretch;
+  width: fit-content;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rl-auth-shell .rl-locale-switch form,
+.rl-admin-shell .rl-locale-switch form {
+  display: flex;
+}
+
+.rl-auth-shell .rl-locale-switch form + form,
+.rl-admin-shell .rl-locale-switch form + form {
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.16);
+}
+
+.rl-auth-shell .rl-locale-switch button,
+.rl-admin-shell .rl-locale-switch button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  background: transparent;
+  border: 0;
+  color: #9aa6bb;
+  padding: 0 12px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.rl-auth-shell .rl-locale-switch button.is-current,
+.rl-auth-shell .rl-locale-switch button:hover,
+.rl-admin-shell .rl-locale-switch button.is-current,
+.rl-admin-shell .rl-locale-switch button:hover {
+  color: #fff;
+}
+
+.rl-auth-shell .rl-locale-switch button.is-current,
+.rl-admin-shell .rl-locale-switch button.is-current {
+  box-shadow: inset 0 -2px 0 var(--red);
+}
+
+.rl-auth-shell .rl-locale-switch button:focus-visible,
+.rl-admin-shell .rl-locale-switch button:focus-visible {
+  outline: 2px solid #e10600;
+  outline-offset: -2px;
+}
+
+.rl-auth-shell :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #e10600;
+  outline-offset: 2px;
+}
+
+.rl-auth-shell :is(a, button, input, select, textarea, summary) {
+  scroll-margin-top: 5rem;
+}
+
+.rl-auth-shell input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+.rl-auth-shell textarea,
+.rl-auth-shell select {
+  background-color: rgba(5, 7, 13, 0.72);
+  color: var(--foreground);
+  border-color: var(--input);
+}
+
+.rl-auth-shell input::placeholder,
+.rl-auth-shell textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.rl-auth-shell select option {
+  background-color: #0a0f1d;
+  color: #f4f7fb;
+}
+
+.rl-auth-shell input[type="checkbox"],
+.rl-auth-shell input[type="radio"] {
+  accent-color: #e10600;
+}
+
+.rl-auth-shell pre {
+  background: rgba(5, 7, 13, 0.8);
+  color: var(--foreground);
+}
+
+.rl-auth-shell .bg-white,
+.rl-auth-shell .bg-card,
+.rl-auth-shell .bg-\[\#fafafa\],
+.rl-auth-shell .bg-\[\#fff8f7\] {
+  background-color: var(--cc-glass) !important;
+  color: var(--foreground);
+}
+
+.rl-auth-shell .border-\[\#ececec\],
+.rl-auth-shell .border-\[\#dedede\] {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.rl-auth-shell .text-\[\#111\],
+.rl-auth-shell .text-\[\#6d6d6d\] {
+  color: var(--muted-foreground) !important;
+}
+
+.rl-auth-shell [class~="text-[#e10600]"] {
+  color: #ff8a84 !important;
+}
+
+.rl-auth-shell a[aria-label="RedLine"] [class~="text-[#e10600]"] {
+  color: #e10600 !important;
+}
+
+@media (max-width: 420px) {
+  .rl-auth-shell .rl-locale-switch button,
+  .rl-admin-shell .rl-locale-switch button {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    padding: 0 9px;
+  }
+}
+
+/* Admin — scoped to the visible shell so /embed stays light.
+   Hidden cached shells must not restyle the document. */
+.rl-admin-shell {
+  --background: #05070d;
+  --foreground: #f4f7fb;
+  --card: rgba(10, 15, 29, 0.72);
+  --card-foreground: #f4f7fb;
+  --primary: #e10600;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f4f7fb;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #9aa8c2;
+  --accent: #e10600;
+  --accent-foreground: #ffffff;
+  --destructive: #ff8a84;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #e10600;
+  --red: #e10600;
+  --cc-navy: #0a0f1d;
+  --cc-glass: rgba(10, 15, 29, 0.72);
+  --cc-glow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 50px -28px rgba(56, 132, 255, 0.45);
+  min-height: 100vh;
+  color: var(--foreground);
+  color-scheme: dark;
+  background:
+    radial-gradient(900px 480px at 88% -8%, rgba(56, 132, 255, 0.16), transparent 58%),
+    radial-gradient(720px 420px at 8% 0%, rgba(225, 6, 0, 0.1), transparent 52%),
+    #05070d;
+}
+
+.rl-admin-shell ::selection {
+  background: rgba(225, 6, 0, 0.45);
+  color: #fff;
+}
+
+.rl-admin-shell .rl-glass {
+  background: var(--cc-glass);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--cc-glow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.rl-admin-shell .rl-kpi {
+  border-top: 2px solid #e10600;
+}
+
+.rl-admin-shell :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #e10600;
+  outline-offset: 2px;
+}
+
+/* Keep focused admin controls below the sticky header, including when it wraps. */
+.rl-admin-shell :is(a, button, input, select, textarea, summary) {
+  scroll-margin-top: calc(var(--rl-admin-header-offset, 12rem) + 0.5rem);
+}
+
+.rl-admin-shell input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+.rl-admin-shell textarea,
+.rl-admin-shell select {
+  background-color: rgba(5, 7, 13, 0.72);
+  color: var(--foreground);
+  border-color: var(--input);
+}
+
+.rl-admin-shell input::placeholder,
+.rl-admin-shell textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.rl-admin-shell select option {
+  background-color: #0a0f1d;
+  color: #f4f7fb;
+}
+
+.rl-admin-shell .bg-white,
+.rl-admin-shell .bg-card,
+.rl-admin-shell .bg-\[\#fafafa\],
+.rl-admin-shell .bg-\[\#fff8f7\] {
+  background-color: var(--cc-glass) !important;
+  color: var(--foreground);
+}
+
+.rl-admin-shell .border-\[\#ececec\],
+.rl-admin-shell .border-\[\#dedede\] {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.rl-admin-shell .text-\[\#111\],
+.rl-admin-shell .text-\[\#6d6d6d\] {
+  color: var(--muted-foreground) !important;
+}
+
+.rl-admin-shell [class~="text-[#e10600]"] {
+  color: #ff8a84 !important;
+}
+
+.rl-admin-shell a[aria-label="RedLine"] [class~="text-[#e10600]"] {
+  color: #e10600 !important;
+}
+
+.rl-admin-shell table {
+  color: var(--foreground);
+}
+
+.rl-admin-shell thead {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--muted-foreground);
+}
+
+.rl-admin-shell pre {
+  background: rgba(5, 7, 13, 0.8);
+  color: var(--foreground);
+}
+
+/* Dashboard Command Center — scoped so /embed stays light. */
 html:has(.dashboard-command-center),
 html:has(.dashboard-command-center) body {
   background: #05070d;
