@@ -4,6 +4,17 @@ import { dispatchNotificationSafe } from "@/lib/notifications/dispatch";
 
 type AppointmentLike = Pick<Appointment, "id" | "status" | "startsAt">;
 
+async function dispatchWithClaimRetry(
+  tenantId: string,
+  appointmentId: string,
+  event: "created" | "confirmed" | "cancelled",
+) {
+  const first = await dispatchNotificationSafe({ tenantId, appointmentId, event });
+  if (first.error === "claim_failed") {
+    await dispatchNotificationSafe({ tenantId, appointmentId, event });
+  }
+}
+
 function schedule(task: () => Promise<unknown>) {
   const run = () => task().catch(() => undefined);
   try {
@@ -16,9 +27,9 @@ function schedule(task: () => Promise<unknown>) {
 /** After a booking commit. Failures never surface to the caller. */
 export function onAppointmentCreated(tenantId: string, appointment: AppointmentLike | null | undefined) {
   if (!tenantId || !appointment?.id) return;
-  schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "created" }));
+  schedule(() => dispatchWithClaimRetry(tenantId, appointment.id, "created"));
   if (appointment.status === "confirmed") {
-    schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "confirmed" }));
+    schedule(() => dispatchWithClaimRetry(tenantId, appointment.id, "confirmed"));
   }
 }
 
@@ -30,10 +41,10 @@ export function onAppointmentStatusChanged(
   if (!tenantId || !appointment?.id) return;
   if (appointment.status === previousStatus) return;
   if (appointment.status === "confirmed") {
-    schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "confirmed" }));
+    schedule(() => dispatchWithClaimRetry(tenantId, appointment.id, "confirmed"));
   }
   if (appointment.status === "cancelled") {
-    schedule(() => dispatchNotificationSafe({ tenantId, appointmentId: appointment.id, event: "cancelled" }));
+    schedule(() => dispatchWithClaimRetry(tenantId, appointment.id, "cancelled"));
   }
 }
 

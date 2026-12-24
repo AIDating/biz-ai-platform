@@ -13,7 +13,7 @@ import {
   type NotificationLogWrite,
 } from "@/lib/notifications/dispatch";
 import { onAppointmentCreated } from "@/lib/notifications/hooks";
-import { anyOverlayOptedOut, matchNotificationKeyword } from "@/lib/notifications/opt-out";
+import { anyOverlayOptedOut, matchNotificationKeyword, overlayMatchesNotificationIdentity } from "@/lib/notifications/opt-out";
 import { isWithinQuietHours } from "@/lib/notifications/quiet-hours";
 import { reminderEventForStart, reminderWindow } from "@/lib/notifications/reminders";
 import { buildNotificationMessage } from "@/lib/notifications/templates";
@@ -303,6 +303,32 @@ describe("dispatch guards", () => {
     expect([first.status, second.status].sort()).toEqual(["sent", "skipped"]);
   });
 
+  it("stamps claim time from the wall clock instead of a frozen scan time", async () => {
+    let claimAt = 0;
+    const frozen = new Date("2020-01-01T00:00:00.000Z");
+    const { deps } = memoryDeps({
+      now: frozen,
+      claimLog: async (_row, now) => {
+        claimAt = now.getTime();
+        return "claimed";
+      },
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.clock", error: "" }),
+    });
+    await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "created" }, deps);
+    expect(claimAt).toBeGreaterThan(frozen.getTime());
+  });
+
+  it("returns failed instead of duplicate when the claim write keeps failing", async () => {
+    const { deps } = memoryDeps({
+      claimLog: async () => {
+        throw new Error("db_down");
+      },
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.claim", error: "" }),
+    });
+    const result = await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "created" }, deps);
+    expect(result).toMatchObject({ status: "failed", error: "claim_failed" });
+  });
+
   it("does not downgrade a sent log when a later write fails", async () => {
     const { deps, logs } = memoryDeps({
       sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.keep", error: "" }),
@@ -345,6 +371,28 @@ describe("alias opt-out", () => {
         identity,
       ),
     ).toBe(false);
+  });
+
+  it("matches every visitor alias when opting a grouped client back in", () => {
+    const identity = {
+      phone: "0733123456",
+      email: "ioana@example.com",
+      clientKey: "p:40733123456",
+      visitorIds: ["vis_1", "vis_2"],
+      aliasKeys: ["p:40733123456", "e:ioana@example.com", "v:vis_1", "v:vis_2"],
+    };
+    expect(
+      overlayMatchesNotificationIdentity(
+        { clientKey: "v:vis_2", phone: "", email: "", preferencesJson: "{\"notificationsOptOut\":true}" },
+        identity,
+      ),
+    ).toBe(true);
+    expect(
+      overlayMatchesNotificationIdentity(
+        { clientKey: "e:ioana@example.com", phone: "", email: "ioana@example.com", preferencesJson: "{\"notificationsOptOut\":true}" },
+        identity,
+      ),
+    ).toBe(true);
   });
 });
 

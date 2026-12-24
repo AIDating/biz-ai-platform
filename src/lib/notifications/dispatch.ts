@@ -247,11 +247,15 @@ async function writeSafe(deps: DispatchDeps, row: NotificationLogWrite) {
 
 async function claimSafe(deps: DispatchDeps, row: NotificationLogWrite, now: Date) {
   const claimLog = deps.claimLog ?? defaultClaimLog;
-  try {
-    return await claimLog(row, now);
-  } catch {
-    return "duplicate";
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await claimLog(row, now);
+    } catch (error) {
+      lastError = error;
+    }
   }
+  throw lastError instanceof Error ? lastError : new Error("claim_failed");
 }
 
 function sentCount(logs: ExistingNotificationLog[]): number {
@@ -439,21 +443,26 @@ async function dispatchNotificationInner(
     channel: NOTIFICATION_CLAIM_CHANNEL,
     cycle,
   });
-  const claimed = await claimSafe(
-    deps,
-    {
-      tenantId: input.tenantId,
-      appointmentId: appointment.id,
-      clientKey,
-      event: input.event,
-      channel: NOTIFICATION_CLAIM_CHANNEL,
-      recipient: phone,
-      status: "pending",
-      dedupeKey: claimKey,
-      scheduledFor: input.scheduledFor ?? null,
-    },
-    now,
-  );
+  let claimed: "claimed" | "duplicate";
+  try {
+    claimed = await claimSafe(
+      deps,
+      {
+        tenantId: input.tenantId,
+        appointmentId: appointment.id,
+        clientKey,
+        event: input.event,
+        channel: NOTIFICATION_CLAIM_CHANNEL,
+        recipient: phone,
+        status: "pending",
+        dedupeKey: claimKey,
+        scheduledFor: input.scheduledFor ?? null,
+      },
+      new Date(),
+    );
+  } catch {
+    return { status: "failed", channel: "none", error: "claim_failed" };
+  }
   if (claimed !== "claimed") {
     return { status: "skipped", channel: "none", error: "duplicate" };
   }

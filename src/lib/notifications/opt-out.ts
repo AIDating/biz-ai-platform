@@ -21,7 +21,11 @@ const OPT_IN_KEYWORDS = new Set(["start", "abonare"]);
 
 export type OptOutCommand = "opt_out" | "opt_in";
 
-export type ClientOptOutIdentity = ClientIdentityInput & { clientKey?: string | null };
+export type ClientOptOutIdentity = ClientIdentityInput & {
+  clientKey?: string | null;
+  visitorIds?: readonly string[] | null;
+  aliasKeys?: readonly string[] | null;
+};
 
 type OverlayIdentity = {
   clientKey: string;
@@ -38,8 +42,19 @@ export function matchNotificationKeyword(text: string): OptOutCommand | null {
   return null;
 }
 
+function identityTokenSet(identity: ClientOptOutIdentity): Set<string> {
+  const tokens = new Set(identityTokens(identity));
+  for (const visitorId of identity.visitorIds ?? []) {
+    for (const token of identityTokens({ visitorId })) tokens.add(token);
+  }
+  for (const aliasKey of identity.aliasKeys ?? []) {
+    for (const token of identityTokens({ clientKey: aliasKey })) tokens.add(token);
+  }
+  return tokens;
+}
+
 export function overlayMatchesNotificationIdentity(overlay: OverlayIdentity, identity: ClientOptOutIdentity): boolean {
-  const incoming = new Set(identityTokens(identity));
+  const incoming = identityTokenSet(identity);
   if (incoming.size === 0) return false;
   const parsed = parseClientKey(overlay.clientKey);
   const stored = identityTokens({
@@ -65,19 +80,29 @@ async function loadTenantOverlays(tenantId: string): Promise<OverlayIdentity[]> 
 }
 
 async function resolveIdentity(tenantId: string, input: ClientOptOutIdentity): Promise<ClientOptOutIdentity> {
-  const identity: ClientOptOutIdentity = { ...input };
-  const needsDirectory = Boolean(input.clientKey) && !input.phone && !input.email && !input.visitorId;
-  if (needsDirectory && input.clientKey) {
-    const directory = await loadClientDirectory(tenantId);
-    const grouped = findGroupedClient(directory, input.clientKey);
-    if (grouped) {
-      identity.phone = identity.phone || grouped.phone;
-      identity.email = identity.email || grouped.email;
-      identity.visitorId = identity.visitorId || grouped.visitorIds[0] || null;
-      identity.clientKey = grouped.clientKey;
-    }
-  }
-  return identity;
+  const identity: ClientOptOutIdentity = {
+    ...input,
+    visitorIds: [...new Set([...(input.visitorIds ?? []), String(input.visitorId ?? "").trim()].filter(Boolean))],
+  };
+  const lookupKey =
+    input.clientKey ||
+    deriveClientKey({ phone: input.phone, email: input.email, visitorId: input.visitorId }) ||
+    "";
+  if (!lookupKey) return identity;
+
+  const directory = await loadClientDirectory(tenantId);
+  const grouped = findGroupedClient(directory, lookupKey);
+  if (!grouped) return identity;
+
+  return {
+    ...identity,
+    phone: identity.phone || grouped.phone,
+    email: identity.email || grouped.email,
+    clientKey: grouped.clientKey,
+    aliasKeys: grouped.aliasKeys,
+    visitorIds: [...new Set([...(identity.visitorIds ?? []), ...grouped.visitorIds])],
+    visitorId: identity.visitorId || grouped.visitorIds[0] || null,
+  };
 }
 
 export async function findClientOptOut(tenantId: string, input: ClientOptOutIdentity): Promise<boolean> {
