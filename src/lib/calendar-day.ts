@@ -9,6 +9,7 @@ import {
 import { formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
 import { openingEndMin } from "@/lib/stay";
+import { annotateAppointmentsWithBlock } from "@/lib/clients";
 import { tenantDb } from "@/lib/tenant-db";
 import {
   addZonedDays,
@@ -277,11 +278,12 @@ export async function loadDayCalendar(
   const day = startOfZonedDay(requested ?? new Date(), timezone);
   const date = dayKey(day, timezone);
   const dayEnd = addZonedDays(day, 1, timezone);
-  const allAppointments = await db.appointment.findMany({
+  const loadedAppointments = await db.appointment.findMany({
     where: busyWindowOverlapWhere(day, dayEnd),
     include: { worker: true },
     orderBy: { startsAt: "asc" },
   });
+  const allAppointments = await annotateAppointmentsWithBlock(tenantId, loadedAppointments);
   const workerRows = await db.worker.findMany({ orderBy: { position: "asc" } });
   const workers = workerRows.map((worker) => ({
     id: worker.id,

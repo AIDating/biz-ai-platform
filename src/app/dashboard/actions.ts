@@ -25,6 +25,7 @@ import {
   readStayRequest,
   stayDayCount,
 } from "@/lib/stay";
+import { saveClientOverlay } from "@/lib/clients";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -124,6 +125,40 @@ export async function setAgentEnabledAction(formData: FormData) {
   await db.agentProfile.updateMany({ where: {}, data: { enabled } });
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/agent");
+}
+
+export async function saveClientCardAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const clientKey = String(formData.get("clientKey") ?? "");
+  const saved = await saveClientOverlay(user.tenantId, clientKey, {
+    staffNotes: String(formData.get("staffNotes") ?? ""),
+    preferences: {
+      preferredWorker: String(formData.get("preferredWorker") ?? ""),
+      preferredTime: String(formData.get("preferredTime") ?? ""),
+      notes: String(formData.get("preferenceNotes") ?? ""),
+    },
+  });
+  if (!saved) return { ok: false, error: dict.customers.missing };
+  revalidatePath("/dashboard/clienti");
+  revalidatePath(`/dashboard/clienti/${encodeURIComponent(saved.clientKey)}`);
+  return { ok: true, error: "" };
+}
+
+export async function setClientBlockedAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const clientKey = String(formData.get("clientKey") ?? "");
+  const isBlocked = formData.get("isBlocked") === "1";
+  const saved = await saveClientOverlay(user.tenantId, clientKey, {
+    isBlocked,
+    blockedReason: String(formData.get("blockedReason") ?? ""),
+  });
+  if (!saved) return { ok: false, error: dict.customers.missing };
+  revalidatePath("/dashboard/clienti");
+  revalidatePath(`/dashboard/clienti/${encodeURIComponent(saved.clientKey)}`);
+  revalidatePath("/dashboard/programari");
+  return { ok: true, error: "" };
 }
 
 export async function setLeadStatusAction(formData: FormData) {

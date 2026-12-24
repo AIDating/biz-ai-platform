@@ -124,7 +124,15 @@ function TodayRow({ item, dict }: { item: TodayBoardItem; dict: Dictionary }) {
           <div className="mt-1 flex flex-wrap items-center gap-1">
             <StatusPill status={item.status} label={dict.status[item.status]} />
             <PaymentPill paid={item.paymentStatus === "paid"} label={dict.paymentStatus[item.paymentStatus]} />
+            {item.clientBlocked ? (
+              <span className="rounded bg-[#e10600] px-1.5 py-0.5 text-[10px] font-medium text-white">
+                {dict.appointments.blockedBadge}
+              </span>
+            ) : null}
           </div>
+          {item.clientBlocked ? (
+            <p className="mt-1 text-xs text-[#ffb4b0]">{dict.appointments.blockedBanner}</p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {nextStatus ? <StatusAction id={item.id} status={nextStatus} label={actionLabel(nextStatus, dict)} dict={dict} /> : null}
