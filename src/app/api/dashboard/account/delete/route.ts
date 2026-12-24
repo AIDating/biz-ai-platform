@@ -20,11 +20,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const limited = rateLimit(`account-delete:${user.id}:${clientIp(request)}`, 8, 60_000);
-  if (!limited.ok) {
+  const ip = clientIp(request);
+  const userLimited = rateLimit(`account-delete:${user.id}`, 8, 60_000);
+  const ipLimited = rateLimit(`account-delete:${user.id}:${ip}`, 8, 60_000);
+  if (!userLimited.ok || !ipLimited.ok) {
+    const retryAfterSec = Math.max(userLimited.retryAfterSec, ipLimited.retryAfterSec);
     return NextResponse.json(
       { error: "rate_limited" },
-      { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
     );
   }
 

@@ -244,7 +244,7 @@ async function cancelStripeSubscriptionsForTenant(input: {
   // Direct list avoids Stripe Search indexing lag for recently created subscriptions.
   const listed = await listStripeSubscriptions(input);
   for (const subscription of listed) {
-    if (shouldCancelSubscription(subscription, input.tenantId, customerIds)) {
+    if (shouldCancelSubscription(subscription, input.tenantId, customerIds, input.ownerEmail)) {
       subscriptionIds.add(subscription.id!);
     }
   }
@@ -265,11 +265,27 @@ async function findStripeCustomers(input: {
 }): Promise<Array<{ id: string; metadata?: Record<string, string> }>> {
   const found = new Map<string, { id: string; metadata?: Record<string, string> }>();
   const email = normalizeAccountEmail(input.ownerEmail);
-  if (email) {
-    const listed = await stripeList<StripeCustomer>(input, `/customers?email=${encodeURIComponent(email)}&limit=100`);
+  const emailFilters = new Set([email, input.ownerEmail.trim()].filter(Boolean));
+  for (const emailFilter of emailFilters) {
+    const listed = await stripeList<StripeCustomer>(
+      input,
+      `/customers?email=${encodeURIComponent(emailFilter)}&limit=100`,
+    );
     for (const customer of listed) {
       if (!customer.id) continue;
       if (belongsToOtherTenant(customer.metadata, input.tenantId)) continue;
+      found.set(customer.id, { id: customer.id, metadata: customer.metadata });
+    }
+  }
+
+  if (email) {
+    // Search is case-insensitive, unlike the list email filter.
+    const emailQuery = `email:'${escapeStripeSearch(email)}'`;
+    const emailed = await stripeSearch<StripeCustomer>(input, "customers", emailQuery);
+    for (const customer of emailed) {
+      if (!customer.id) continue;
+      if (belongsToOtherTenant(customer.metadata, input.tenantId)) continue;
+      if (customer.email && normalizeAccountEmail(customer.email) !== email) continue;
       found.set(customer.id, { id: customer.id, metadata: customer.metadata });
     }
   }
@@ -309,6 +325,7 @@ function shouldCancelSubscription(
   subscription: StripeSubscription,
   tenantId: string,
   tenantCustomerIds: Set<string>,
+  ownerEmail: string,
 ): boolean {
   if (!subscription.id || !isBillableStripeStatus(subscription.status)) return false;
   if (belongsToOtherTenant(subscription.metadata, tenantId)) return false;
@@ -318,6 +335,9 @@ function shouldCancelSubscription(
 
   if (subscription.metadata?.tenantId === tenantId) return true;
   if (customer?.metadata?.tenantId === tenantId) return true;
+  if (customer?.email && normalizeAccountEmail(customer.email) === normalizeAccountEmail(ownerEmail)) {
+    return true;
+  }
   const customerId = customer?.id ?? (typeof subscription.customer === "string" ? subscription.customer : "");
   return Boolean(customerId && tenantCustomerIds.has(customerId));
 }

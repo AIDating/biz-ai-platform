@@ -530,6 +530,44 @@ describe("subscription cancellation providers", () => {
     ).resolves.toEqual({ ok: false, code: "billing_cancel_failed", provider: "stripe" });
   });
 
+  it("cancels a mixed-case Stripe customer email when the list filter misses it", async () => {
+    const cancelled: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/customers?email=")) {
+        return Response.json({ data: [], has_more: false });
+      }
+      if (url.includes("/customers/search")) {
+        return Response.json({ data: [], has_more: false });
+      }
+      if (url.includes("/subscriptions?status=all")) {
+        return Response.json({
+          data: [
+            {
+              id: "sub_mixed",
+              status: "active",
+              customer: { id: "cus_mixed", email: "Owner@Example.Test" },
+            },
+          ],
+          has_more: false,
+        });
+      }
+      if (method === "DELETE" && url.includes("/subscriptions/sub_mixed")) {
+        cancelled.push("sub_mixed");
+        return Response.json({ status: "canceled" });
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+    const provider = createStripeCancellationProvider({ secretKey: "sk_test_123", fetchImpl });
+    const result = await cancelTenantBillingBeforeDelete(
+      { tenantId: "tenant_1", ownerEmail: "owner@example.test" },
+      provider,
+    );
+    expect(result.ok).toBe(true);
+    expect(cancelled).toEqual(["sub_mixed"]);
+  });
+
   it("finds a newly created subscription from the direct list when search is empty", async () => {
     const cancelled: string[] = [];
     const fetchImpl: typeof fetch = async (input, init) => {

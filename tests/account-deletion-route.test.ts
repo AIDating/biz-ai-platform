@@ -185,6 +185,45 @@ describe("POST /api/dashboard/account/delete", () => {
     expect(await basePrisma.tenant.findUnique({ where: { id: tenant.id } })).not.toBeNull();
   });
 
+  it("keeps the deletion rate limit even when the forwarded IP changes", async () => {
+    const { user, tenant } = await createOwner();
+    getCurrentUser.mockResolvedValue({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: "owner",
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      publicKey: tenant.publicKey,
+    });
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const response = await POST(
+        new Request("http://local/api/dashboard/account/delete", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": `203.0.113.${attempt + 1}`,
+          },
+          body: JSON.stringify({ password: "wrong-password", confirm: true }),
+        }),
+      );
+      expect(response.status).toBe(403);
+    }
+    const limited = await POST(
+      new Request("http://local/api/dashboard/account/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "203.0.113.99",
+        },
+        body: JSON.stringify({ password: "wrong-password", confirm: true }),
+      }),
+    );
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: "rate_limited" });
+    expect(await basePrisma.tenant.findUnique({ where: { id: tenant.id } })).not.toBeNull();
+  });
+
   it("deletes the tenant, clears the session, and returns ok", async () => {
     const { user, tenant } = await createOwner();
     getCurrentUser.mockResolvedValue({
