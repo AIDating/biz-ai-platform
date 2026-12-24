@@ -26,7 +26,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       <AdminHeaderOffset />
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#05070d]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-3 sm:shrink-0">
             <div className="min-w-0">
               <RedLineSwooshLogo href="/admin" className="text-[1.2rem] sm:text-[1.45rem]" />
               <p className="mt-2 text-[11px] font-medium tracking-[0.18em] text-[#e10600] uppercase">
@@ -37,14 +37,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
               <LocaleSwitch locale={locale} label={dict.localeLabel} prominent />
             </div>
           </div>
-          <div className="flex min-w-0 items-center gap-3 sm:justify-end sm:gap-4">
-            <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground sm:flex-none">
+          <div className="flex min-w-0 flex-1 items-center gap-3 sm:justify-end sm:gap-4">
+            <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
               {dict.admin.signedIn} <span className="text-foreground">{user.email}</span>
             </p>
-            <div className="hidden sm:block">
+            <div className="hidden shrink-0 sm:block">
               <LocaleSwitch locale={locale} label={dict.localeLabel} prominent />
             </div>
-            <form action={logoutAction}>
+            <form action={logoutAction} className="shrink-0">
               <Button type="submit" variant="outline" size="sm">
                 {dict.nav.logout}
               </Button>
