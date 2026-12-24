@@ -1573,6 +1573,9 @@ export const en: Dictionary = {
     dangerBillingFailed:
       "Billing could not be cancelled, so the account was kept. You have not been deleted and billing was not left running on a closed account.",
     dangerFailed: "The account could not be deleted. Try again.",
+    dangerRateLimited: "Too many deletion attempts. Wait a minute and try again.",
+    dangerDemoProtected:
+      "This public demo account cannot be deleted. Shared demo businesses stay available for everyone.",
   },
   supportHub: {
     kicker: "Account",

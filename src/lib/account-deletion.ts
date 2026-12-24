@@ -4,6 +4,14 @@ import { basePrisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
 
 export const ACCOUNT_DELETE_CONFIRM = true;
+export const MAX_ACCOUNT_DELETE_PASSWORD_LENGTH = 200;
+
+/** Public demo owners published on /login. Normalized with trim + lowercase + NFC. */
+export const PROTECTED_DEMO_ACCOUNT_EMAILS = [
+  "iris@salon-iris.ro",
+  "radu@service-radu.ro",
+  "clinica@dentară-exemplu.ro",
+] as const;
 
 export type AccountDeletionActor = {
   id: string;
@@ -15,6 +23,7 @@ export type AccountDeletionActor = {
 export type AccountDeletionErrorCode =
   | "unauthorized"
   | "forbidden"
+  | "demo_account_protected"
   | "invalid"
   | "invalid_password"
   | "billing_cancel_failed"
@@ -59,21 +68,31 @@ const BILLABLE_STRIPE_STATUSES = new Set([
   "paused",
   "incomplete",
 ]);
+const PROTECTED_DEMO_EMAIL_SET = new Set(PROTECTED_DEMO_ACCOUNT_EMAILS.map((email) => normalizeAccountEmail(email)));
 
 type StripeList<T> = { data?: T[]; has_more?: boolean };
 type StripeCustomer = { id?: string; email?: string | null; metadata?: Record<string, string> };
 type StripeSubscription = {
   id?: string;
   status?: string;
-  customer?: string | { id?: string };
+  customer?: string | StripeCustomer;
   metadata?: Record<string, string>;
 };
+
+export function normalizeAccountEmail(email: string): string {
+  return email.trim().toLowerCase().normalize("NFC");
+}
+
+export function isProtectedDemoAccount(email: string): boolean {
+  return PROTECTED_DEMO_EMAIL_SET.has(normalizeAccountEmail(email));
+}
 
 export function canSelfDeleteAccount(user: AccountDeletionActor | null): user is AccountDeletionActor {
   if (!user) return false;
   if (!user.tenantId.trim()) return false;
   if (user.role !== "owner") return false;
   if (isPlatformAdmin(user)) return false;
+  if (isProtectedDemoAccount(user.email)) return false;
   return true;
 }
 
@@ -138,7 +157,7 @@ export async function cancelTenantBillingBeforeDelete(
   try {
     return await provider.cancelTenantBilling({
       tenantId: input.tenantId.trim(),
-      ownerEmail: input.ownerEmail.trim().toLowerCase(),
+      ownerEmail: normalizeAccountEmail(input.ownerEmail),
     });
   } catch {
     return { ok: false, code: "billing_cancel_failed", provider: "internal" };
@@ -151,7 +170,9 @@ export async function deleteOwnerAccount(input: DeleteOwnerAccountInput): Promis
   if (!input.userId.trim() || !tenantId) return { ok: false, code: "forbidden" };
   if (input.confirm !== ACCOUNT_DELETE_CONFIRM) return { ok: false, code: "invalid" };
   if (typeof password !== "string" || password.length === 0) return { ok: false, code: "invalid" };
+  if (password.length > MAX_ACCOUNT_DELETE_PASSWORD_LENGTH) return { ok: false, code: "invalid" };
 
+  // Verify identity and password before any Stripe call or deletion transaction.
   const preview = await loadOwnerForDeletion(input.userId, tenantId, password);
   if (!preview.ok) return preview;
 
@@ -162,45 +183,21 @@ export async function deleteOwnerAccount(input: DeleteOwnerAccountInput): Promis
   if (!billing.ok) return { ok: false, code: "billing_cancel_failed" };
 
   try {
-    await basePrisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
-        where: { id: input.userId },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          tenantId: true,
-          passwordHash: true,
-        },
-      });
-      if (!user || user.tenantId !== tenantId) {
-        throw new AccountDeletionAbort("forbidden");
-      }
-      if (!canSelfDeleteAccount({ id: user.id, email: user.email, role: user.role, tenantId: user.tenantId ?? "" })) {
-        throw new AccountDeletionAbort("forbidden");
-      }
-      const matches = await verifyPassword(password, user.passwordHash);
-      if (!matches) throw new AccountDeletionAbort("invalid_password");
-
-      await tx.tenant.update({
-        where: { id: tenantId },
-        data: { subscriptionStatus: "suspended", monthlyPricePence: 0 },
-      });
-      await tx.tenant.delete({ where: { id: tenantId } });
-    });
-  } catch (error) {
-    if (error instanceof AccountDeletionAbort) return { ok: false, code: error.code };
+    await basePrisma.$transaction(
+      async (tx) => {
+        await tx.tenant.update({
+          where: { id: tenantId },
+          data: { subscriptionStatus: "suspended", monthlyPricePence: 0 },
+        });
+        await tx.tenant.delete({ where: { id: tenantId } });
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    );
+  } catch {
     return { ok: false, code: "delete_failed" };
   }
 
   return { ok: true };
-}
-
-class AccountDeletionAbort extends Error {
-  constructor(readonly code: AccountDeletionErrorCode) {
-    super(code);
-    this.name = "AccountDeletionAbort";
-  }
 }
 
 async function loadOwnerForDeletion(
@@ -214,6 +211,7 @@ async function loadOwnerForDeletion(
   });
   if (!user) return { ok: false, code: "forbidden" };
   if (user.tenantId !== tenantId) return { ok: false, code: "forbidden" };
+  if (isProtectedDemoAccount(user.email)) return { ok: false, code: "demo_account_protected" };
   if (!canSelfDeleteAccount({ id: user.id, email: user.email, role: user.role, tenantId: user.tenantId ?? "" })) {
     return { ok: false, code: "forbidden" };
   }
@@ -229,21 +227,25 @@ async function cancelStripeSubscriptionsForTenant(input: {
   ownerEmail: string;
 }): Promise<string[]> {
   const customers = await findStripeCustomers(input);
+  const customerIds = new Set(customers.map((customer) => customer.id));
   const subscriptionIds = new Set<string>();
 
   for (const customer of customers) {
     const listed = await listStripeSubscriptionsForCustomer(input, customer.id);
     for (const subscription of listed) {
-      if (subscription.id && isBillableStripeStatus(subscription.status)) {
-        subscriptionIds.add(subscription.id);
-      }
+      if (!subscription.id || !isBillableStripeStatus(subscription.status)) continue;
+      if (belongsToOtherTenant(subscription.metadata, input.tenantId)) continue;
+      const expanded = subscriptionCustomer(subscription);
+      if (expanded && belongsToOtherTenant(expanded.metadata, input.tenantId)) continue;
+      subscriptionIds.add(subscription.id);
     }
   }
 
-  const searched = await searchStripeSubscriptionsByTenant(input);
-  for (const subscription of searched) {
-    if (subscription.id && isBillableStripeStatus(subscription.status)) {
-      subscriptionIds.add(subscription.id);
+  // Direct list avoids Stripe Search indexing lag for recently created subscriptions.
+  const listed = await listStripeSubscriptions(input);
+  for (const subscription of listed) {
+    if (shouldCancelSubscription(subscription, input.tenantId, customerIds)) {
+      subscriptionIds.add(subscription.id!);
     }
   }
 
@@ -260,25 +262,24 @@ async function findStripeCustomers(input: {
   fetchImpl: typeof fetch;
   tenantId: string;
   ownerEmail: string;
-}): Promise<Array<{ id: string }>> {
-  const found = new Map<string, { id: string }>();
-  const email = input.ownerEmail.trim().toLowerCase();
+}): Promise<Array<{ id: string; metadata?: Record<string, string> }>> {
+  const found = new Map<string, { id: string; metadata?: Record<string, string> }>();
+  const email = normalizeAccountEmail(input.ownerEmail);
   if (email) {
     const listed = await stripeList<StripeCustomer>(input, `/customers?email=${encodeURIComponent(email)}&limit=100`);
     for (const customer of listed) {
-      if (customer.id) found.set(customer.id, { id: customer.id });
+      if (!customer.id) continue;
+      if (belongsToOtherTenant(customer.metadata, input.tenantId)) continue;
+      found.set(customer.id, { id: customer.id, metadata: customer.metadata });
     }
   }
 
   const tenantQuery = `metadata['tenantId']:'${escapeStripeSearch(input.tenantId)}'`;
-  try {
-    const searched = await stripeSearch<StripeCustomer>(input, "customers", tenantQuery);
-    for (const customer of searched) {
-      if (customer.id) found.set(customer.id, { id: customer.id });
-    }
-  } catch (error) {
-    // Search is optional when the account has no Search API; email listing still ran.
-    if (!(error instanceof StripeSearchUnavailable)) throw error;
+  const searched = await stripeSearch<StripeCustomer>(input, "customers", tenantQuery);
+  for (const customer of searched) {
+    if (!customer.id) continue;
+    if (belongsToOtherTenant(customer.metadata, input.tenantId)) continue;
+    found.set(customer.id, { id: customer.id, metadata: customer.metadata });
   }
 
   return [...found.values()];
@@ -290,22 +291,46 @@ async function listStripeSubscriptionsForCustomer(
 ): Promise<StripeSubscription[]> {
   return stripeList<StripeSubscription>(
     input,
-    `/subscriptions?customer=${encodeURIComponent(customerId)}&status=all&limit=100`,
+    `/subscriptions?customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=${encodeURIComponent("data.customer")}`,
   );
 }
 
-async function searchStripeSubscriptionsByTenant(input: {
+async function listStripeSubscriptions(input: {
   secretKey: string;
   fetchImpl: typeof fetch;
-  tenantId: string;
 }): Promise<StripeSubscription[]> {
-  const query = `metadata['tenantId']:'${escapeStripeSearch(input.tenantId)}'`;
-  try {
-    return await stripeSearch<StripeSubscription>(input, "subscriptions", query);
-  } catch (error) {
-    if (error instanceof StripeSearchUnavailable) return [];
-    throw error;
-  }
+  return stripeList<StripeSubscription>(
+    input,
+    `/subscriptions?status=all&limit=100&expand[]=${encodeURIComponent("data.customer")}`,
+  );
+}
+
+function shouldCancelSubscription(
+  subscription: StripeSubscription,
+  tenantId: string,
+  tenantCustomerIds: Set<string>,
+): boolean {
+  if (!subscription.id || !isBillableStripeStatus(subscription.status)) return false;
+  if (belongsToOtherTenant(subscription.metadata, tenantId)) return false;
+
+  const customer = subscriptionCustomer(subscription);
+  if (customer && belongsToOtherTenant(customer.metadata, tenantId)) return false;
+
+  if (subscription.metadata?.tenantId === tenantId) return true;
+  if (customer?.metadata?.tenantId === tenantId) return true;
+  const customerId = customer?.id ?? (typeof subscription.customer === "string" ? subscription.customer : "");
+  return Boolean(customerId && tenantCustomerIds.has(customerId));
+}
+
+function subscriptionCustomer(subscription: StripeSubscription): StripeCustomer | null {
+  if (!subscription.customer) return null;
+  if (typeof subscription.customer === "string") return { id: subscription.customer };
+  return subscription.customer;
+}
+
+function belongsToOtherTenant(metadata: Record<string, string> | undefined, tenantId: string): boolean {
+  const tagged = metadata?.tenantId?.trim() ?? "";
+  return tagged.length > 0 && tagged !== tenantId;
 }
 
 async function cancelStripeSubscription(
@@ -329,7 +354,7 @@ async function stripeList<T>(
 ): Promise<T[]> {
   const rows: T[] = [];
   let startingAfter = "";
-  for (let page = 0; page < 20; page += 1) {
+  for (let page = 0; page < 50; page += 1) {
     const suffix = startingAfter ? `&starting_after=${encodeURIComponent(startingAfter)}` : "";
     const response = await stripeRequest(input, "GET", `${path}${suffix}`);
     if (!response.ok) throw new Error("stripe_list_failed");
@@ -349,17 +374,23 @@ async function stripeSearch<T>(
   resource: "customers" | "subscriptions",
   query: string,
 ): Promise<T[]> {
-  const response = await stripeRequest(
-    input,
-    "GET",
-    `/${resource}/search?query=${encodeURIComponent(query)}&limit=100`,
-  );
-  if (response.status === 400 || response.status === 404) {
-    throw new StripeSearchUnavailable();
+  const rows: T[] = [];
+  let page = "";
+  for (let index = 0; index < 50; index += 1) {
+    const pageSuffix = page ? `&page=${encodeURIComponent(page)}` : "";
+    const response = await stripeRequest(
+      input,
+      "GET",
+      `/${resource}/search?query=${encodeURIComponent(query)}&limit=100${pageSuffix}`,
+    );
+    if (!response.ok) throw new Error("stripe_search_failed");
+    const body = (await response.json()) as StripeList<T> & { next_page?: string | null };
+    const data = Array.isArray(body.data) ? body.data : [];
+    rows.push(...data);
+    if (!body.has_more || !body.next_page) break;
+    page = body.next_page;
   }
-  if (!response.ok) throw new Error("stripe_search_failed");
-  const body = (await response.json()) as StripeList<T>;
-  return Array.isArray(body.data) ? body.data : [];
+  return rows;
 }
 
 async function stripeRequest(
@@ -381,11 +412,4 @@ function isBillableStripeStatus(status: string | undefined): boolean {
 
 function escapeStripeSearch(value: string): string {
   return value.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
-}
-
-class StripeSearchUnavailable extends Error {
-  constructor() {
-    super("stripe_search_unavailable");
-    this.name = "StripeSearchUnavailable";
-  }
 }

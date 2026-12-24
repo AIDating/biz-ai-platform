@@ -1573,6 +1573,9 @@ export const ro = {
     dangerBillingFailed:
       "Facturarea nu a putut fi anulată, așa că am păstrat contul. Contul nu a fost șters și facturarea nu a rămas activă pe un cont închis.",
     dangerFailed: "Contul nu a putut fi șters. Încercați din nou.",
+    dangerRateLimited: "Prea multe încercări de ștergere. Așteptați un minut și încercați din nou.",
+    dangerDemoProtected:
+      "Acest cont demo public nu poate fi șters. Afacerile demo partajate rămân disponibile pentru toată lumea.",
   },
   supportHub: {
     kicker: "Cont",

@@ -131,6 +131,60 @@ describe("POST /api/dashboard/account/delete", () => {
     expect(destroySession).not.toHaveBeenCalled();
   });
 
+  it("rejects a public demo owner", async () => {
+    getCurrentUser.mockResolvedValue({
+      id: "demo",
+      email: "iris@salon-iris.ro",
+      name: "Ioana Ionescu",
+      role: "owner",
+      tenantId: "tenant_demo",
+      tenantName: "Salon Iris",
+      publicKey: "pk_demo",
+    });
+    const response = await POST(deleteRequest({ password: PASSWORD, confirm: true }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "demo_account_protected" });
+    expect(destroySession).not.toHaveBeenCalled();
+  });
+
+  it("rejects passwords longer than 200 characters", async () => {
+    const { user, tenant } = await createOwner();
+    getCurrentUser.mockResolvedValue({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: "owner",
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      publicKey: tenant.publicKey,
+    });
+    const response = await POST(deleteRequest({ password: "x".repeat(201), confirm: true }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid" });
+    expect(await basePrisma.tenant.findUnique({ where: { id: tenant.id } })).not.toBeNull();
+  });
+
+  it("rate-limits deletion attempts before checking the password", async () => {
+    const { user, tenant } = await createOwner();
+    getCurrentUser.mockResolvedValue({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: "owner",
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      publicKey: tenant.publicKey,
+    });
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const response = await POST(deleteRequest({ password: "wrong-password", confirm: true }));
+      expect(response.status).toBe(403);
+    }
+    const limited = await POST(deleteRequest({ password: "wrong-password", confirm: true }));
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: "rate_limited" });
+    expect(await basePrisma.tenant.findUnique({ where: { id: tenant.id } })).not.toBeNull();
+  });
+
   it("deletes the tenant, clears the session, and returns ok", async () => {
     const { user, tenant } = await createOwner();
     getCurrentUser.mockResolvedValue({

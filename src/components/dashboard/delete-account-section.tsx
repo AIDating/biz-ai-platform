@@ -20,6 +20,8 @@ export type DeleteAccountCopy = {
   invalidPassword: string;
   billingFailed: string;
   failed: string;
+  rateLimited: string;
+  demoProtected: string;
 };
 
 export function DeleteAccountSection({ copy }: { copy: DeleteAccountCopy }) {
@@ -56,6 +58,8 @@ export function DeleteAccountSection({ copy }: { copy: DeleteAccountCopy }) {
       }
       if (payload?.error === "invalid_password") setError(copy.invalidPassword);
       else if (payload?.error === "billing_cancel_failed") setError(copy.billingFailed);
+      else if (payload?.error === "rate_limited") setError(copy.rateLimited);
+      else if (payload?.error === "demo_account_protected") setError(copy.demoProtected);
       else setError(copy.failed);
     } catch {
       setError(copy.failed);
@@ -89,6 +93,7 @@ export function DeleteAccountSection({ copy }: { copy: DeleteAccountCopy }) {
               name="password"
               type="password"
               autoComplete="current-password"
+              maxLength={200}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required

@@ -9,6 +9,8 @@ import {
   createStripeCancellationProvider,
   deleteOwnerAccount,
   internalBillingCancellationProvider,
+  isProtectedDemoAccount,
+  MAX_ACCOUNT_DELETE_PASSWORD_LENGTH,
   type SubscriptionCancellationProvider,
 } from "@/lib/account-deletion";
 import { basePrisma } from "@/lib/db";
@@ -190,6 +192,20 @@ describe("account deletion authorization", () => {
       canSelfDeleteAccount({ id: "u4", email: "owner@example.test", role: "owner", tenantId: "" }),
     ).toBe(false);
   });
+
+  it("protects the public seeded demo owners after NFC email normalization", () => {
+    expect(isProtectedDemoAccount("  IRIS@salon-iris.ro ")).toBe(true);
+    expect(isProtectedDemoAccount("radu@service-radu.ro")).toBe(true);
+    expect(isProtectedDemoAccount("clinica@dentara\u0306-exemplu.ro")).toBe(true);
+    expect(
+      canSelfDeleteAccount({
+        id: "demo",
+        email: "clinica@dentară-exemplu.ro",
+        role: "owner",
+        tenantId: "t-demo",
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("account deletion service", () => {
@@ -206,6 +222,24 @@ describe("account deletion service", () => {
     expect(result).toEqual({ ok: false, code: "invalid_password" });
     expect(cancel).not.toHaveBeenCalled();
     expect(await basePrisma.tenant.findUnique({ where: { id: tenant.id } })).not.toBeNull();
+    expect(await basePrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
+  });
+
+  it("verifies the password before opening the deletion transaction", async () => {
+    const { tenant, user } = await createOwnerAccount("TxGuard");
+    const cancel = vi.fn(internalBillingCancellationProvider.cancelTenantBilling);
+    const result = await deleteOwnerAccount({
+      userId: user.id,
+      tenantId: tenant.id,
+      password: "not-the-password",
+      confirm: true,
+      cancellationProvider: { cancelTenantBilling: cancel },
+    });
+    expect(result).toEqual({ ok: false, code: "invalid_password" });
+    expect(cancel).not.toHaveBeenCalled();
+    const kept = await basePrisma.tenant.findUnique({ where: { id: tenant.id } });
+    expect(kept?.subscriptionStatus).toBe("active");
+    expect(kept?.monthlyPricePence).toBe(9900);
     expect(await basePrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
   });
 
@@ -295,6 +329,44 @@ describe("account deletion service", () => {
     expect(await basePrisma.tenant.findUnique({ where: { id: admin.tenant.id } })).not.toBeNull();
     expect(await basePrisma.tenant.findUnique({ where: { id: worker.tenant.id } })).not.toBeNull();
   });
+
+  it("refuses public demo owners and leaves the tenant intact", async () => {
+    const existing = await basePrisma.user.findUnique({ where: { email: "iris@salon-iris.ro" } });
+    const created = existing?.tenantId
+      ? null
+      : await createOwnerAccount("DemoIris", { email: "iris@salon-iris.ro" });
+    const userId = existing?.id ?? created!.user.id;
+    const tenantId = existing?.tenantId ?? created!.tenant.id;
+    const cancel = vi.fn(internalBillingCancellationProvider.cancelTenantBilling);
+    await expect(
+      deleteOwnerAccount({
+        userId,
+        tenantId,
+        password: PASSWORD,
+        confirm: true,
+        cancellationProvider: { cancelTenantBilling: cancel },
+      }),
+    ).resolves.toEqual({ ok: false, code: "demo_account_protected" });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await basePrisma.tenant.findUnique({ where: { id: tenantId } })).not.toBeNull();
+    if (created) await basePrisma.tenant.delete({ where: { id: created.tenant.id } });
+  });
+
+  it("rejects passwords longer than 200 characters before hashing", async () => {
+    const { tenant, user } = await createOwnerAccount("LongPass");
+    const cancel = vi.fn(internalBillingCancellationProvider.cancelTenantBilling);
+    await expect(
+      deleteOwnerAccount({
+        userId: user.id,
+        tenantId: tenant.id,
+        password: "x".repeat(MAX_ACCOUNT_DELETE_PASSWORD_LENGTH + 1),
+        confirm: true,
+        cancellationProvider: { cancelTenantBilling: cancel },
+      }),
+    ).resolves.toEqual({ ok: false, code: "invalid" });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await basePrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
+  });
 });
 
 describe("subscription cancellation providers", () => {
@@ -337,9 +409,9 @@ describe("subscription cancellation providers", () => {
           has_more: false,
         });
       }
-      if (url.includes("/subscriptions/search")) {
+      if (url.includes("/subscriptions?status=all")) {
         return Response.json({
-          data: [{ id: "sub_due", status: "past_due" }],
+          data: [{ id: "sub_due", status: "past_due", metadata: { tenantId: "tenant_1" } }],
           has_more: false,
         });
       }
@@ -374,7 +446,7 @@ describe("subscription cancellation providers", () => {
       if (url.includes("/search")) {
         return Response.json({ data: [] });
       }
-      if (url.includes("/subscriptions?customer=")) {
+      if (url.includes("/subscriptions?customer=") || url.includes("/subscriptions?status=all")) {
         return Response.json({ data: [{ id: "sub_live", status: "active" }], has_more: false });
       }
       if (method === "DELETE") {
@@ -386,6 +458,115 @@ describe("subscription cancellation providers", () => {
     await expect(
       cancelTenantBillingBeforeDelete({ tenantId: "tenant_1", ownerEmail: "owner@example.test" }, provider),
     ).resolves.toEqual({ ok: false, code: "billing_cancel_failed", provider: "stripe" });
+  });
+
+  it("does not cancel Stripe customers or subscriptions tagged for another tenant", async () => {
+    const cancelled: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/customers?email=")) {
+        return Response.json({
+          data: [
+            { id: "cus_ours", metadata: { tenantId: "tenant_1" } },
+            { id: "cus_other", metadata: { tenantId: "tenant_other" } },
+          ],
+          has_more: false,
+        });
+      }
+      if (url.includes("/customers/search")) {
+        return Response.json({ data: [], has_more: false });
+      }
+      if (url.includes("/subscriptions?customer=cus_ours")) {
+        return Response.json({
+          data: [{ id: "sub_ours", status: "active", customer: "cus_ours", metadata: { tenantId: "tenant_1" } }],
+          has_more: false,
+        });
+      }
+      if (url.includes("/subscriptions?customer=cus_other")) {
+        return Response.json({
+          data: [{ id: "sub_other", status: "active", customer: "cus_other", metadata: { tenantId: "tenant_other" } }],
+          has_more: false,
+        });
+      }
+      if (url.includes("/subscriptions?status=all")) {
+        return Response.json({
+          data: [
+            { id: "sub_ours", status: "active", customer: "cus_ours", metadata: { tenantId: "tenant_1" } },
+            { id: "sub_other", status: "active", customer: "cus_other", metadata: { tenantId: "tenant_other" } },
+          ],
+          has_more: false,
+        });
+      }
+      if (method === "DELETE" && url.includes("/subscriptions/")) {
+        cancelled.push(url.split("/").pop() ?? "");
+        return Response.json({ status: "canceled" });
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+    const provider = createStripeCancellationProvider({ secretKey: "sk_test_123", fetchImpl });
+    const result = await cancelTenantBillingBeforeDelete(
+      { tenantId: "tenant_1", ownerEmail: "shared@example.test" },
+      provider,
+    );
+    expect(result.ok).toBe(true);
+    expect(cancelled).toEqual(["sub_ours"]);
+  });
+
+  it("fails closed when Stripe search returns 400 or 404", async () => {
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/customers?email=")) {
+        return Response.json({ data: [{ id: "cus_owner" }], has_more: false });
+      }
+      if (url.includes("/search")) {
+        return new Response("search failed", { status: 400 });
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+    const provider = createStripeCancellationProvider({ secretKey: "sk_test_123", fetchImpl });
+    await expect(
+      cancelTenantBillingBeforeDelete({ tenantId: "tenant_1", ownerEmail: "owner@example.test" }, provider),
+    ).resolves.toEqual({ ok: false, code: "billing_cancel_failed", provider: "stripe" });
+  });
+
+  it("finds a newly created subscription from the direct list when search is empty", async () => {
+    const cancelled: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/customers?email=")) {
+        return Response.json({ data: [], has_more: false });
+      }
+      if (url.includes("/customers/search")) {
+        return Response.json({ data: [], has_more: false });
+      }
+      if (url.includes("/subscriptions?status=all")) {
+        return Response.json({
+          data: [
+            {
+              id: "sub_fresh",
+              status: "active",
+              customer: { id: "cus_fresh", metadata: { tenantId: "tenant_1" } },
+              metadata: { tenantId: "tenant_1" },
+            },
+          ],
+          has_more: false,
+        });
+      }
+      if (method === "DELETE" && url.includes("/subscriptions/sub_fresh")) {
+        cancelled.push("sub_fresh");
+        return Response.json({ status: "canceled" });
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+    const provider = createStripeCancellationProvider({ secretKey: "sk_test_123", fetchImpl });
+    const result = await cancelTenantBillingBeforeDelete(
+      { tenantId: "tenant_1", ownerEmail: "billing@example.test" },
+      provider,
+    );
+    expect(result.ok).toBe(true);
+    expect(cancelled).toEqual(["sub_fresh"]);
   });
 });
 
@@ -402,5 +583,7 @@ describe("account deletion copy stays in RO and EN", () => {
     expect(en.billingHub.dangerDataDeleted).toMatch(/permanently deleted/);
     expect(ro.auth.accountDeletedBody).toMatch(/Nu vor mai exista taxe viitoare/);
     expect(en.auth.accountDeletedBody).toMatch(/No future charges will occur/);
+    expect(ro.billingHub.dangerDemoProtected).toMatch(/demo public/);
+    expect(en.billingHub.dangerDemoProtected).toMatch(/demo account cannot be deleted/);
   });
 });
