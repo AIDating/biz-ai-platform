@@ -202,17 +202,18 @@ export async function handleInbound(input: HandleInboundInput) {
       await saveLeadFromVisitor(db, fresh, text);
       return finish(reply, { slots: [] });
     } catch (error) {
+      if (error instanceof ClientBlockedError || isClientBlockedError(error)) {
+        return finish(dict.chat.clientBlocked, { slots: [] });
+      }
       const alternatives = await getAvailableSlots(input.tenantId, {
         limit: 4,
         workerId: input.workerId || undefined,
       });
       const slots = alternatives.map((slot) => describeSlot(slot, agent.timezone, locale));
       const reply =
-        error instanceof ClientBlockedError || isClientBlockedError(error)
-          ? dict.chat.clientBlocked
-          : error instanceof BookingConflictError || error instanceof SlotUnavailableError
-            ? dict.chat.slotTaken
-            : dict.chat.failed;
+        error instanceof BookingConflictError || error instanceof SlotUnavailableError
+          ? dict.chat.slotTaken
+          : dict.chat.failed;
       return finish(reply, { slots });
     }
   }

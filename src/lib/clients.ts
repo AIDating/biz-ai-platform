@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import {
   CLIENT_KEY_EMAIL_PREFIX,
   CLIENT_KEY_PHONE_PREFIX,
@@ -10,8 +11,12 @@ import {
   normalizeClientEmail,
   normalizePhoneDigits,
   parseClientKey,
+  phoneFromVisitorKey,
+  phoneSearchDigits,
+  type BlockedIdentity,
   type ClientIdentityInput,
 } from "@/lib/client-identity";
+import { workerDisplayName } from "@/lib/booking-plan";
 import { tenantDb } from "@/lib/tenant-db";
 
 /**
@@ -34,8 +39,10 @@ export {
   normalizeClientEmail,
   normalizePhoneDigits,
   parseClientKey,
+  phoneFromVisitorKey,
+  phoneSearchDigits,
 };
-export type { ClientIdentityInput };
+export type { BlockedIdentity, ClientIdentityInput };
 
 export type ClientKind = "new" | "returning";
 
@@ -79,6 +86,7 @@ export type ClientVisitorRecord = {
   name: string;
   phone: string;
   email: string;
+  anonKey?: string;
   source?: string;
   createdAt?: Date | string;
 };
@@ -295,9 +303,12 @@ export function groupClientRecords(input: {
   for (const visitor of visitors) {
     // Directory clients need a reachable phone or email. Name-only chat visitors
     // (including the dashboard owner thread) stay out until contact is saved.
+    const channelPhone = phoneFromVisitorKey(visitor.anonKey);
     if (!normalizePhoneDigits(visitor.phone) && !normalizeClientEmail(visitor.email)) continue;
+    const tokens = identityTokens({ phone: visitor.phone, email: visitor.email, visitorId: visitor.id });
+    if (channelPhone) tokens.push(`${CLIENT_KEY_PHONE_PREFIX}${channelPhone}`);
     addNode({
-      tokens: identityTokens({ phone: visitor.phone, email: visitor.email, visitorId: visitor.id }),
+      tokens: [...new Set(tokens)],
       name: visitor.name,
       phone: visitor.phone,
       email: visitor.email,
@@ -331,7 +342,7 @@ export function groupClientRecords(input: {
       visitorIds: Set<string>;
       appointments: ClientAppointmentRecord[];
       leads: ClientLeadRecord[];
-      overlay: ClientOverlayRecord | null;
+      overlays: ClientOverlayRecord[];
     }
   >();
 
@@ -345,16 +356,16 @@ export function groupClientRecords(input: {
       visitorIds: new Set<string>(),
       appointments: [],
       leads: [],
-      overlay: null,
+      overlays: [],
     };
     for (const token of node.tokens) group.tokens.add(token);
-    group.name = pickName(group.name, node.overlay?.name || node.name);
+    group.name = pickName(group.name, node.overlay ? "" : node.name);
     if (!group.phone && node.phone.trim()) group.phone = node.phone.trim();
     if (!group.email && node.email.trim()) group.email = node.email.trim();
     if (node.visitorId) group.visitorIds.add(node.visitorId);
     if (node.appointment) group.appointments.push(node.appointment);
     if (node.lead) group.leads.push(node.lead);
-    if (node.overlay) group.overlay = node.overlay;
+    if (node.overlay) group.overlays.push(node.overlay);
     groups.set(root, group);
   }
 
@@ -367,25 +378,29 @@ export function groupClientRecords(input: {
     const activeAppointments = uniqueAppointments.filter((row) => isNonCancelled(row.status));
     const lastVisit = activeAppointments
       .map((row) => asDate(row.startsAt))
-      .filter((value): value is Date => Boolean(value))
+      .filter((value): value is Date => Boolean(value && value.getTime() < now.getTime()))
       .sort((a, b) => b.getTime() - a.getTime())[0];
-    const overlay = group.overlay;
+    const overlays = uniqueById(group.overlays);
+    const overlay = pickOverlay(overlays, clientKey);
+    const blockedOverlay = overlays.find((row) => row.isBlocked) ?? null;
     result.push({
       clientKey,
       aliasKeys,
-      name: overlay?.name?.trim() || group.name || group.phone || group.email || clientKey,
-      phone: overlay?.phone?.trim() || group.phone,
-      email: overlay?.email?.trim() || group.email,
+      name: group.name || overlay?.name?.trim() || group.phone || group.email || clientKey,
+      phone: group.phone || overlay?.phone?.trim() || "",
+      email: group.email || overlay?.email?.trim() || "",
       visitorIds: [...group.visitorIds],
       appointmentIds: uniqueAppointments.map((row) => row.id),
       leadIds: uniqueById(group.leads).map((row) => row.id),
       appointmentCount: activeAppointments.length,
       lastVisitAt: lastVisit ? lastVisit.toISOString() : null,
       kind: clientKindFromHistory(uniqueAppointments, now),
-      isBlocked: Boolean(overlay?.isBlocked),
-      blockedReason: overlay?.blockedReason ?? "",
-      staffNotes: overlay?.staffNotes ?? "",
-      preferences: parseClientPreferences(overlay?.preferencesJson),
+      isBlocked: overlays.some((row) => row.isBlocked),
+      blockedReason: blockedOverlay?.blockedReason || overlay?.blockedReason || "",
+      staffNotes: overlay?.staffNotes || overlays.find((row) => row.staffNotes.trim())?.staffNotes || "",
+      preferences: parseClientPreferences(
+        overlay?.preferencesJson || overlays.find((row) => row.preferencesJson && row.preferencesJson !== "{}")?.preferencesJson,
+      ),
       overlayId: overlay?.id ?? null,
     });
   }
@@ -409,7 +424,7 @@ export function filterClientDirectory(
   input: { query?: string; filter?: string },
 ): GroupedClient[] {
   const query = String(input.query ?? "").trim().toLowerCase();
-  const queryDigits = query.replace(/\D/g, "");
+  const queryDigits = phoneSearchDigits(query);
   const filter = input.filter === "new" || input.filter === "returning" || input.filter === "blocked" ? input.filter : "all";
   return clients.filter((client) => {
     if (filter === "new" && client.kind !== "new") return false;
@@ -418,14 +433,26 @@ export function filterClientDirectory(
     if (!query) return true;
     const haystack = `${client.name} ${client.phone} ${client.email}`.toLowerCase();
     if (haystack.includes(query)) return true;
-    if (queryDigits && normalizePhoneDigits(client.phone).includes(queryDigits)) return true;
+    const clientDigits = normalizePhoneDigits(client.phone) || phoneSearchDigits(client.phone);
+    if (queryDigits && clientDigits.includes(queryDigits)) return true;
     return false;
   });
 }
 
+export function blockedIdentityFromGrouped(client: GroupedClient): BlockedIdentity {
+  return {
+    clientKey: client.clientKey,
+    phone: client.phone,
+    email: client.email,
+    isBlocked: client.isBlocked,
+    aliasKeys: client.aliasKeys,
+    visitorIds: client.visitorIds,
+  };
+}
+
 export function appointmentMatchesBlocked(
   appointment: { visitorId?: string | null; clientPhone?: string; clientEmail?: string },
-  blockedRows: readonly Pick<ClientOverlayRecord, "clientKey" | "phone" | "email" | "isBlocked">[],
+  blockedRows: readonly BlockedIdentity[],
 ): boolean {
   return Boolean(
     findBlockedClient(blockedRows, {
@@ -445,6 +472,18 @@ function uniqueById<T extends { id: string }>(rows: readonly T[]): T[] {
     result.push(row);
   }
   return result;
+}
+
+function pickOverlay(overlays: readonly ClientOverlayRecord[], clientKey: string): ClientOverlayRecord | null {
+  return overlays.find((row) => row.clientKey === clientKey) ?? overlays[0] ?? null;
+}
+
+function isUniqueConflict(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+function visitorAliasKey(visitorId: string): string {
+  return `${CLIENT_KEY_VISITOR_PREFIX}${visitorId}`;
 }
 
 function clip(value: unknown, max: number): string {
@@ -471,8 +510,7 @@ function workerNameOf(
   locale: "ro" | "en",
 ): string {
   if (!worker) return "";
-  if (worker.customName.trim()) return worker.customName.trim();
-  return locale === "en" ? `Worker ${worker.position}` : `Lucrător ${worker.position}`;
+  return workerDisplayName(worker, locale);
 }
 
 export async function loadClientDirectory(tenantId: string, now: Date = new Date()): Promise<GroupedClient[]> {
@@ -586,21 +624,45 @@ export async function loadBlockedClients(tenantId: string): Promise<ClientOverla
   return rows;
 }
 
-export async function isClientBlocked(tenantId: string, identity: ClientIdentityInput): Promise<boolean> {
+export async function loadBlockedIdentities(tenantId: string, now: Date = new Date()): Promise<BlockedIdentity[]> {
+  const directory = await loadClientDirectory(tenantId, now);
+  return directory.filter((client) => client.isBlocked).map(blockedIdentityFromGrouped);
+}
+
+async function blockedIdentitiesOrEmpty(tenantId: string): Promise<BlockedIdentity[]> {
   const blocked = await loadBlockedClients(tenantId);
+  if (blocked.length === 0) return [];
+  return loadBlockedIdentities(tenantId);
+}
+
+export async function isClientBlocked(tenantId: string, identity: ClientIdentityInput): Promise<boolean> {
+  const blocked = await blockedIdentitiesOrEmpty(tenantId);
   if (blocked.length === 0) return false;
   if (findBlockedClient(blocked, identity)) return true;
   const visitorId = String(identity.visitorId ?? "").trim();
   if (!visitorId) return false;
-  const visitor = await tenantDb(tenantId).visitor.findFirst({ where: { id: visitorId } });
-  if (!visitor) return false;
-  return Boolean(
-    findBlockedClient(blocked, {
-      visitorId: visitor.id,
-      phone: visitor.phone || identity.phone,
-      email: visitor.email || identity.email,
-    }),
-  );
+  const db = tenantDb(tenantId);
+  const visitor = await db.visitor.findFirst({ where: { id: visitorId } });
+  if (visitor) {
+    if (
+      findBlockedClient(blocked, {
+        visitorId: visitor.id,
+        phone: visitor.phone || identity.phone,
+        email: visitor.email || identity.email,
+      })
+    ) {
+      return true;
+    }
+    const channelPhone = phoneFromVisitorKey(visitor.anonKey);
+    if (channelPhone && findBlockedClient(blocked, { phone: channelPhone, visitorId: visitor.id })) return true;
+  }
+  const [appointments, leads] = await Promise.all([
+    db.appointment.findMany({ where: { visitorId } }),
+    db.lead.findMany({ where: { visitorId } }),
+  ]);
+  return appointments.some((row) =>
+    Boolean(findBlockedClient(blocked, { visitorId, phone: row.clientPhone, email: row.clientEmail })),
+  ) || leads.some((row) => Boolean(findBlockedClient(blocked, { visitorId, phone: row.phone, email: row.email })));
 }
 
 export function isSelfServiceBookingSource(source: string | null | undefined): boolean {
@@ -608,10 +670,47 @@ export function isSelfServiceBookingSource(source: string | null | undefined): b
   return value !== "dashboard";
 }
 
-async function findOverlayForClient(tenantId: string, client: GroupedClient) {
+function overlayLookupKeys(client: GroupedClient): string[] {
+  return [...new Set([client.clientKey, ...client.aliasKeys, ...client.visitorIds.map(visitorAliasKey)])];
+}
+
+async function findOverlaysForClient(tenantId: string, client: GroupedClient) {
+  const keys = overlayLookupKeys(client);
+  if (keys.length === 0) return [];
+  return tenantDb(tenantId).client.findMany({ where: { clientKey: { in: keys } } });
+}
+
+async function writeOverlayRow(
+  tenantId: string,
+  clientKey: string,
+  data: {
+    name: string;
+    phone: string;
+    email: string;
+    staffNotes: string;
+    preferencesJson: string;
+    isBlocked: boolean;
+    blockedReason: string;
+    blockedAt: Date | null;
+  },
+  existingId?: string,
+) {
   const db = tenantDb(tenantId);
-  const keys = [...new Set([client.clientKey, ...client.aliasKeys])];
-  return db.client.findFirst({ where: { clientKey: { in: keys } } });
+  const payload = { ...data, clientKey };
+  if (existingId) {
+    try {
+      await db.client.updateMany({ where: { id: existingId }, data: payload });
+      return;
+    } catch (error) {
+      if (!isUniqueConflict(error)) throw error;
+    }
+  }
+  try {
+    await db.client.create({ data: { ...payload, tenantId } });
+  } catch (error) {
+    if (!isUniqueConflict(error)) throw error;
+    await db.client.updateMany({ where: { clientKey }, data: payload });
+  }
 }
 
 export async function saveClientOverlay(
@@ -628,25 +727,35 @@ export async function saveClientOverlay(
   const client = findGroupedClient(directory, rawKey);
   if (!client) return null;
   const db = tenantDb(tenantId);
-  const existing = await findOverlayForClient(tenantId, client);
-  const nextBlocked = input.isBlocked ?? existing?.isBlocked ?? false;
-  const blockedAt = nextBlocked ? existing?.blockedAt ?? new Date() : null;
+  const overlays = await findOverlaysForClient(tenantId, client);
+  const existing = overlays.find((row) => row.clientKey === client.clientKey) ?? overlays[0] ?? null;
+  const nextBlocked = input.isBlocked ?? overlays.some((row) => row.isBlocked);
+  const blockedAt = nextBlocked
+    ? overlays.find((row) => row.isBlocked)?.blockedAt ?? existing?.blockedAt ?? new Date()
+    : null;
   const data = {
-    clientKey: client.clientKey,
     name: client.name.slice(0, 80),
     phone: client.phone.slice(0, 40),
     email: client.email.slice(0, 120),
     staffNotes: clip(input.staffNotes ?? existing?.staffNotes ?? client.staffNotes, 2000),
     preferencesJson: serializeClientPreferences(input.preferences ?? client.preferences),
     isBlocked: nextBlocked,
-    blockedReason: nextBlocked ? clip(input.blockedReason ?? existing?.blockedReason ?? "", 300) : "",
-    blockedAt,
+    blockedReason: nextBlocked ? clip(input.blockedReason ?? existing?.blockedReason ?? client.blockedReason, 300) : "",
+    blockedAt: blockedAt instanceof Date || blockedAt == null ? blockedAt : new Date(blockedAt),
   };
 
-  if (existing) {
-    await db.client.updateMany({ where: { id: existing.id }, data });
-  } else {
-    await db.client.create({ data: { ...data, tenantId } });
+  await writeOverlayRow(tenantId, client.clientKey, data, existing?.id);
+  const keepKeys = new Set([client.clientKey, ...client.visitorIds.map(visitorAliasKey)]);
+  for (const visitorId of client.visitorIds) {
+    const aliasKey = visitorAliasKey(visitorId);
+    if (aliasKey === client.clientKey) continue;
+    const alias = overlays.find((row) => row.clientKey === aliasKey);
+    await writeOverlayRow(tenantId, aliasKey, data, alias?.id);
+  }
+  const remaining = await db.client.findMany({ where: { clientKey: { in: overlayLookupKeys(client) } } });
+  const leftoverIds = remaining.filter((row) => !keepKeys.has(row.clientKey)).map((row) => row.id);
+  if (leftoverIds.length > 0) {
+    await db.client.deleteMany({ where: { id: { in: leftoverIds } } });
   }
   const refreshed = await loadClientDirectory(tenantId);
   return findGroupedClient(refreshed, client.clientKey);
@@ -656,7 +765,7 @@ export async function annotateAppointmentsWithBlock<T extends { visitorId?: stri
   tenantId: string,
   appointments: readonly T[],
 ): Promise<(T & { clientBlocked: boolean })[]> {
-  const blocked = await loadBlockedClients(tenantId);
+  const blocked = await blockedIdentitiesOrEmpty(tenantId);
   if (blocked.length === 0) return appointments.map((row) => ({ ...row, clientBlocked: false }));
   const visitorIds = [...new Set(appointments.map((row) => row.visitorId).filter((id): id is string => Boolean(id)))];
   const visitors =
@@ -666,12 +775,19 @@ export async function annotateAppointmentsWithBlock<T extends { visitorId?: stri
   const visitorById = new Map(visitors.map((visitor) => [visitor.id, visitor]));
   return appointments.map((row) => {
     const visitor = row.visitorId ? visitorById.get(row.visitorId) : null;
+    const channelPhone = visitor ? phoneFromVisitorKey(visitor.anonKey) : "";
     const clientBlocked = Boolean(
       findBlockedClient(blocked, {
         visitorId: row.visitorId,
-        phone: row.clientPhone || visitor?.phone,
+        phone: row.clientPhone || visitor?.phone || channelPhone,
         email: row.clientEmail || visitor?.email,
-      }),
+      }) ||
+        (channelPhone &&
+          findBlockedClient(blocked, {
+            visitorId: row.visitorId,
+            phone: channelPhone,
+            email: row.clientEmail || visitor?.email,
+          })),
     );
     return { ...row, clientBlocked };
   });

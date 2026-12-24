@@ -5,7 +5,7 @@ import { formatFxLine } from "@/lib/fx";
 import { buildWeek } from "@/lib/calendar";
 import { loadDayCalendar } from "@/lib/calendar-day";
 import { loadTodayBoard } from "@/lib/today";
-import { loadBlockedClients } from "@/lib/clients";
+import { loadBlockedIdentities } from "@/lib/clients";
 import { requireUser } from "@/lib/auth";
 import { addZonedDays, dayKey, parseDayKey } from "@/lib/time";
 
@@ -37,12 +37,7 @@ async function Appointments({ searchParams }: { searchParams: Promise<Search> })
   const dayCalendar =
     view === "day" ? await loadDayCalendar(user.tenantId, selectedDay, locale, dict.appointments.workerUnassigned) : null;
   const todayBoard = view === "today" ? await loadTodayBoard(user.tenantId, locale) : null;
-  const blockedClients = (await loadBlockedClients(user.tenantId)).map((row) => ({
-    clientKey: row.clientKey,
-    phone: row.phone,
-    email: row.email,
-    isBlocked: row.isBlocked,
-  }));
+  const blockedClients = await loadBlockedIdentities(user.tenantId);
   const hasSlots = week.days.some((day) => day.slots.length > 0 || day.stays.length > 0);
   const timezone = week.timezone;
   const selectedDate = parseDayKey(selectedDay, timezone);

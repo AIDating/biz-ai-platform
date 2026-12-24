@@ -9,6 +9,8 @@ import {
   groupClientRecords,
   normalizeClientEmail,
   normalizePhoneDigits,
+  phoneFromVisitorKey,
+  phoneSearchDigits,
 } from "@/lib/clients";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
@@ -18,7 +20,11 @@ describe("client identity normalization", () => {
     expect(normalizePhoneDigits("0744 111 222")).toBe("40744111222");
     expect(normalizePhoneDigits("+40 744 111 222")).toBe("40744111222");
     expect(normalizePhoneDigits("0040744111222")).toBe("40744111222");
+    expect(normalizePhoneDigits("744111222")).toBe("40744111222");
     expect(normalizePhoneDigits("123")).toBe("");
+    expect(phoneSearchDigits("0744")).toBe("40744");
+    expect(phoneFromVisitorKey("wa-40744111222")).toBe("40744111222");
+    expect(phoneFromVisitorKey("phone-0744111222")).toBe("40744111222");
   });
 
   it("lowercases emails and rejects invalid values", () => {
@@ -80,7 +86,9 @@ describe("client grouping", () => {
     expect(maria?.visitorIds).toEqual(["vis_maria"]);
     expect(maria?.appointmentIds).toEqual(["apt_maria"]);
     expect(maria?.leadIds).toEqual(["lead_maria"]);
+    expect(maria?.lastVisitAt).toBe("2026-12-10T10:00:00.000Z");
     expect(elena?.appointmentCount).toBe(1);
+    expect(elena?.lastVisitAt).toBeNull();
     expect(findGroupedClient(grouped, "v:vis_maria")?.clientKey).toBe("p:40744111222");
   });
 
@@ -108,6 +116,97 @@ describe("client grouping", () => {
     });
     expect(grouped).toHaveLength(1);
     expect(grouped[0]?.clientKey).toBe("e:andrei.pop@email.com");
+  });
+
+  it("keeps live contact details when a saved overlay has an older phone", () => {
+    const grouped = groupClientRecords({
+      now: NOW,
+      appointments: [
+        {
+          id: "apt_new_phone",
+          visitorId: "vis_maria",
+          clientName: "Maria Stan",
+          clientPhone: "0733555019",
+          clientEmail: "",
+          service: "Tuns",
+          status: "booked",
+          startsAt: "2026-12-26T10:00:00.000Z",
+          endsAt: "2026-12-26T10:30:00.000Z",
+        },
+      ],
+      visitors: [{ id: "vis_maria", name: "Maria Stan", phone: "0733555019", email: "", anonKey: "wa-40744111222" }],
+      overlays: [
+        {
+          id: "ov_maria",
+          clientKey: "p:40744111222",
+          name: "Maria Stan",
+          phone: "0744111222",
+          email: "",
+          preferencesJson: "{}",
+          staffNotes: "Prefers morning",
+          isBlocked: false,
+          blockedReason: "",
+        },
+      ],
+    });
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]?.phone).toBe("0733555019");
+    expect(grouped[0]?.aliasKeys).toEqual(expect.arrayContaining(["p:40733555019", "p:40744111222", "v:vis_maria"]));
+    expect(grouped[0]?.staffNotes).toBe("Prefers morning");
+  });
+
+  it("treats a merged group as blocked when any overlay is blocked", () => {
+    const grouped = groupClientRecords({
+      now: NOW,
+      visitors: [{ id: "vis_maria", name: "Maria Stan", phone: "0744111222", email: "maria@email.com" }],
+      overlays: [
+        {
+          id: "ov_phone",
+          clientKey: "p:40744111222",
+          name: "Maria Stan",
+          phone: "0744111222",
+          email: "",
+          preferencesJson: "{}",
+          staffNotes: "",
+          isBlocked: true,
+          blockedReason: "No show",
+        },
+        {
+          id: "ov_email",
+          clientKey: "e:maria@email.com",
+          name: "Maria Stan",
+          phone: "",
+          email: "maria@email.com",
+          preferencesJson: "{}",
+          staffNotes: "Call first",
+          isBlocked: false,
+          blockedReason: "",
+        },
+      ],
+    });
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]?.isBlocked).toBe(true);
+    expect(grouped[0]?.blockedReason).toBe("No show");
+  });
+
+  it("finds clients by local phone fragments after normalization", () => {
+    const grouped = groupClientRecords({
+      now: NOW,
+      appointments: [
+        {
+          id: "apt_maria",
+          clientName: "Maria Stan",
+          clientPhone: "+40 744 111 222",
+          clientEmail: "",
+          service: "Tuns",
+          status: "completed",
+          startsAt: "2026-12-10T10:00:00.000Z",
+          endsAt: "2026-12-10T10:30:00.000Z",
+        },
+      ],
+    });
+    expect(filterClientDirectory(grouped, { query: "0744" })).toHaveLength(1);
+    expect(filterClientDirectory(grouped, { query: "744111222" })).toHaveLength(1);
   });
 });
 
@@ -198,6 +297,21 @@ describe("blocked client matching", () => {
     expect(findBlockedClient(blocked, { visitorId: "vis_other", phone: "0744111222" })?.clientKey).toBe(
       "p:40744111222",
     );
+    expect(blockedClientMatches(blocked[0]!, { phone: "744111222" })).toBe(true);
+  });
+
+  it("matches grouped aliases and visitor ids even when the overlay snapshot is stale", () => {
+    const blockedCard = {
+      clientKey: "p:40744111222",
+      phone: "0744111222",
+      email: "",
+      isBlocked: true,
+      aliasKeys: ["p:40744111222", "p:40733555019", "v:vis_maria"],
+      visitorIds: ["vis_maria"],
+    };
+    expect(blockedClientMatches(blockedCard, { visitorId: "vis_maria" })).toBe(true);
+    expect(blockedClientMatches(blockedCard, { phone: "0733555019" })).toBe(true);
+    expect(findBlockedClient([blockedCard], { visitorId: "vis_other", phone: "0700000000" })).toBeNull();
   });
 
   it("does not match unblocked overlay rows", () => {
