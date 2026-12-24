@@ -124,6 +124,7 @@ describe("locked Premium nav items keep server-side path gates", () => {
     expect(locked).toEqual([
       "/dashboard/phone-ai",
       "/dashboard/whatsapp",
+      "/dashboard/notificari",
       "/dashboard/programari",
       "/dashboard/clienti",
       "/dashboard/conversatii",

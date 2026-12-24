@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { AgentForm } from "@/components/agent-form";
 import { WorkersSettings } from "@/components/workers-settings";
@@ -49,6 +50,11 @@ async function AgentSettings() {
       <div>
         <h1 className="font-display text-4xl">{dict.agent.title}</h1>
         <p className="mt-2 text-muted-foreground">{dict.agent.subtitle}</p>
+        <p className="mt-2 text-sm">
+          <Link href="/dashboard/notificari" className="underline">
+            {dict.notifications.openFromAgent}
+          </Link>
+        </p>
       </div>
       <div className="rounded-3xl border bg-card p-5 sm:p-6">
         <AgentForm

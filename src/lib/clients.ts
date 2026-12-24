@@ -128,12 +128,7 @@ export type ClientProfile = GroupedClient & {
   appointments: ClientAppointmentRecord[];
   conversations: ClientConversationLink[];
   leads: ClientLeadRecord[];
-};
-
-const EMPTY_PREFERENCES: ClientPreferences = {
-  preferredWorker: "",
-  preferredTime: "",
-  notes: "",
+  notificationsOptOut: boolean;
 };
 
 const CANCELLED_STATUSES = new Set(["cancelled"]);
@@ -146,25 +141,50 @@ export function clientProfilePath(key: string): string {
   return `/dashboard/clienti/${encodeClientKeyParam(key)}`;
 }
 
-export function parseClientPreferences(raw: string | null | undefined): ClientPreferences {
+export function parseClientPreferencesJson(raw: string | null | undefined): Record<string, unknown> {
   try {
     const parsed = JSON.parse(String(raw || "{}")) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ...EMPTY_PREFERENCES };
-    return {
-      preferredWorker: clip(parsed.preferredWorker, 80),
-      preferredTime: clip(parsed.preferredTime, 80),
-      notes: clip(parsed.notes, 500),
-    };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed;
   } catch {
-    return { ...EMPTY_PREFERENCES };
+    return {};
   }
 }
 
-export function serializeClientPreferences(input: Partial<ClientPreferences> | null | undefined): string {
+export function parseClientPreferences(raw: string | null | undefined): ClientPreferences {
+  const parsed = parseClientPreferencesJson(raw);
+  return {
+    preferredWorker: clip(parsed.preferredWorker, 80),
+    preferredTime: clip(parsed.preferredTime, 80),
+    notes: clip(parsed.notes, 500),
+  };
+}
+
+export function clientNotificationsOptOut(raw: string | null | undefined): boolean {
+  return parseClientPreferencesJson(raw).notificationsOptOut === true;
+}
+
+export function serializeClientPreferences(
+  input: Partial<ClientPreferences> | null | undefined,
+  existingJson?: string | null,
+): string {
+  const existing = parseClientPreferencesJson(existingJson);
   return JSON.stringify({
-    preferredWorker: clip(input?.preferredWorker, 80),
-    preferredTime: clip(input?.preferredTime, 80),
-    notes: clip(input?.notes, 500),
+    ...existing,
+    preferredWorker: clip(input?.preferredWorker ?? existing.preferredWorker, 80),
+    preferredTime: clip(input?.preferredTime ?? existing.preferredTime, 80),
+    notes: clip(input?.notes ?? existing.notes, 500),
+  });
+}
+
+export function serializeClientNotificationsOptOut(existingJson: string | null | undefined, optedOut: boolean): string {
+  const existing = parseClientPreferencesJson(existingJson);
+  return JSON.stringify({
+    ...existing,
+    preferredWorker: clip(existing.preferredWorker, 80),
+    preferredTime: clip(existing.preferredTime, 80),
+    notes: clip(existing.notes, 500),
+    notificationsOptOut: optedOut,
   });
 }
 
@@ -566,9 +586,14 @@ export async function loadClientProfile(
           take: 40,
         });
 
+  const overlay = overlays.find(
+    (row) => row.clientKey === client.clientKey || client.aliasKeys.includes(row.clientKey),
+  );
+
   return {
     ...client,
     appointments: history,
+    notificationsOptOut: clientNotificationsOptOut(overlay?.preferencesJson),
     leads: leads.filter((lead) => leadIds.has(lead.id)),
     conversations: conversations.map((conversation) => ({
       id: conversation.id,
@@ -637,7 +662,7 @@ export async function saveClientOverlay(
     phone: client.phone.slice(0, 40),
     email: client.email.slice(0, 120),
     staffNotes: clip(input.staffNotes ?? existing?.staffNotes ?? client.staffNotes, 2000),
-    preferencesJson: serializeClientPreferences(input.preferences ?? client.preferences),
+    preferencesJson: serializeClientPreferences(input.preferences ?? client.preferences, existing?.preferencesJson),
     isBlocked: nextBlocked,
     blockedReason: nextBlocked ? clip(input.blockedReason ?? existing?.blockedReason ?? "", 300) : "",
     blockedAt,

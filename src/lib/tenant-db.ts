@@ -22,6 +22,7 @@ const GUARDED = new Set([
   "ChannelEvent",
   "ContentProposal",
   "AiVideoJob",
+  "NotificationLog",
 ]);
 
 const BLOCKED = new Set([
