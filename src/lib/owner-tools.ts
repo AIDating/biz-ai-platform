@@ -1,7 +1,16 @@
 import "server-only";
 import {
+  APPOINTMENT_STATUSES,
+  effectiveBusyUntil,
+  isAppointmentPaymentStatus,
+  isAppointmentStatus,
+  NON_BLOCKING_APPOINTMENT_STATUSES,
+  normalizePaymentStatus,
+} from "@/lib/appointments";
+import {
   bookRequestedSlot,
   BookingConflictError,
+  setAppointmentPaymentStatus,
   setAppointmentStatus,
   SlotUnavailableError,
 } from "@/lib/booking";
@@ -124,6 +133,7 @@ export const OWNER_TOOL_DEFINITIONS = [
           clientEmail: { type: "string" },
           service: { type: "string" },
           notes: { type: "string" },
+          workerId: { type: "string" },
           stayDays: { type: "number" },
           durationMinutes: { type: "number" },
         },
@@ -136,11 +146,16 @@ export const OWNER_TOOL_DEFINITIONS = [
     type: "function" as const,
     function: {
       name: "set_appointment_status",
-      description: "Set appointment status: booked, cancelled, or completed.",
+      description:
+        "Update appointment workflow status (booked, confirmed, in_progress, completed, cancelled, no_show) and/or paymentStatus (unpaid, paid).",
       parameters: {
         type: "object",
-        properties: { id: { type: "string" }, status: { type: "string" } },
-        required: ["id", "status"],
+        properties: {
+          id: { type: "string" },
+          status: { type: "string" },
+          paymentStatus: { type: "string" },
+        },
+        required: ["id"],
         additionalProperties: false,
       },
     },
@@ -150,12 +165,13 @@ export const OWNER_TOOL_DEFINITIONS = [
     function: {
       name: "reschedule_appointment",
       description:
-        "Move an appointment to a new startsAt. The current length is kept unless stayDays (1 to 7) or durationMinutes (10 to 10080) is passed.",
+        "Move an appointment to a new startsAt and optionally reassign workerId. The current length is kept unless stayDays (1 to 7) or durationMinutes (10 to 10080) is passed.",
       parameters: {
         type: "object",
         properties: {
           id: { type: "string" },
           startsAt: { type: "string" },
+          workerId: { type: "string" },
           stayDays: { type: "number" },
           durationMinutes: { type: "number" },
         },
@@ -196,6 +212,7 @@ export const OWNER_TOOL_DEFINITIONS = [
         properties: {
           name: { type: "string" },
           durationMin: { type: "number" },
+          bufferMin: { type: "number" },
           price: { type: "number" },
           currency: { type: "string" },
           note: { type: "string" },
@@ -468,7 +485,7 @@ export async function executeOwnerTool(
             ? {}
             : dayStart
               ? overlapsRange(dayStart, addZonedDays(dayStart, 1, timezone))
-              : { endsAt: { gt: now }, status: { not: "cancelled" } };
+              : { endsAt: { gt: now }, status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] } };
         const rows = await db.appointment.findMany({
           where,
           orderBy: { startsAt: "asc" },
@@ -483,6 +500,10 @@ export async function executeOwnerTool(
             clientName: row.clientName,
             service: row.service,
             status: row.status,
+            paymentStatus: normalizePaymentStatus(row.paymentStatus),
+            bufferMinutes: row.bufferMinutes ?? 0,
+            busyUntil: effectiveBusyUntil(row).toISOString(),
+            workerId: row.workerId,
             when: formatWhen(row.startsAt, timezone, locale),
             startsAt: row.startsAt.toISOString(),
             endsAt: row.endsAt.toISOString(),
@@ -518,6 +539,7 @@ export async function executeOwnerTool(
             clientEmail: clean(call.arguments.clientEmail, 120),
             service: clean(call.arguments.service, 80),
             notes: clean(call.arguments.notes, 500),
+            workerId: clean(call.arguments.workerId, 40) || null,
             source: "dashboard",
             allowPast: false,
           });
@@ -543,17 +565,47 @@ export async function executeOwnerTool(
       }
       case "set_appointment_status": {
         const id = clean(call.arguments.id, 40);
-        const status = clean(call.arguments.status, 20) as "booked" | "cancelled" | "completed";
-        if (!["booked", "cancelled", "completed"].includes(status)) {
+        const statusRaw = clean(call.arguments.status, 20);
+        const paymentRaw = clean(call.arguments.paymentStatus, 20);
+        if (!statusRaw && !paymentRaw) {
           return { ok: false, summary: t(locale, "Status invalid.", "Invalid status."), error: "invalid_status" };
         }
-        const row = await setAppointmentStatus(tenantId, id, status);
-        if (!row) return { ok: false, summary: t(locale, "Programarea nu există.", "Appointment not found."), error: "missing" };
-        return {
-          ok: true,
-          summary: t(locale, `Programare actualizată: ${status}.`, `Appointment updated: ${status}.`),
-          href: "/dashboard/programari",
-        };
+        if (statusRaw && !isAppointmentStatus(statusRaw)) {
+          return {
+            ok: false,
+            summary: t(
+              locale,
+              `Status invalid. Folosiți: ${APPOINTMENT_STATUSES.join(", ")}.`,
+              `Invalid status. Use: ${APPOINTMENT_STATUSES.join(", ")}.`,
+            ),
+            error: "invalid_status",
+          };
+        }
+        if (paymentRaw && !isAppointmentPaymentStatus(paymentRaw)) {
+          return { ok: false, summary: t(locale, "Stare de plată invalidă.", "Invalid payment status."), error: "invalid_payment_status" };
+        }
+        try {
+          let row = null;
+          if (statusRaw && isAppointmentStatus(statusRaw)) {
+            row = await setAppointmentStatus(tenantId, id, statusRaw);
+            if (!row) return { ok: false, summary: t(locale, "Programarea nu există sau tranziția nu este permisă.", "Appointment not found or status change not allowed."), error: "missing" };
+          }
+          if (paymentRaw && isAppointmentPaymentStatus(paymentRaw)) {
+            row = await setAppointmentPaymentStatus(tenantId, id, paymentRaw);
+            if (!row) return { ok: false, summary: t(locale, "Programarea nu există.", "Appointment not found."), error: "missing" };
+          }
+          const changes = [statusRaw, paymentRaw].filter(Boolean).join(" · ");
+          return {
+            ok: true,
+            summary: t(locale, `Programare actualizată: ${changes}.`, `Appointment updated: ${changes}.`),
+            href: "/dashboard/programari",
+          };
+        } catch (error) {
+          if (error instanceof BookingConflictError) {
+            return { ok: false, summary: t(locale, "Intervalul este deja ocupat.", "That slot is already taken."), error: "conflict" };
+          }
+          throw error;
+        }
       }
       case "reschedule_appointment": {
         const id = clean(call.arguments.id, 40);
@@ -563,6 +615,7 @@ export async function executeOwnerTool(
         if (Number.isNaN(startsAt.getTime())) {
           return { ok: false, summary: t(locale, "Data este invalidă.", "Invalid date."), error: "invalid_time" };
         }
+        const workerArg = call.arguments.workerId !== undefined ? clean(call.arguments.workerId, 40) || null : current.workerId;
         try {
           const created = await bookRequestedSlot(tenantId, {
             startsAt,
@@ -576,7 +629,7 @@ export async function executeOwnerTool(
             service: current.service,
             notes: current.notes,
             source: current.source || "dashboard",
-            workerId: current.workerId,
+            workerId: workerArg,
             ignoreAppointmentId: id,
           });
           return {
@@ -602,6 +655,7 @@ export async function executeOwnerTool(
           name: service.name,
           durationMin: service.durationMin,
           durationLabel: service.durationMin == null ? "" : formatDurationLabel(service.durationMin, locale),
+          bufferMin: service.bufferMin ?? null,
           price: service.price,
           currency: service.currency,
           note: service.note,
@@ -630,6 +684,7 @@ export async function executeOwnerTool(
         const updated = upsertServiceList(quoted.services, {
           name: clean(call.arguments.name, 80),
           durationMin: call.arguments.durationMin,
+          bufferMin: call.arguments.bufferMin,
           price: call.arguments.price,
           currency: call.arguments.currency,
           note: call.arguments.note,
@@ -661,6 +716,7 @@ export async function executeOwnerTool(
             ? {
                 name: saved.name,
                 durationMin: saved.durationMin,
+                bufferMin: saved.bufferMin ?? null,
                 price: saved.price,
                 currency: saved.currency,
                 note: saved.note,
@@ -881,6 +937,7 @@ export async function executeOwnerTool(
             enabled: agent.enabled,
             slotMinutes: agent.slotMinutes,
             slotLength: formatDurationLabel(agent.slotMinutes, locale),
+            defaultBufferMinutes: agent.defaultBufferMinutes,
             timezone: agent.timezone,
           },
         };

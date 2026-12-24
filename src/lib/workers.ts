@@ -1,3 +1,4 @@
+import { effectiveBusyUntil, statusBlocksSlot } from "@/lib/appointments";
 import { basePrisma } from "@/lib/db";
 import { appointmentClashWhere, nextWorkerPosition, normalizeWorkerRole, weekForWorker } from "@/lib/booking-plan";
 import { rangesOverlap } from "@/lib/slots";
@@ -194,7 +195,8 @@ export async function assignAppointmentWorker(
   return basePrisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
     const current = await tx.appointment.findFirst({ where: { id: appointmentId, tenantId } });
-    if (!current || current.status === "cancelled") return { ok: false as const, error: "missing" as const };
+    if (!current || !statusBlocksSlot(current.status)) return { ok: false as const, error: "missing" as const };
+    const currentBusyUntil = effectiveBusyUntil(current);
     if (workerId) {
       const worker = await tx.worker.findFirst({
         where: { id: workerId, tenantId },
@@ -216,12 +218,13 @@ export async function assignAppointmentWorker(
             tenantId,
             startsAt: current.startsAt,
             endsAt: current.endsAt,
+            busyUntil: currentBusyUntil,
             ignoreId: current.id,
             workerId,
           }),
-          select: { id: true, startsAt: true, endsAt: true },
+          select: { id: true, startsAt: true, endsAt: true, busyUntil: true },
         });
-        if (clash && rangesOverlap(current.startsAt, current.endsAt, clash.startsAt, clash.endsAt)) {
+        if (clash && rangesOverlap(current.startsAt, currentBusyUntil, clash.startsAt, effectiveBusyUntil(clash))) {
           return { ok: false as const, error: "conflict" as const };
         }
       }
