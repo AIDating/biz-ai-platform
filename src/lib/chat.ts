@@ -205,6 +205,7 @@ export async function handleInbound(input: HandleInboundInput) {
       const alternatives = await getAvailableSlots(input.tenantId, {
         limit: 4,
         workerId: input.workerId || undefined,
+        service: input.contact?.service || undefined,
       });
       const slots = alternatives.map((slot) => describeSlot(slot, agent.timezone, locale));
       const reply =

@@ -30,6 +30,7 @@ const TOOLS = [
           limit: { type: "number" },
           day: { type: "string" },
           workerId: { type: "string" },
+          service: { type: "string" },
         },
         additionalProperties: false,
       },

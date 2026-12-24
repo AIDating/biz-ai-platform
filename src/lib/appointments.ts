@@ -178,6 +178,32 @@ export function normalizeBufferMinutes(value: unknown): number {
   return parseBufferMinutes(value) ?? 0;
 }
 
+/**
+ * Buffer used when listing free slots.
+ * A named service uses the same resolution as booking. When the service is not
+ * known yet, use the longest configured buffer so a later booking cannot reject
+ * a slot that listing already offered.
+ */
+export function resolveListingBufferMinutes(input: {
+  services: readonly { name: string; bufferMin?: number | null }[];
+  defaultBufferMinutes?: number | null;
+  serviceName?: string | null;
+  explicitBufferMinutes?: number | null;
+}): number {
+  const explicit = parseBufferMinutes(input.explicitBufferMinutes);
+  if (explicit != null) return explicit;
+  const named = findServiceBufferMinutes(input.services, input.serviceName);
+  if (named != null) return named;
+  const fallback = parseBufferMinutes(input.defaultBufferMinutes) ?? 0;
+  if ((input.serviceName ?? "").trim()) return fallback;
+  let longest = fallback;
+  for (const service of input.services) {
+    const value = parseBufferMinutes(service.bufferMin);
+    if (value != null && value > longest) longest = value;
+  }
+  return longest;
+}
+
 /** Look up an optional per-service post-service buffer by service name (case-insensitive). */
 export function findServiceBufferMinutes(
   services: readonly { name: string; bufferMin?: number | null }[],

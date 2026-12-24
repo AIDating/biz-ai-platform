@@ -19,6 +19,7 @@ import {
   normalizePaymentStatus,
   parseBufferMinutes,
   resolveAppointmentBuffer,
+  resolveListingBufferMinutes,
   statusBlocksSlot,
   statusCountsAsTodayActive,
   statusReopensSlot,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/services";
 import { generateSlots } from "@/lib/slots";
 import { DAY_MINUTES } from "@/lib/stay";
+import { zonedWallTimeIfValid } from "@/lib/time";
 
 const mondayOpen = (startHour: number, endHour: number) => [
   { dayOfWeek: 1, enabled: true, startMin: startHour * 60, endMin: endHour * 60 },
@@ -422,5 +424,50 @@ describe("free-worker conflict suggestions", () => {
       locale: "en",
     });
     expect(freeAtClosing.map((worker) => worker.id)).toEqual(["mihai"]);
+  });
+});
+
+describe("listing buffers and DST wall times", () => {
+  const services = [
+    { name: "Tuns", bufferMin: null },
+    { name: "Vopsit", bufferMin: 20 },
+    { name: "Manichiură", bufferMin: 10 },
+  ];
+
+  it("uses the named service buffer, then the default, and the longest buffer when the service is unknown", () => {
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+        serviceName: "Vopsit",
+      }),
+    ).toBe(20);
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+        serviceName: "Tuns",
+      }),
+    ).toBe(15);
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+      }),
+    ).toBe(20);
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+        explicitBufferMinutes: 5,
+      }),
+    ).toBe(5);
+  });
+
+  it("rejects a Europe/Bucharest clock time that does not exist on the spring-forward gap", () => {
+    expect(zonedWallTimeIfValid(2026, 3, 29, 3, 30, "Europe/Bucharest")).toBeNull();
+    const valid = zonedWallTimeIfValid(2026, 3, 29, 4, 30, "Europe/Bucharest");
+    expect(valid).toBeInstanceOf(Date);
+    expect(valid?.toISOString()).toBe("2026-03-29T01:30:00.000Z");
   });
 });

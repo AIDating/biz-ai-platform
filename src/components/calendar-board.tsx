@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   createAppointmentAction,
@@ -108,12 +108,13 @@ export function CalendarBoard({
       days.flatMap((day) => day.slots).find((slot) => !slot.appointment);
     if (firstFree) {
       const parts = toZonedDateAndTime(firstFree.startsAt, timezone);
+      const slotDay = days.find((day) => day.slots.some((slot) => slot.startsAt === firstFree.startsAt));
       setCreateDraft({
         date: parts.date,
         time: parts.time,
         startsAt: firstFree.startsAt,
         durationMinutes: minutesBetween(firstFree.startsAt, firstFree.endsAt),
-        dayLabel: today?.label ?? weekStart,
+        dayLabel: slotDay?.label ?? today?.label ?? weekStart,
       });
       return;
     }
@@ -425,12 +426,21 @@ function StatusControls({
   const [state, formAction, pending] = useActionState(setAppointmentStatusAction, initial);
   const [submittedStatus, setSubmittedStatus] = useState<AppointmentStatus | null>(null);
   const transitions = new Set(allowedStatusTransitions(appointment.status));
+  const sawPending = useRef(false);
+  const releaseRequested = useRef(false);
 
   useEffect(() => {
+    if (pending) {
+      sawPending.current = true;
+      return;
+    }
+    if (!sawPending.current || !releaseRequested.current) return;
+    sawPending.current = false;
+    releaseRequested.current = false;
     if (state.ok && (submittedStatus === "cancelled" || submittedStatus === "no_show")) {
       onReleased();
     }
-  }, [state.ok, submittedStatus, onReleased]);
+  }, [pending, state.ok, submittedStatus, onReleased]);
 
   return (
     <div className="space-y-2 rounded-2xl border border-white/12 p-3">
@@ -457,7 +467,10 @@ function StatusControls({
             <form
               key={status}
               action={formAction}
-              onSubmit={() => setSubmittedStatus(status)}
+              onSubmit={() => {
+              setSubmittedStatus(status);
+              releaseRequested.current = status === "cancelled" || status === "no_show";
+            }}
             >
               <input type="hidden" name="id" value={appointment.id} />
               <input type="hidden" name="status" value={status} />

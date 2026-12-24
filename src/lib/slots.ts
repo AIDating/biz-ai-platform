@@ -3,7 +3,9 @@ import {
   effectiveBusyUntil,
   NON_BLOCKING_APPOINTMENT_STATUSES,
   resolveAppointmentBuffer,
+  resolveListingBufferMinutes,
 } from "@/lib/appointments";
+import { parseServices } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { endsAtFromMinutes, formatDurationLabel, MAX_GRID_SLOT_MINUTES, openingEndMin } from "@/lib/stay";
 import {
@@ -121,6 +123,7 @@ export async function getAvailableSlots(
     now?: Date;
     workerId?: string;
     bufferMinutes?: number;
+    service?: string;
   },
 ) {
   const db = tenantDb(tenantId);
@@ -137,7 +140,13 @@ export async function getAvailableSlots(
   }
   const from = options?.from ?? new Date();
   const to = options?.to ?? new Date(from.getTime() + 14 * 24 * 60 * 60 * 1000);
-  const bufferMinutes = options?.bufferMinutes ?? agent.defaultBufferMinutes ?? 0;
+  const bufferMinutes =
+    options?.bufferMinutes ??
+    resolveListingBufferMinutes({
+      services: parseServices(agent.servicesJson),
+      defaultBufferMinutes: agent.defaultBufferMinutes,
+      serviceName: options?.service,
+    });
   const queryTo = bufferMinutes > 0 ? new Date(to.getTime() + bufferMinutes * 60_000) : to;
   const rows = await db.appointment.findMany({
     where: {
