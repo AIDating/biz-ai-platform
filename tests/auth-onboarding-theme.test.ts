@@ -56,7 +56,9 @@ describe("auth and onboarding dark theme", () => {
     expect(css).not.toContain("html:has(.rl-admin-shell)");
     expect(css).toContain(".rl-admin-shell .rl-glass");
     expect(css).toContain(".rl-admin-shell .rl-kpi");
-    expect(css).toContain("scroll-margin-top: 8.5rem");
+    expect(css).toContain("scroll-margin-top: calc(var(--rl-admin-header-offset, 12rem) + 0.5rem)");
+    expect(css).not.toContain("scroll-margin-top: 8.5rem");
+    expect(admin).toContain("AdminHeaderOffset");
     expect(adminPage).toContain("rl-kpi");
     expect(embed).not.toContain("rl-auth-shell");
     expect(embed).not.toContain("rl-admin-shell");

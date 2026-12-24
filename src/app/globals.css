@@ -427,8 +427,9 @@ h2,
   outline-offset: 2px;
 }
 
+/* Keep focused admin controls below the sticky header, including when it wraps. */
 .rl-admin-shell :is(a, button, input, select, textarea, summary) {
-  scroll-margin-top: 8.5rem;
+  scroll-margin-top: calc(var(--rl-admin-header-offset, 12rem) + 0.5rem);
 }
 
 .rl-admin-shell input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
