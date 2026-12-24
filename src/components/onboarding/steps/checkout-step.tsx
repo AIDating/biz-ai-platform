@@ -21,7 +21,7 @@ export function CheckoutStep({
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{copy.checkout.intro}</p>
-      <dl className="grid gap-2 border border-[#ececec] p-4 text-sm sm:grid-cols-2">
+      <dl className="grid gap-2 rounded-lg border border-white/12 bg-white/[0.03] p-4 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">{copy.checkout.plan}</dt>
           <dd className="font-medium">{planId ? PLAN_CHECKOUT_NAMES[planId] : "—"}</dd>
@@ -70,12 +70,12 @@ export function CheckoutStep({
       </label>
       <ErrorLine code={errors.acceptTerms ?? errors._} errors={copy.errors} />
       {handoff ? (
-        <div className="border border-[#e10600] bg-[#fff8f7] p-4">
-          <p className="text-[11px] font-medium tracking-[0.16em] text-[#e10600] uppercase">{handoff.label}</p>
-          <p className="mt-2 font-medium">{copy.checkout.notConfiguredTitle}</p>
+        <div className="rounded-lg border border-[#e10600] bg-[rgba(225,6,0,0.14)] p-4">
+          <p className="text-[11px] font-medium tracking-[0.16em] text-[#ff8a84] uppercase">{handoff.label}</p>
+          <p className="mt-2 font-medium text-white">{copy.checkout.notConfiguredTitle}</p>
           <p className="mt-1 text-sm text-muted-foreground">{copy.checkout.notConfiguredBody}</p>
           <p className="mt-3 text-xs text-muted-foreground">{copy.checkout.payloadTitle}</p>
-          <pre className="mt-2 overflow-x-auto bg-white p-3 text-xs">{JSON.stringify(handoff.payload, null, 2)}</pre>
+          <pre className="mt-2 overflow-x-auto rounded-md bg-[rgba(5,7,13,0.8)] p-3 text-xs text-[#e8edf7]">{JSON.stringify(handoff.payload, null, 2)}</pre>
         </div>
       ) : null}
     </div>
