@@ -112,9 +112,9 @@ async function AdminHome({ searchParams }: { searchParams: Promise<AdminSearch> 
           </Button>
         </form>
         {businesses.length === 0 ? <p className="text-sm text-muted-foreground">{dict.admin.emptyBusinesses}</p> : null}
-        <div className="overflow-x-auto border border-[#ececec]">
+        <div className="rl-glass overflow-x-auto rounded-xl">
           <table aria-labelledby="businesses-title" className="w-full min-w-[1080px] text-left text-sm">
-            <thead className="border-b bg-[#fafafa] text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
+            <thead className="border-b border-white/10 bg-white/[0.04] text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
               <tr>
                 <th scope="col" className="px-3 py-3 font-medium">{dict.admin.business}</th>
                 <th scope="col" className="px-3 py-3 font-medium">{dict.admin.owner}</th>
@@ -129,7 +129,7 @@ async function AdminHome({ searchParams }: { searchParams: Promise<AdminSearch> 
             </thead>
             <tbody>
               {businesses.map((business) => (
-                <tr key={business.id} className="border-b last:border-b-0">
+                <tr key={business.id} className="border-b border-white/10 last:border-b-0">
                   <td className="px-3 py-3 font-medium">{business.name}</td>
                   <td className="px-3 py-3 text-muted-foreground">{business.ownerEmail || "—"}</td>
                   <td className="px-3 py-3">{planLabel(business.plan, dict)}</td>
@@ -190,9 +190,9 @@ async function AdminHome({ searchParams }: { searchParams: Promise<AdminSearch> 
           </Button>
         </form>
         {payments.length === 0 ? <p className="text-sm text-muted-foreground">{dict.admin.emptyPayments}</p> : null}
-        <div className="overflow-x-auto border border-[#ececec]">
+        <div className="rl-glass overflow-x-auto rounded-xl">
           <table aria-labelledby="payments-title" className="w-full min-w-[860px] text-left text-sm">
-            <thead className="border-b bg-[#fafafa] text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
+            <thead className="border-b border-white/10 bg-white/[0.04] text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
               <tr>
                 <th scope="col" className="px-3 py-3 font-medium">{dict.admin.date}</th>
                 <th scope="col" className="px-3 py-3 font-medium">{dict.admin.business}</th>
@@ -217,7 +217,7 @@ async function AdminHome({ searchParams }: { searchParams: Promise<AdminSearch> 
 
 function Kpi({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <article className="border border-[#ececec] border-t-2 border-t-[#e10600] px-4 py-4">
+    <article className="rl-glass rounded-xl border-t-2 border-t-[#e10600] px-4 py-4">
       <p className="text-[11px] font-medium tracking-[0.16em] text-muted-foreground uppercase">{label}</p>
       <p className="mt-2 text-4xl font-medium tracking-tight">{value}</p>
       <p className="mt-2 text-sm text-muted-foreground">{hint}</p>
@@ -249,7 +249,7 @@ function BusinessForm({ business, dict }: { business: BusinessRow; dict: Diction
 
 function PaymentLine({ payment, dict, locale }: { payment: PaymentRow; dict: Dictionary; locale: Locale }) {
   return (
-    <tr className="border-b last:border-b-0">
+    <tr className="border-b border-white/10 last:border-b-0">
       <td className="px-3 py-3 text-muted-foreground">{formatDay(payment.createdAt, locale)}</td>
       <td className="px-3 py-3 font-medium">{payment.businessName}</td>
       <td className="px-3 py-3">{planLabel(payment.plan, dict)}</td>
@@ -296,7 +296,7 @@ function Select({
       name={name}
       defaultValue={defaultValue}
       aria-label={label}
-      className="h-9 rounded-md border border-input bg-white px-2 text-sm outline-none focus-visible:border-[#e10600] focus-visible:ring-1 focus-visible:ring-[#e10600]"
+      className="h-9 rounded-md border border-input bg-[#05070d]/70 px-2 text-sm text-foreground outline-none focus-visible:border-[#e10600] focus-visible:ring-1 focus-visible:ring-[#e10600]"
     >
       {children}
     </select>

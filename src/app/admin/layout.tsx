@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { logoutAction } from "@/app/dashboard/actions";
 import { LocaleSwitch } from "@/components/locale-switch";
-import { Logo } from "@/components/logo";
+import { RedLineSwooshLogo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { requirePlatformAdmin } from "@/lib/auth";
@@ -10,7 +10,7 @@ export const instant = false;
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#05070d]" />}>
       <Shell>{children}</Shell>
     </Suspense>
   );
@@ -21,20 +21,27 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
 
   return (
-    <div className="min-h-screen bg-white">
-      <header className="border-b border-[#ececec]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
-          <div>
-            <Logo href="/admin" />
-            <p className="mt-2 text-[11px] font-medium tracking-[0.18em] text-[#e10600] uppercase">
-              {dict.admin.kicker}
-            </p>
+    <div className="rl-admin-shell min-h-screen overflow-x-clip bg-[#05070d] text-[#f4f7fb]">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#05070d]/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <RedLineSwooshLogo href="/admin" className="text-[1.2rem] sm:text-[1.45rem]" />
+              <p className="mt-2 text-[11px] font-medium tracking-[0.18em] text-[#e10600] uppercase">
+                {dict.admin.kicker}
+              </p>
+            </div>
+            <div className="shrink-0 sm:hidden">
+              <LocaleSwitch locale={locale} label={dict.localeLabel} prominent />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <p className="text-sm text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 sm:justify-end sm:gap-4">
+            <p className="min-w-0 truncate text-sm text-muted-foreground">
               {dict.admin.signedIn} <span className="text-foreground">{user.email}</span>
             </p>
-            <LocaleSwitch locale={locale} label={dict.localeLabel} />
+            <div className="hidden sm:block">
+              <LocaleSwitch locale={locale} label={dict.localeLabel} prominent />
+            </div>
             <form action={logoutAction}>
               <Button type="submit" variant="outline" size="sm">
                 {dict.nav.logout}

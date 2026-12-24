@@ -32,14 +32,31 @@ describe("auth and onboarding dark theme", () => {
     expect(onboarding).not.toContain("bg-white");
   });
 
-  it("leaves admin and embed on their existing light surfaces", () => {
+  it("restyles admin onto the dark shell and leaves embed light", () => {
     const admin = read("src/app/admin/layout.tsx");
+    const adminPage = read("src/app/admin/page.tsx");
+    const logs = read("src/app/admin/onboarding-logs/page.tsx");
+    const logLive = read("src/components/admin/onboarding-log-live.tsx");
     const embed = read("src/app/embed/[publicKey]/page.tsx");
     const css = read("src/app/globals.css");
 
-    expect(admin).toContain("bg-white");
+    expect(admin).toContain("rl-admin-shell");
+    expect(admin).toContain("RedLineSwooshLogo");
+    expect(admin).toContain("prominent");
+    expect(admin).not.toContain("bg-white");
     expect(admin).not.toContain("rl-auth-shell");
+    expect(adminPage).toContain("rl-glass");
+    expect(adminPage).not.toContain("bg-[#fafafa]");
+    expect(adminPage).not.toContain("bg-white px-2");
+    expect(logs).not.toContain("bg-[#fafafa]");
+    expect(logLive).toContain("rl-glass");
+    expect(logLive).not.toContain("bg-white px-2");
+    expect(logLive).not.toContain("bg-[#fafafa]");
+    expect(css).toContain(".rl-admin-shell");
+    expect(css).not.toContain("html:has(.rl-admin-shell)");
+    expect(css).toContain(".rl-admin-shell .rl-glass");
     expect(embed).not.toContain("rl-auth-shell");
-    expect(css).toContain("/admin and /embed stay");
+    expect(embed).not.toContain("rl-admin-shell");
+    expect(css).toContain("/embed stays light");
   });
 });
