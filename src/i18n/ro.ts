@@ -949,6 +949,7 @@ export const ro = {
     emptyPrompt: "Spuneți-ne cu ce vă putem ajuta.",
     fallback: "Am notat. Cu ce vă mai pot ajuta?",
     modelError: "Nu am putut genera un răspuns acum. Mesajul a fost salvat și îl vedeți în panou.",
+    handedOver: "Recepția a preluat această conversație. Mesajul a fost salvat și vă vom răspunde aici.",
     you: "Dumneavoastră",
     desk: "REDLINE",
   },

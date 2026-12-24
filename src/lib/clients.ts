@@ -604,7 +604,7 @@ export async function isClientBlocked(tenantId: string, identity: ClientIdentity
   return Boolean(
     findBlockedClient(blocked, {
       visitorId: visitor.id,
-      phone: visitor.phone || identity.phone,
+      phone: visitor.phone || phoneFromChannelAnonKey(visitor.anonKey) || identity.phone,
       email: visitor.email || identity.email,
     }),
   );

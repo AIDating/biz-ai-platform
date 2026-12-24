@@ -5,6 +5,7 @@ import { offerBooking } from "@/lib/booking-flow";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { extractEmail, extractPhone } from "@/lib/intent";
+import { phoneFromChannelAnonKey } from "@/lib/client-identity";
 import { formatDurationLabel } from "@/lib/stay";
 
 type VisitorRow = {
@@ -137,7 +138,8 @@ export async function executeTool(
       }, locale);
     }
     const visitor = await db.visitor.findFirst({ where: { id: visitorId } });
-    if (!visitor?.name || (!visitor.phone && !visitor.email)) {
+    const channelPhone = visitor?.phone || phoneFromChannelAnonKey(visitor?.anonKey);
+    if (!visitor?.name || (!channelPhone && !visitor.email)) {
       return { ok: false, error: "missing_contact" };
     }
     try {
@@ -147,7 +149,7 @@ export async function executeTool(
         durationMinutes: call.arguments.durationMinutes,
         stayDays: call.arguments.stayDays,
         clientName: visitor.name,
-        clientPhone: visitor.phone,
+        clientPhone: channelPhone,
         clientEmail: visitor.email,
         service,
         visitorId: visitor.id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   sendInboxWhatsAppReplyAction,
   type InboxActionState,
@@ -24,7 +24,12 @@ export function InboxWhatsAppComposer({
   windowExpiresLabel: string;
   connected: boolean;
 }) {
-  const [state, action, pending] = useActionState(sendInboxWhatsAppReplyAction, initial);
+  const [draft, setDraft] = useState("");
+  const [state, action, pending] = useActionState(async (prev: InboxActionState, formData: FormData) => {
+    const result = await sendInboxWhatsAppReplyAction(prev, formData);
+    if (result.ok) setDraft("");
+    return result;
+  }, initial);
   const canSend = within24hWindow && connected;
 
   return (
@@ -48,6 +53,8 @@ export function InboxWhatsAppComposer({
           name="text"
           rows={2}
           maxLength={2000}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
           disabled={!canSend || pending}
           placeholder={dict.conversations.replyPlaceholder}
           className="min-h-12 rounded-2xl border-white/10 bg-black/20"

@@ -176,6 +176,16 @@ export function resolveInboxVisitorPhone(visitor: Pick<InboxVisitorRecord, "phon
   return phoneFromChannelAnonKey(visitor.anonKey);
 }
 
+/**
+ * Staff WhatsApp replies must go to the Meta identity in `anonKey` (`wa-<digits>`).
+ * `Visitor.phone` is mutable from the public widget and must not choose the destination.
+ */
+export function whatsappReplyDestination(visitor: Pick<InboxVisitorRecord, "anonKey">): string {
+  const anonKey = String(visitor.anonKey ?? "").trim();
+  if (!anonKey.startsWith("wa-")) return "";
+  return phoneFromChannelAnonKey(anonKey);
+}
+
 export function inboxClientIdentity(visitor: InboxVisitorRecord) {
   return {
     visitorId: visitor.id,
@@ -306,9 +316,12 @@ export function summarizeClientForInbox(input: {
   const clientKey = profile?.clientKey ?? grouped?.clientKey ?? fallback.clientKey;
   const phone = profile?.phone || grouped?.phone || fallback.phone;
   const email = profile?.email || grouped?.email || fallback.email;
-  const appointments = (profile?.appointments ?? input.appointments).filter((appointment) =>
-    appointmentBelongsToVisitor(appointment, input.visitor, phone),
-  );
+  const appointments = profile?.appointments
+    ? profile.appointments
+    : input.appointments.filter((appointment) => {
+        if (appointment.visitorId && grouped?.visitorIds.includes(appointment.visitorId)) return true;
+        return appointmentBelongsToVisitor(appointment, input.visitor, phone);
+      });
   const active = appointments.filter((appointment) => !CANCELLED_STATUSES.has(String(appointment.status).toLowerCase()));
   const upcoming = active
     .filter((appointment) => {
@@ -398,7 +411,6 @@ export async function loadInbox(
     db.conversation.findMany({
       where: { channel: { in: [...INBOX_CUSTOMER_CHANNELS] } },
       orderBy: { lastMessageAt: "desc" },
-      take: 200,
       include: {
         visitor: true,
         messages: { orderBy: { createdAt: "desc" }, take: 1 },
@@ -590,9 +602,18 @@ export async function sendInboxWhatsAppReply(input: {
   const accessToken = secrets.secrets.accessToken ?? "";
   if (!secrets.enabled || !phoneNumberId || !accessToken) return { ok: false, error: "not_connected" };
 
-  const to = normalizePhoneDigits(resolveInboxVisitorPhone(conversation.visitor)) ||
-    String(conversation.visitor.anonKey).replace(/^wa-/, "").replace(/\D/g, "");
+  const to = whatsappReplyDestination(conversation.visitor);
   if (!to) return { ok: false, error: "no_phone" };
+
+  const now = input.now ?? new Date();
+  const stored = await db.message.create({
+    data: {
+      tenantId: input.tenantId,
+      conversationId: conversation.id,
+      role: "staff",
+      content: text,
+    },
+  });
 
   const sent = await sendWhatsAppText({
     phoneNumberId,
@@ -601,17 +622,11 @@ export async function sendInboxWhatsAppReply(input: {
     text,
     fetcher: input.fetcher,
   });
-  if (!sent.ok) return { ok: false, error: "send_failed" };
+  if (!sent.ok) {
+    await db.message.deleteMany({ where: { id: stored.id } });
+    return { ok: false, error: "send_failed" };
+  }
 
-  const now = input.now ?? new Date();
-  await db.message.create({
-    data: {
-      tenantId: input.tenantId,
-      conversationId: conversation.id,
-      role: "staff",
-      content: text,
-    },
-  });
   await db.conversation.updateMany({
     where: { id: conversation.id },
     data: {

@@ -949,6 +949,7 @@ export const en: Dictionary = {
     emptyPrompt: "Tell us how we can help.",
     fallback: "Noted. What else can I help with?",
     modelError: "I could not write a reply just now. The message was saved and you can see it in the dashboard.",
+    handedOver: "Reception has taken over this conversation. Your message was saved and we will reply here.",
     you: "You",
     desk: "REDLINE",
   },

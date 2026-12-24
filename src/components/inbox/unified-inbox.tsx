@@ -112,7 +112,7 @@ export function UnifiedInbox({
 
         <section className="cc-glass flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 p-4">
           {showBackLink ? (
-            <Link href="/dashboard/conversatii" className="mb-3 text-sm underline lg:hidden">
+            <Link href={filterHref(filters)} className="mb-3 text-sm underline lg:hidden">
               {dict.conversations.back}
             </Link>
           ) : null}
@@ -274,6 +274,7 @@ function InboxThreadPane({
 
       {thread.channel === "whatsapp" ? (
         <InboxWhatsAppComposer
+          key={thread.id}
           conversationId={thread.id}
           dict={dict}
           within24hWindow={Boolean(thread.whatsappWindow?.within24hWindow)}

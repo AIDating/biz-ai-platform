@@ -4,11 +4,13 @@ import { deriveClientKey } from "@/lib/clients";
 import {
   buildInboxThreadSummary,
   filterInboxThreads,
+  summarizeClientForInbox,
   isOwnerDashboardThread,
   matchesInboxSearch,
   parseInboxFilters,
   resolveInboxVisitorPhone,
   whatsappCareWindow,
+  whatsappReplyDestination,
   type InboxConversationRecord,
   type InboxThreadSummary,
 } from "@/lib/inbox";
@@ -66,6 +68,12 @@ describe("inbox channel identity fallback", () => {
     expect(deriveClientKey({ phone: resolveInboxVisitorPhone({ phone: "", anonKey: "phone-0733555019" }) })).toBe(
       "p:40733555019",
     );
+  });
+
+  it("sends staff WhatsApp replies to the Meta anonKey identity, not a mutable visitor phone", () => {
+    expect(whatsappReplyDestination({ anonKey: "wa-40744111222" })).toBe("40744111222");
+    expect(whatsappReplyDestination({ anonKey: "phone-40744111222" })).toBe("");
+    expect(whatsappReplyDestination({ anonKey: "widget-uuid-key" })).toBe("");
   });
 });
 
@@ -191,5 +199,47 @@ describe("inbox filtering and owner-chat exclusion", () => {
     expect(summary?.client.clientPath).toBe("/dashboard/clienti/p%3A40744111222");
     expect(summary?.client.upcomingCount).toBe(1);
     expect(summary?.whatsappWindow?.within24hWindow).toBe(true);
+  });
+
+  it("keeps grouped client appointments that belong to another visitor on the same card", () => {
+    const summary = summarizeClientForInbox({
+      visitor: visitor({ id: "vis_wa", anonKey: "wa-40744111222", name: "Maria Stan", source: "whatsapp" }),
+      directory: [
+        {
+          clientKey: "p:40744111222",
+          aliasKeys: ["p:40744111222"],
+          name: "Maria Stan",
+          phone: "40744111222",
+          email: "",
+          visitorIds: ["vis_wa", "vis_widget"],
+          appointmentIds: ["apt_widget"],
+          leadIds: [],
+          appointmentCount: 1,
+          lastVisitAt: null,
+          kind: "returning",
+          isBlocked: false,
+          blockedReason: "",
+          staffNotes: "",
+          preferences: { preferredWorker: "", preferredTime: "", notes: "" },
+          overlayId: null,
+        },
+      ],
+      appointments: [
+        {
+          id: "apt_widget",
+          visitorId: "vis_widget",
+          clientName: "Maria Stan",
+          clientPhone: "",
+          clientEmail: "",
+          service: "Tuns",
+          status: "confirmed",
+          startsAt: "2026-12-26T10:00:00.000Z",
+          endsAt: "2026-12-26T10:45:00.000Z",
+        },
+      ],
+      now: NOW,
+    });
+    expect(summary.upcomingCount).toBe(1);
+    expect(summary.nextAppointment?.id).toBe("apt_widget");
   });
 });

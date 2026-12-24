@@ -12,6 +12,12 @@ import { chatBodySchema } from "@/lib/validators";
 
 type RouteContext = { params: Promise<{ publicKey: string }> };
 
+/** Widget keys are browser UUIDs. `wa-` / `phone-` belong to WhatsApp and Phone AI visitors. */
+function isPublicWidgetVisitorKey(value: string) {
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(value)) return false;
+  return !/^(?:wa|phone)-/i.test(value);
+}
+
 export async function GET(request: Request, context: RouteContext) {
   const { publicKey } = await context.params;
   const limited = rateLimit(`widget-read:${clientIp(request)}:${publicKey}`, 60, 60_000);
@@ -30,12 +36,13 @@ export async function GET(request: Request, context: RouteContext) {
   const visitorKey = url.searchParams.get("visitorKey") ?? "";
   let messages: { id: string; role: string; content: string; createdAt: string }[] = [];
   let visitor = { name: "", phone: "", email: "" };
-  if (/^[A-Za-z0-9_-]{8,80}$/.test(visitorKey)) {
+  if (isPublicWidgetVisitorKey(visitorKey)) {
     const row = await db.visitor.findFirst({ where: { anonKey: visitorKey } });
     if (row) {
       visitor = { name: row.name, phone: row.phone, email: row.email };
       const conversation = await db.conversation.findFirst({
-        where: { visitorId: row.id, channel: "web_widget", status: "open" },
+        where: { visitorId: row.id, channel: "web_widget", status: { in: ["open", "handed_over"] } },
+        orderBy: { lastMessageAt: "desc" },
       });
       if (conversation) {
         const rows = await db.message.findMany({
@@ -98,6 +105,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
   const parsed = chatBodySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
+  if (!isPublicWidgetVisitorKey(parsed.data.visitorKey)) {
+    return NextResponse.json({ error: "invalid" }, { status: 400 });
+  }
   if (!parsed.data.message.trim() && !parsed.data.slotStartsAt && !parsed.data.contact && !parsed.data.workerId) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
