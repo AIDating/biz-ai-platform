@@ -78,6 +78,33 @@ export function zonedWallTime(
   return fromZonedTime(new Date(year, month - 1, day, hour, minute, 0), timeZone);
 }
 
+/**
+ * Same as `zonedWallTime`, but returns null when that local clock time does not
+ * exist (DST spring-forward gap) or does not round-trip to the requested parts.
+ */
+export function zonedWallTimeIfValid(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string,
+) {
+  const instant = zonedWallTime(year, month, day, hour, minute, timeZone);
+  if (Number.isNaN(instant.getTime())) return null;
+  const parts = zonedParts(instant, timeZone);
+  if (
+    parts.year !== year ||
+    parts.month !== month ||
+    parts.day !== day ||
+    parts.hour !== hour ||
+    parts.minute !== minute
+  ) {
+    return null;
+  }
+  return instant;
+}
+
 export function startOfZonedDay(date: Date, timeZone: string) {
   const parts = zonedParts(date, timeZone);
   return zonedWallTime(parts.year, parts.month, parts.day, 0, 0, timeZone);

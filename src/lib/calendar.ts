@@ -141,6 +141,8 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       });
     }
     for (const appointment of visits) {
+      // A previous day's buffer can cross midnight. Keep the card on the start day only.
+      if (appointment.startsAt < day || appointment.startsAt >= dayEnd) continue;
       if (daySlots.some((slot) => slot.appointment?.id === appointment.id)) continue;
       daySlots.push({
         startsAt: appointment.startsAt.toISOString(),

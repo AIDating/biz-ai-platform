@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   createAppointmentAction,
@@ -28,7 +28,7 @@ import type { CalendarAppointment, CalendarDay, CalendarServiceOption } from "@/
 import { cn } from "@/lib/cn";
 import { durationAfterServicePick } from "@/lib/service-duration";
 import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
-import { formatWhen, zonedParts } from "@/lib/time";
+import { formatDay, formatWhen, parseDayKey, zonedParts } from "@/lib/time";
 
 const initial: ActionState = { ok: false, error: "" };
 
@@ -101,6 +101,23 @@ export function CalendarBoard({
 
   const editing = editingId ? activeById.get(editingId) ?? null : null;
 
+  const syncCreateSchedule = useCallback(
+    (date: string, time: string) => {
+      const parsed = parseDayKey(date, timezone);
+      setCreateDraft((current) =>
+        current
+          ? {
+              ...current,
+              date,
+              time,
+              dayLabel: parsed ? formatDay(parsed, timezone, locale) : current.dayLabel,
+            }
+          : current,
+      );
+    },
+    [locale, timezone],
+  );
+
   function openManualCreate() {
     const today = days.find((day) => day.isToday) ?? days[0];
     const firstFree =
@@ -108,12 +125,13 @@ export function CalendarBoard({
       days.flatMap((day) => day.slots).find((slot) => !slot.appointment);
     if (firstFree) {
       const parts = toZonedDateAndTime(firstFree.startsAt, timezone);
+      const slotDay = days.find((day) => day.slots.some((slot) => slot.startsAt === firstFree.startsAt));
       setCreateDraft({
         date: parts.date,
         time: parts.time,
         startsAt: firstFree.startsAt,
         durationMinutes: minutesBetween(firstFree.startsAt, firstFree.endsAt),
-        dayLabel: today?.label ?? weekStart,
+        dayLabel: slotDay?.label ?? today?.label ?? weekStart,
       });
       return;
     }
@@ -286,7 +304,7 @@ export function CalendarBoard({
           </DialogHeader>
           {createDraft ? (
             <BookingForm
-              key={`${createDraft.date}-${createDraft.time}`}
+              key="manual-create"
               mode="create"
               initialDate={createDraft.date}
               initialTime={createDraft.time}
@@ -296,6 +314,7 @@ export function CalendarBoard({
               workers={workers}
               locale={locale}
               dict={dict}
+              onScheduleChange={syncCreateSchedule}
               onDone={() => setCreateDraft(null)}
             />
           ) : null}
@@ -425,12 +444,25 @@ function StatusControls({
   const [state, formAction, pending] = useActionState(setAppointmentStatusAction, initial);
   const [submittedStatus, setSubmittedStatus] = useState<AppointmentStatus | null>(null);
   const transitions = new Set(allowedStatusTransitions(appointment.status));
+  const releaseGeneration = useRef(0);
+  const pendingGeneration = useRef(0);
 
   useEffect(() => {
-    if (state.ok && (submittedStatus === "cancelled" || submittedStatus === "no_show")) {
+    if (pending) {
+      pendingGeneration.current = releaseGeneration.current;
+      return;
+    }
+    if (pendingGeneration.current === 0) return;
+    const finishedGeneration = pendingGeneration.current;
+    pendingGeneration.current = 0;
+    if (
+      state.ok &&
+      finishedGeneration === releaseGeneration.current &&
+      (submittedStatus === "cancelled" || submittedStatus === "no_show")
+    ) {
       onReleased();
     }
-  }, [state.ok, submittedStatus, onReleased]);
+  }, [pending, state.ok, submittedStatus, onReleased]);
 
   return (
     <div className="space-y-2 rounded-2xl border border-white/12 p-3">
@@ -457,7 +489,12 @@ function StatusControls({
             <form
               key={status}
               action={formAction}
-              onSubmit={() => setSubmittedStatus(status)}
+              onSubmit={() => {
+              setSubmittedStatus(status);
+              if (status === "cancelled" || status === "no_show") {
+                releaseGeneration.current += 1;
+              }
+            }}
             >
               <input type="hidden" name="id" value={appointment.id} />
               <input type="hidden" name="status" value={status} />
@@ -599,6 +636,7 @@ function BookingForm({
   locale,
   dict,
   defaults,
+  onScheduleChange,
   onDone,
 }: {
   mode: "create" | "edit";
@@ -612,6 +650,7 @@ function BookingForm({
   locale: "ro" | "en";
   dict: Dictionary;
   defaults?: CalendarAppointment;
+  onScheduleChange?: (date: string, time: string) => void;
   onDone: () => void;
 }) {
   const action = mode === "create" ? createAppointmentAction : updateAppointmentAction;
@@ -629,6 +668,10 @@ function BookingForm({
   useEffect(() => {
     if (state.ok) onDone();
   }, [state.ok, onDone]);
+
+  useEffect(() => {
+    onScheduleChange?.(date, time);
+  }, [date, time, onScheduleChange]);
 
   function pickService(item: CalendarServiceOption) {
     setService(item.name);

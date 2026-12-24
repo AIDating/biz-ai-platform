@@ -106,11 +106,13 @@ export async function executeTool(
     const limit = Math.min(8, Math.max(1, Number(call.arguments.limit) || 4));
     const day = clean(call.arguments.day, 10);
     const workerId = clean(call.arguments.workerId, 40);
+    const service = clean(call.arguments.service, 80);
     const offer = await offerBooking(tenantId, {
       channel: bookingChannel(channel),
       locale,
       day: day || null,
       workerId: workerId || null,
+      service: service || null,
       limit,
     });
     return {
