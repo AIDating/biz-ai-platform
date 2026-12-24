@@ -34,11 +34,16 @@ async function Appointments({ searchParams }: { searchParams: Promise<{ week?: s
       ) : null}
       <CalendarBoard
         days={week.days}
+        released={week.released}
         prevWeek={week.prevWeek}
         nextWeek={week.nextWeek}
         weekStart={week.weekStart}
+        timezone={week.timezone}
+        slotMinutes={week.slotMinutes}
+        defaultBufferMinutes={week.defaultBufferMinutes}
         services={week.services}
         workers={week.workers}
+        locale={locale}
         dict={dict}
       />
     </div>
