@@ -6,12 +6,7 @@ import {
   parseClientKey,
   type ClientIdentityInput,
 } from "@/lib/client-identity";
-import {
-  clientNotificationsOptOut,
-  findGroupedClient,
-  loadClientDirectory,
-  serializeClientNotificationsOptOut,
-} from "@/lib/clients";
+import { clientNotificationsOptOut, serializeClientNotificationsOptOut } from "@/lib/clients";
 import { basePrisma } from "@/lib/db";
 import { loadTenantNotificationSettings } from "@/lib/notifications/config";
 import { optOutConfirmationMessage } from "@/lib/notifications/templates";
@@ -79,29 +74,83 @@ async function loadTenantOverlays(tenantId: string): Promise<OverlayIdentity[]> 
   });
 }
 
+const ALIAS_CACHE_TTL_MS = 15_000;
+const aliasRecordCache = new Map<string, { expires: number; records: string[][] }>();
+
+async function loadAliasRecords(tenantId: string): Promise<string[][]> {
+  const cached = aliasRecordCache.get(tenantId);
+  if (cached && cached.expires > Date.now()) return cached.records;
+
+  const [clients, appointments, leads, visitors] = await Promise.all([
+    basePrisma.client.findMany({
+      where: { tenantId },
+      select: { clientKey: true, phone: true, email: true },
+    }),
+    basePrisma.appointment.findMany({
+      where: { tenantId },
+      select: { visitorId: true, clientPhone: true, clientEmail: true },
+    }),
+    basePrisma.lead.findMany({
+      where: { tenantId },
+      select: { visitorId: true, phone: true, email: true },
+    }),
+    basePrisma.visitor.findMany({
+      where: { tenantId },
+      select: { id: true, phone: true, email: true },
+    }),
+  ]);
+
+  const records = [
+    ...clients.map((row) => identityTokens({ phone: row.phone, email: row.email, clientKey: row.clientKey })),
+    ...appointments.map((row) =>
+      identityTokens({ phone: row.clientPhone, email: row.clientEmail, visitorId: row.visitorId }),
+    ),
+    ...leads.map((row) => identityTokens({ phone: row.phone, email: row.email, visitorId: row.visitorId })),
+    ...visitors.map((row) => identityTokens({ phone: row.phone, email: row.email, visitorId: row.id })),
+  ].filter((tokens) => tokens.length > 0);
+
+  aliasRecordCache.set(tenantId, { expires: Date.now() + ALIAS_CACHE_TTL_MS, records });
+  return records;
+}
+
+export function expandIdentityTokens(seed: Iterable<string>, records: readonly (readonly string[])[]): string[] {
+  const tokens = new Set([...seed].filter(Boolean));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const record of records) {
+      if (!record.some((token) => tokens.has(token))) continue;
+      for (const token of record) {
+        if (!tokens.has(token)) {
+          tokens.add(token);
+          grew = true;
+        }
+      }
+    }
+  }
+  return [...tokens];
+}
+
 async function resolveIdentity(tenantId: string, input: ClientOptOutIdentity): Promise<ClientOptOutIdentity> {
   const identity: ClientOptOutIdentity = {
     ...input,
     visitorIds: [...new Set([...(input.visitorIds ?? []), String(input.visitorId ?? "").trim()].filter(Boolean))],
   };
-  const lookupKey =
-    input.clientKey ||
-    deriveClientKey({ phone: input.phone, email: input.email, visitorId: input.visitorId }) ||
-    "";
-  if (!lookupKey) return identity;
+  const seed = identityTokenSet(identity);
+  if (seed.size === 0) return identity;
 
-  const directory = await loadClientDirectory(tenantId);
-  const grouped = findGroupedClient(directory, lookupKey);
-  if (!grouped) return identity;
+  const expanded = expandIdentityTokens(seed, await loadAliasRecords(tenantId));
+  const visitorIds = expanded
+    .filter((token) => token.startsWith("v:"))
+    .map((token) => token.slice(2))
+    .filter(Boolean);
 
   return {
     ...identity,
-    phone: identity.phone || grouped.phone,
-    email: identity.email || grouped.email,
-    clientKey: grouped.clientKey,
-    aliasKeys: grouped.aliasKeys,
-    visitorIds: [...new Set([...(identity.visitorIds ?? []), ...grouped.visitorIds])],
-    visitorId: identity.visitorId || grouped.visitorIds[0] || null,
+    aliasKeys: expanded,
+    visitorIds: [...new Set([...(identity.visitorIds ?? []), ...visitorIds])],
+    visitorId: identity.visitorId || visitorIds[0] || null,
+    clientKey: identity.clientKey || deriveClientKey({ phone: identity.phone, email: identity.email, visitorId: identity.visitorId }),
   };
 }
 

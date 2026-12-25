@@ -5,6 +5,7 @@ import {
   DEFAULT_CHANNEL_ORDER,
 } from "@/lib/notifications/config";
 import {
+  claimRetryOwnsPending,
   dispatchNotification,
   dispatchNotificationSafe,
   notificationWorkerName,
@@ -13,7 +14,12 @@ import {
   type NotificationLogWrite,
 } from "@/lib/notifications/dispatch";
 import { onAppointmentCreated } from "@/lib/notifications/hooks";
-import { anyOverlayOptedOut, matchNotificationKeyword, overlayMatchesNotificationIdentity } from "@/lib/notifications/opt-out";
+import {
+  anyOverlayOptedOut,
+  expandIdentityTokens,
+  matchNotificationKeyword,
+  overlayMatchesNotificationIdentity,
+} from "@/lib/notifications/opt-out";
 import { isWithinQuietHours } from "@/lib/notifications/quiet-hours";
 import { reminderEventForStart, reminderWindow } from "@/lib/notifications/reminders";
 import { buildNotificationMessage } from "@/lib/notifications/templates";
@@ -318,6 +324,33 @@ describe("dispatch guards", () => {
     expect(claimAt).toBeGreaterThan(frozen.getTime());
   });
 
+  it("treats a retried claim as owned when the pending row has the same token", () => {
+    expect(claimRetryOwnsPending({ status: "pending", providerMessageId: "claim-1" }, "claim-1")).toBe(true);
+    expect(claimRetryOwnsPending({ status: "pending", providerMessageId: "claim-2" }, "claim-1")).toBe(false);
+    expect(claimRetryOwnsPending({ status: "sent", providerMessageId: "claim-1" }, "claim-1")).toBe(false);
+  });
+
+  it("sends after a claim write commits and then throws on the first attempt", async () => {
+    let pendingToken = "";
+    let attempts = 0;
+    const { deps } = memoryDeps({
+      claimLog: async (_row, _now, claimToken) => {
+        attempts += 1;
+        if (attempts === 1) {
+          pendingToken = claimToken;
+          throw new Error("timeout_after_commit");
+        }
+        return claimRetryOwnsPending({ status: "pending", providerMessageId: pendingToken }, claimToken)
+          ? "claimed"
+          : "duplicate";
+      },
+      sendWhatsApp: async () => ({ ok: true, skipped: false, providerMessageId: "wamid.retry", error: "" }),
+    });
+    const result = await dispatchNotification({ tenantId: "ten_1", appointmentId: "apt_1", event: "created" }, deps);
+    expect(attempts).toBe(2);
+    expect(result).toMatchObject({ status: "sent", channel: "whatsapp" });
+  });
+
   it("returns failed instead of duplicate when the claim write keeps failing", async () => {
     const { deps } = memoryDeps({
       claimLog: async () => {
@@ -393,6 +426,20 @@ describe("alias opt-out", () => {
         identity,
       ),
     ).toBe(true);
+  });
+
+  it("expands visitor aliases from identity records without regrouping the full directory", () => {
+    const expanded = expandIdentityTokens(
+      ["p:40733123456"],
+      [
+        ["p:40733123456", "v:vis_1"],
+        ["v:vis_1", "e:ioana@example.com"],
+        ["e:ioana@example.com", "v:vis_2"],
+        ["p:40700000000"],
+      ],
+    );
+    expect(expanded).toEqual(expect.arrayContaining(["p:40733123456", "v:vis_1", "e:ioana@example.com", "v:vis_2"]));
+    expect(expanded).not.toContain("p:40700000000");
   });
 });
 

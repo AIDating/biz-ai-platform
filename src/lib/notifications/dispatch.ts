@@ -80,7 +80,7 @@ export type DispatchDeps = {
   isBlocked?: (tenantId: string, appointment: DispatchAppointment) => Promise<boolean>;
   findExistingLogs?: (tenantId: string, prefix: string) => Promise<ExistingNotificationLog[]>;
   writeLog?: (row: NotificationLogWrite) => Promise<"created" | "duplicate">;
-  claimLog?: (row: NotificationLogWrite, now: Date) => Promise<"claimed" | "duplicate">;
+  claimLog?: (row: NotificationLogWrite, now: Date, claimToken: string) => Promise<"claimed" | "duplicate">;
   insideWhatsAppWindow?: (tenantId: string, phone: string) => Promise<boolean>;
   sendWhatsApp?: (input: {
     tenantId: string;
@@ -180,8 +180,19 @@ async function defaultWriteLog(row: NotificationLogWrite): Promise<"created" | "
   }
 }
 
-async function defaultClaimLog(row: NotificationLogWrite, now: Date): Promise<"claimed" | "duplicate"> {
-  const data = { ...logData(row), status: "pending", createdAt: now };
+export function claimRetryOwnsPending(
+  existing: { status: string; providerMessageId: string },
+  claimToken: string,
+): boolean {
+  return existing.status === "pending" && Boolean(claimToken) && existing.providerMessageId === claimToken;
+}
+
+async function defaultClaimLog(
+  row: NotificationLogWrite,
+  now: Date,
+  claimToken: string,
+): Promise<"claimed" | "duplicate"> {
+  const data = { ...logData(row), status: "pending", createdAt: now, providerMessageId: claimToken };
   try {
     await basePrisma.notificationLog.create({
       data: {
@@ -195,9 +206,10 @@ async function defaultClaimLog(row: NotificationLogWrite, now: Date): Promise<"c
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
     const existing = await basePrisma.notificationLog.findFirst({
       where: { tenantId: row.tenantId, dedupeKey: row.dedupeKey },
-      select: { status: true, createdAt: true },
+      select: { status: true, createdAt: true, providerMessageId: true },
     });
     if (!existing || TERMINAL_SUCCESS.has(existing.status)) return "duplicate";
+    if (claimRetryOwnsPending(existing, claimToken)) return "claimed";
     const staleBefore = new Date(now.getTime() - NOTIFICATION_CLAIM_STALE_MS);
     if (existing.status === "pending" && existing.createdAt > staleBefore) return "duplicate";
     const updated = await basePrisma.notificationLog.updateMany({
@@ -209,7 +221,7 @@ async function defaultClaimLog(row: NotificationLogWrite, now: Date): Promise<"c
           { status: "pending", createdAt: { lte: staleBefore } },
         ],
       },
-      data: { status: "pending", createdAt: now, error: "", sentAt: null },
+      data: { status: "pending", createdAt: now, error: "", sentAt: null, providerMessageId: claimToken },
     });
     return updated.count > 0 ? "claimed" : "duplicate";
   }
@@ -245,12 +257,12 @@ async function writeSafe(deps: DispatchDeps, row: NotificationLogWrite) {
   }
 }
 
-async function claimSafe(deps: DispatchDeps, row: NotificationLogWrite, now: Date) {
+async function claimSafe(deps: DispatchDeps, row: NotificationLogWrite, now: Date, claimToken: string) {
   const claimLog = deps.claimLog ?? defaultClaimLog;
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await claimLog(row, now);
+      return await claimLog(row, now, claimToken);
     } catch (error) {
       lastError = error;
     }
@@ -340,6 +352,19 @@ async function dispatchNotificationInner(
     visitorId: appointment.visitorId,
   }) ?? "";
 
+  const cycle = await confirmationCycle(input.tenantId, appointment, input.event, findLogs);
+  const prefix = eventDedupePrefix({
+    appointmentId: appointment.id,
+    event: input.event,
+    startsAt: appointment.startsAt,
+  });
+  const existing = (await findLogs(input.tenantId, prefix)).filter((row) =>
+    dedupeKeyMatchesCycle(row.dedupeKey, cycle),
+  );
+  if (existing.some((row) => TERMINAL_SUCCESS.has(row.status))) {
+    return { status: "skipped", channel: "none", error: "duplicate" };
+  }
+
   const optedOut = deps.isOptedOut
     ? await deps.isOptedOut(input.tenantId, appointment, clientKey)
     : await findClientOptOut(input.tenantId, {
@@ -363,6 +388,7 @@ async function dispatchNotificationInner(
         event: input.event,
         startsAt: appointment.startsAt,
         channel: "none",
+        cycle,
       }),
       error: "opted_out",
       scheduledFor: input.scheduledFor ?? null,
@@ -392,25 +418,13 @@ async function dispatchNotificationInner(
           event: input.event,
           startsAt: appointment.startsAt,
           channel: "none",
+          cycle,
         }),
         error: "blocked_client",
         scheduledFor: input.scheduledFor ?? null,
       });
       return { status: "skipped", channel: "none", error: "blocked_client" };
     }
-  }
-
-  const cycle = await confirmationCycle(input.tenantId, appointment, input.event, findLogs);
-  const prefix = eventDedupePrefix({
-    appointmentId: appointment.id,
-    event: input.event,
-    startsAt: appointment.startsAt,
-  });
-  const existing = (await findLogs(input.tenantId, prefix)).filter((row) =>
-    dedupeKeyMatchesCycle(row.dedupeKey, cycle),
-  );
-  if (existing.some((row) => TERMINAL_SUCCESS.has(row.status))) {
-    return { status: "skipped", channel: "none", error: "duplicate" };
   }
 
   const phone = recipientPhone(appointment);
@@ -459,6 +473,7 @@ async function dispatchNotificationInner(
         scheduledFor: input.scheduledFor ?? null,
       },
       new Date(),
+      crypto.randomUUID(),
     );
   } catch {
     return { status: "failed", channel: "none", error: "claim_failed" };
