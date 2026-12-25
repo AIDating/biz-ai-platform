@@ -74,13 +74,7 @@ async function loadTenantOverlays(tenantId: string): Promise<OverlayIdentity[]> 
   });
 }
 
-const ALIAS_CACHE_TTL_MS = 15_000;
-const aliasRecordCache = new Map<string, { expires: number; records: string[][] }>();
-
 async function loadAliasRecords(tenantId: string): Promise<string[][]> {
-  const cached = aliasRecordCache.get(tenantId);
-  if (cached && cached.expires > Date.now()) return cached.records;
-
   const [clients, appointments, leads, visitors] = await Promise.all([
     basePrisma.client.findMany({
       where: { tenantId },
@@ -109,7 +103,6 @@ async function loadAliasRecords(tenantId: string): Promise<string[][]> {
     ...visitors.map((row) => identityTokens({ phone: row.phone, email: row.email, visitorId: row.id })),
   ].filter((tokens) => tokens.length > 0);
 
-  aliasRecordCache.set(tenantId, { expires: Date.now() + ALIAS_CACHE_TTL_MS, records });
   return records;
 }
 

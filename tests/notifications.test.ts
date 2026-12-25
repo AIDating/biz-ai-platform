@@ -441,6 +441,25 @@ describe("alias opt-out", () => {
     expect(expanded).toEqual(expect.arrayContaining(["p:40733123456", "v:vis_1", "e:ioana@example.com", "v:vis_2"]));
     expect(expanded).not.toContain("p:40700000000");
   });
+
+  it("picks up a newly linked visitor alias from a fresh identity snapshot", () => {
+    const stale = expandIdentityTokens(["p:40733123456"], [["p:40733123456"]]);
+    expect(stale).not.toContain("v:vis_new");
+    const fresh = expandIdentityTokens(
+      ["p:40733123456"],
+      [
+        ["p:40733123456"],
+        ["p:40733123456", "v:vis_new"],
+      ],
+    );
+    expect(fresh).toContain("v:vis_new");
+    expect(
+      anyOverlayOptedOut(
+        [{ clientKey: "v:vis_new", phone: "", email: "", preferencesJson: "{\"notificationsOptOut\":true}" }],
+        { phone: "0733123456", aliasKeys: fresh, visitorIds: ["vis_new"] },
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("booking hooks", () => {
