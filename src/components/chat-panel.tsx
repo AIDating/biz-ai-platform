@@ -106,19 +106,22 @@ export function ChatPanel({
       return;
     }
     const data = await response.json();
+    const handoverNotice = data.reply === copy.handedOver;
     setMessages(data.messages ?? []);
-    setSlots(data.slots ?? []);
-    setWorkers(data.workers ?? []);
+    if (!handoverNotice) {
+      setSlots(data.slots ?? []);
+      setWorkers(data.workers ?? []);
+    }
     setVisitor(data.visitor ?? visitor);
     setOffline(Boolean(data.offline));
     setMock(Boolean(data.mock));
     setText("");
-    if (plainMessage) {
+    if (plainMessage && !handoverNotice) {
       setChosenWorker(null);
       setPendingSlot(null);
     } else if (data.needContact && extra?.slotStartsAt) {
       setPendingSlot(extra.slotStartsAt);
-    } else {
+    } else if (!handoverNotice) {
       setPendingSlot(null);
     }
     if (extra?.slotStartsAt && !data.needContact && (data.slots ?? []).length === 0) setChosenWorker(null);

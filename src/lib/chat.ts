@@ -172,7 +172,7 @@ export async function handleInbound(input: HandleInboundInput) {
     });
     await db.conversation.updateMany({
       where: { id: conversation.id },
-      data: { lastMessageAt: new Date(), status: handedOver ? "handed_over" : "open" },
+      data: { lastMessageAt: new Date() },
     });
     const messages = await recentConversationMessages(db, conversation.id);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
