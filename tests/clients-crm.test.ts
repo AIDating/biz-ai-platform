@@ -9,6 +9,7 @@ import {
   groupClientRecords,
   normalizeClientEmail,
   normalizePhoneDigits,
+  phoneFromChannelAnonKey,
 } from "@/lib/clients";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
@@ -31,6 +32,12 @@ describe("client identity normalization", () => {
     expect(deriveClientKey({ email: "Andrei.Pop@Email.COM", visitorId: "vis_1" })).toBe("e:andrei.pop@email.com");
     expect(deriveClientKey({ visitorId: "vis_1" })).toBe("v:vis_1");
     expect(deriveClientKey({})).toBeNull();
+  });
+
+  it("reads WhatsApp and Phone visitor keys as fallback phones", () => {
+    expect(phoneFromChannelAnonKey("wa-40744111222")).toBe("40744111222");
+    expect(phoneFromChannelAnonKey("phone-0733555019")).toBe("40733555019");
+    expect(phoneFromChannelAnonKey("owner:abc")).toBe("");
   });
 });
 
