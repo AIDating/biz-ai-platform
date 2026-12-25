@@ -335,7 +335,7 @@ async function main() {
   });
 
   const clinicaStart = atNext(2, 10, 0, tz);
-  await prisma.appointment.create({
+  const clinicaAppointment = await prisma.appointment.create({
     data: {
       tenantId: clinica.id,
       clientName: "Ioana Vasilescu",
@@ -346,6 +346,133 @@ async function main() {
       status: "booked",
       source: "web_widget",
     },
+  });
+  const clinicaConsultStart = atNext(3, 11, 0, tz);
+  const clinicaConsult = await prisma.appointment.create({
+    data: {
+      tenantId: clinica.id,
+      clientName: "Andrei Munteanu",
+      clientPhone: "0722987654",
+      service: "Consultație",
+      startsAt: clinicaConsultStart,
+      endsAt: new Date(clinicaConsultStart.getTime() + 30 * 60_000),
+      status: "confirmed",
+      source: "dashboard",
+    },
+  });
+
+  await prisma.integration.create({
+    data: {
+      tenantId: clinica.id,
+      channel: "notifications",
+      enabled: true,
+      configJson: JSON.stringify({
+        enabled: true,
+        events: {
+          created: true,
+          confirmed: true,
+          reminder_24h: true,
+          reminder_2h: true,
+          cancelled: true,
+        },
+        channelOrder: ["whatsapp", "sms"],
+        language: "ro",
+        quietHours: { enabled: true, start: "21:00", end: "08:00" },
+        templateNames: {
+          created: "",
+          confirmed: "",
+          reminder_24h: "",
+          reminder_2h: "",
+          cancelled: "",
+        },
+        smsSender: "",
+        smsMessagingServiceSid: "",
+        skipRemindersForBlocked: true,
+      }),
+    },
+  });
+
+  await prisma.client.create({
+    data: {
+      tenantId: clinica.id,
+      clientKey: "p:40722987654",
+      name: "Andrei Munteanu",
+      phone: "0722987654",
+      preferencesJson: JSON.stringify({
+        preferredWorker: "",
+        preferredTime: "",
+        notes: "",
+        notificationsOptOut: true,
+      }),
+    },
+  });
+
+  const logNow = new Date();
+  await prisma.notificationLog.createMany({
+    data: [
+      {
+        tenantId: clinica.id,
+        appointmentId: clinicaAppointment.id,
+        clientKey: "p:40733123456",
+        event: "created",
+        channel: "whatsapp",
+        recipient: "40733123456",
+        status: "sent",
+        dedupeKey: `${clinicaAppointment.id}:created:${clinicaAppointment.startsAt.toISOString()}:whatsapp`,
+        providerMessageId: "wamid.demo.created",
+        sentAt: new Date(logNow.getTime() - 50 * 60_000),
+        createdAt: new Date(logNow.getTime() - 50 * 60_000),
+      },
+      {
+        tenantId: clinica.id,
+        appointmentId: clinicaAppointment.id,
+        clientKey: "p:40733123456",
+        event: "reminder_24h",
+        channel: "sms",
+        recipient: "40733123456",
+        status: "sent",
+        dedupeKey: `${clinicaAppointment.id}:reminder_24h:${clinicaAppointment.startsAt.toISOString()}:sms`,
+        providerMessageId: "SMdemo24h",
+        sentAt: new Date(logNow.getTime() - 20 * 60_000),
+        createdAt: new Date(logNow.getTime() - 20 * 60_000),
+      },
+      {
+        tenantId: clinica.id,
+        appointmentId: clinicaConsult.id,
+        clientKey: "p:40722987654",
+        event: "confirmed",
+        channel: "none",
+        recipient: "40722987654",
+        status: "opted_out",
+        dedupeKey: `${clinicaConsult.id}:confirmed:${clinicaConsult.startsAt.toISOString()}:none`,
+        error: "opted_out",
+        createdAt: new Date(logNow.getTime() - 12 * 60_000),
+      },
+      {
+        tenantId: clinica.id,
+        appointmentId: clinicaConsult.id,
+        clientKey: "p:40722987654",
+        event: "reminder_2h",
+        channel: "whatsapp",
+        recipient: "40722987654",
+        status: "failed",
+        dedupeKey: `${clinicaConsult.id}:reminder_2h:${clinicaConsult.startsAt.toISOString()}:whatsapp`,
+        error: "whatsapp_outside_session_window",
+        createdAt: new Date(logNow.getTime() - 8 * 60_000),
+      },
+      {
+        tenantId: clinica.id,
+        appointmentId: clinicaAppointment.id,
+        clientKey: "p:40733123456",
+        event: "reminder_2h",
+        channel: "none",
+        recipient: "40733123456",
+        status: "skipped",
+        dedupeKey: `${clinicaAppointment.id}:reminder_2h:${clinicaAppointment.startsAt.toISOString()}:none`,
+        error: "sms_not_configured",
+        createdAt: new Date(logNow.getTime() - 4 * 60_000),
+      },
+    ],
   });
 
   const irisCurrent = monthWindow(0);

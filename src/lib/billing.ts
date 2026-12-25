@@ -87,6 +87,7 @@ export const PREMIUM_SERVICES_PATHS = [
   "/dashboard/widget",
   "/dashboard/whatsapp",
   "/dashboard/phone-ai",
+  "/dashboard/notificari",
 ] as const;
 
 /** True when a dashboard path belongs to a Premium Services-only section (including nested routes). */

@@ -5,6 +5,7 @@ import { handleInbound } from "@/lib/chat";
 import { basePrisma } from "@/lib/db";
 import { readChannelSecrets } from "@/lib/channels/store";
 import { getTenantPlan } from "@/lib/plan-access";
+import { handleWhatsAppOptOutKeyword } from "@/lib/notifications/opt-out";
 import { findTenantByPublicKey } from "@/lib/tenants";
 
 /**
@@ -197,17 +198,26 @@ export async function handleWhatsAppWebhook(input: {
     }
 
     try {
-      const result = await handleInbound({
+      const optOut = await handleWhatsAppOptOutKeyword({
         tenantId: tenant.id,
-        channel: "whatsapp",
-        visitorKey: `wa-${message.from}`,
+        phone: message.from,
         text: message.text,
       });
+      const reply = optOut.handled
+        ? optOut.reply
+        : (
+            await handleInbound({
+              tenantId: tenant.id,
+              channel: "whatsapp",
+              visitorKey: `wa-${message.from}`,
+              text: message.text,
+            })
+          ).reply;
       const sent = await sendWhatsAppText({
         phoneNumberId: config.fields.phoneNumberId ?? parsed.phoneNumberId,
         accessToken: config.secrets.accessToken ?? "",
         to: message.from,
-        text: result.reply,
+        text: reply,
         fetcher: input.fetcher,
       });
       await basePrisma.channelEvent.updateMany({

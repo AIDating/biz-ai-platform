@@ -18,6 +18,7 @@ import {
 } from "@/lib/appointments";
 import { assertSelfServiceClientAllowed } from "@/lib/clients";
 import { basePrisma } from "@/lib/db";
+import { onAppointmentCreated, onAppointmentMoved, onAppointmentStatusChanged } from "@/lib/notifications/hooks";
 import { TenantScopeError } from "@/lib/tenant-db";
 import {
   appointmentClashWhere,
@@ -141,7 +142,7 @@ export async function bookAppointment(tenantId: string, input: BookingDraft, tim
   }
 
   try {
-    return await basePrisma.$transaction(async (tx) => {
+    const created = await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
       const { bufferMinutes, busyUntil } = await resolveTenantBuffer(tx, tenantId, {
         startsAt: input.startsAt,
@@ -181,6 +182,8 @@ export async function bookAppointment(tenantId: string, input: BookingDraft, tim
         },
       });
     });
+    onAppointmentCreated(tenantId, created);
+    return created;
   } catch (error) {
     if (error instanceof BookingConflictError) throw error;
     if (isUniqueConflict(error)) throw new BookingConflictError();
@@ -317,7 +320,7 @@ export async function moveAppointment(
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
   assertRange(input.startsAt, input.endsAt, timeZone, options?.keepLegacyDuration);
   try {
-    return await basePrisma.$transaction(async (tx) => {
+    const moved = await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
       const current = await tx.appointment.findFirst({ where: { id, tenantId } });
       if (!current || !statusBlocksSlot(current.status)) return null;
@@ -362,6 +365,8 @@ export async function moveAppointment(
       });
       return tx.appointment.findFirst({ where: { id, tenantId } });
     });
+    onAppointmentMoved(tenantId, moved);
+    return moved;
   } catch (error) {
     if (error instanceof BookingConflictError) throw error;
     if (isUniqueConflict(error)) throw new BookingConflictError();
@@ -376,10 +381,11 @@ export async function setAppointmentStatus(
 ) {
   if (!tenantId) throw new TenantScopeError("A tenant id is required.");
   try {
-    return await basePrisma.$transaction(async (tx) => {
+    const updated = await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${tenantId}), 0)`;
       const current = await tx.appointment.findFirst({ where: { id, tenantId } });
       if (!current) return null;
+      const previousStatus = current.status;
       if (!canTransitionAppointmentStatus(current.status, status)) return null;
       if (statusReopensSlot(current.status, status)) {
         const currentBusyUntil = effectiveBusyUntil(current);
@@ -403,8 +409,11 @@ export async function setAppointmentStatus(
         data: { status },
       });
       if (result.count === 0) return null;
-      return tx.appointment.findFirst({ where: { id, tenantId } });
+      const row = await tx.appointment.findFirst({ where: { id, tenantId } });
+      return row ? { row, previousStatus } : null;
     });
+    onAppointmentStatusChanged(tenantId, updated?.row, updated?.previousStatus);
+    return updated?.row ?? null;
   } catch (error) {
     if (error instanceof BookingConflictError) throw error;
     if (isUniqueConflict(error)) throw new BookingConflictError();
