@@ -45,11 +45,13 @@ export async function GET(request: Request, context: RouteContext) {
         orderBy: { lastMessageAt: "desc" },
       });
       if (conversation) {
-        const rows = await db.message.findMany({
-          where: { conversationId: conversation.id },
-          orderBy: { createdAt: "asc" },
-          take: 40,
-        });
+        const rows = (
+          await db.message.findMany({
+            where: { conversationId: conversation.id },
+            orderBy: { createdAt: "desc" },
+            take: 40,
+          })
+        ).reverse();
         messages = rows.map((message) => ({
           id: message.id,
           role: message.role,

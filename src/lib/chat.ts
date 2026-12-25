@@ -15,6 +15,7 @@ import { bookingChannel, workerDisplayName } from "@/lib/booking-plan";
 import { offerBooking } from "@/lib/booking-flow";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
 import { phoneFromChannelAnonKey } from "@/lib/client-identity";
+import type { TenantClient } from "@/lib/tenant-db";
 
 export type HandleInboundInput = {
   tenantId: string;
@@ -32,6 +33,15 @@ export type HandleInboundInput = {
 
 export type PublicSlot = ReturnType<typeof describeSlot>;
 export type PublicWorker = { id: string; name: string; role: string; roleLabel: string; day: string };
+
+async function recentConversationMessages(db: TenantClient, conversationId: string) {
+  const rows = await db.message.findMany({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    take: 40,
+  });
+  return rows.reverse();
+}
 
 export async function handleInbound(input: HandleInboundInput) {
   const locale = input.locale === "en" ? "en" : "ro";
@@ -100,19 +110,35 @@ export async function handleInbound(input: HandleInboundInput) {
     }
   }
 
-  if (conversation.status === "handed_over") {
+  const handedOver = conversation.status === "handed_over";
+  const widgetBooking =
+    input.channel === "web_widget" &&
+    Boolean(input.slotStartsAt || (input.workerId && input.day && !text));
+  if (handedOver && input.channel !== "phone" && !widgetBooking) {
+    if (input.channel === "web_widget") {
+      const latest = await db.message.findFirst({
+        where: { conversationId: conversation.id },
+        orderBy: { createdAt: "desc" },
+      });
+      if (latest?.content !== dict.chat.handedOver) {
+        await db.message.create({
+          data: {
+            conversationId: conversation.id,
+            role: "assistant",
+            content: dict.chat.handedOver,
+            tenantId: input.tenantId,
+          },
+        });
+      }
+    }
     await db.conversation.updateMany({
       where: { id: conversation.id },
       data: { lastMessageAt: new Date() },
     });
-    const messages = await db.message.findMany({
-      where: { conversationId: conversation.id },
-      orderBy: { createdAt: "asc" },
-      take: 40,
-    });
+    const messages = await recentConversationMessages(db, conversation.id);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
     return {
-      reply: dict.chat.handedOver,
+      reply: input.channel === "web_widget" ? dict.chat.handedOver : "",
       offline: false,
       mock: llmMode().id === "mock",
       needContact: false,
@@ -146,13 +172,9 @@ export async function handleInbound(input: HandleInboundInput) {
     });
     await db.conversation.updateMany({
       where: { id: conversation.id },
-      data: { lastMessageAt: new Date(), status: "open" },
+      data: { lastMessageAt: new Date(), status: handedOver ? "handed_over" : "open" },
     });
-    const messages = await db.message.findMany({
-      where: { conversationId: conversation.id },
-      orderBy: { createdAt: "asc" },
-      take: 40,
-    });
+    const messages = await recentConversationMessages(db, conversation.id);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
     return {
       reply,
