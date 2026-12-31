@@ -1,0 +1,24 @@
+name: Reminders cron
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger reminders cron
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          URL: ${{ vars.REMINDERS_CRON_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is empty; skipping reminders cron."
+            exit 0
+          fi
+          if [ -z "$URL" ]; then
+            URL="https://biz-ai-platform.vercel.app/api/cron/reminders"
+          fi
+          curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$URL"

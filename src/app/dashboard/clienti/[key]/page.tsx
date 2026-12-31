@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PaymentPill, StatusPill } from "@/components/appointment-block";
 import { ClientCardForms } from "@/components/client-card-forms";
+import { ClientNotificationsPanel } from "@/components/client-notifications-panel";
 import { Badge } from "@/components/ui/badge";
 import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
 import { normalizeAppointmentStatus, normalizePaymentStatus } from "@/lib/appointments";
 import { decodeClientKeyParam, loadClientProfile } from "@/lib/clients";
+import { loadClientNotificationLogs } from "@/lib/notifications/queries";
 import { tenantDb } from "@/lib/tenant-db";
 import { formatWhen } from "@/lib/time";
 
@@ -28,6 +30,11 @@ async function ClientCard({ params }: { params: Promise<{ key: string }> }) {
   if (!profile) notFound();
   const agent = await tenantDb(user.tenantId).agentProfile.findFirst();
   const timezone = agent?.timezone ?? "Europe/Bucharest";
+  const notificationLogs = await loadClientNotificationLogs(
+    user.tenantId,
+    [profile.clientKey, ...profile.aliasKeys],
+    profile.appointments.map((appointment) => appointment.id),
+  );
 
   return (
     <div className="space-y-5">
@@ -59,6 +66,20 @@ async function ClientCard({ params }: { params: Promise<{ key: string }> }) {
         isBlocked={profile.isBlocked}
         blockedReason={profile.blockedReason}
         dict={dict}
+      />
+
+      <ClientNotificationsPanel
+        clientKey={profile.clientKey}
+        optedOut={profile.notificationsOptOut}
+        dict={dict}
+        logs={notificationLogs.map((log) => ({
+          id: log.id,
+          event: log.event,
+          channel: log.channel,
+          status: log.status,
+          recipient: log.recipient,
+          createdAtLabel: formatWhen(log.createdAt, timezone, locale),
+        }))}
       />
 
       <section className="cc-glass space-y-3 rounded-2xl p-5">

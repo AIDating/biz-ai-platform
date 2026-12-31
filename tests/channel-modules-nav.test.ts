@@ -12,6 +12,7 @@ const COMMAND_CENTER_HREFS = [
   "/dashboard/analytics",
   "/dashboard/phone-ai",
   "/dashboard/whatsapp",
+  "/dashboard/notificari",
   "/dashboard/programari",
   "/dashboard/clienti",
   "/dashboard/conversatii",
@@ -24,6 +25,7 @@ const COMMAND_CENTER_HREFS = [
 const PREMIUM_HREFS = [
   "/dashboard/phone-ai",
   "/dashboard/whatsapp",
+  "/dashboard/notificari",
   "/dashboard/programari",
   "/dashboard/clienti",
   "/dashboard/conversatii",

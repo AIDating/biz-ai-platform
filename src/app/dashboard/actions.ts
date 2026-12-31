@@ -26,6 +26,15 @@ import {
   stayDayCount,
 } from "@/lib/stay";
 import { saveClientOverlay } from "@/lib/clients";
+import {
+  CHANNEL_ORDER_PRESETS,
+  NOTIFICATION_EVENTS,
+  loadTenantNotificationSettings,
+  parseNotificationSettings,
+  saveTenantNotificationSettings,
+  type ChannelOrderPreset,
+} from "@/lib/notifications/config";
+import { setClientNotificationsOptOut } from "@/lib/notifications/opt-out";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -158,6 +167,60 @@ export async function setClientBlockedAction(_prev: ActionState, formData: FormD
   revalidatePath("/dashboard/clienti");
   revalidatePath(`/dashboard/clienti/${encodeURIComponent(saved.clientKey)}`);
   revalidatePath("/dashboard/programari");
+  return { ok: true, error: "" };
+}
+
+export async function saveNotificationSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const current = await loadTenantNotificationSettings(user.tenantId);
+  const presetRaw = String(formData.get("channelOrder") ?? "whatsapp_sms");
+  const preset = (presetRaw in CHANNEL_ORDER_PRESETS ? presetRaw : "whatsapp_sms") as ChannelOrderPreset;
+  const events = { ...current.events };
+  const templateNames = { ...current.templateNames };
+  for (const event of NOTIFICATION_EVENTS) {
+    events[event] = formData.get(`event_${event}`) === "1";
+    templateNames[event] = String(formData.get(`template_${event}`) ?? "");
+  }
+  await saveTenantNotificationSettings(
+    user.tenantId,
+    parseNotificationSettings({
+      ...current,
+      enabled: formData.get("enabled") === "1",
+      events,
+      channelOrder: [...CHANNEL_ORDER_PRESETS[preset]],
+      language: String(formData.get("language") ?? "ro"),
+      quietHours: {
+        enabled: formData.get("quietHoursEnabled") === "1",
+        start: String(formData.get("quietStart") ?? current.quietHours.start),
+        end: String(formData.get("quietEnd") ?? current.quietHours.end),
+      },
+      templateNames,
+      smsSender: String(formData.get("smsSender") ?? ""),
+      smsMessagingServiceSid: String(formData.get("smsMessagingServiceSid") ?? ""),
+      skipRemindersForBlocked: formData.get("skipRemindersForBlocked") === "1",
+    }),
+  );
+  revalidatePath("/dashboard/notificari");
+  revalidatePath("/dashboard/whatsapp/automations");
+  return { ok: true, error: "" };
+}
+
+export async function setClientNotificationsOptOutAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const clientKey = String(formData.get("clientKey") ?? "");
+  const saved = await setClientNotificationsOptOut({
+    tenantId: user.tenantId,
+    clientKey,
+    optedOut: formData.get("optedOut") === "1",
+  });
+  if (!saved) return { ok: false, error: dict.customers.missing };
+  revalidatePath("/dashboard/clienti");
+  revalidatePath(`/dashboard/clienti/${encodeURIComponent(saved.clientKey)}`);
+  revalidatePath("/dashboard/notificari");
   return { ok: true, error: "" };
 }
 
