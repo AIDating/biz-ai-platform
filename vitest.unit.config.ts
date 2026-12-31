@@ -37,6 +37,7 @@ export default defineConfig({
       "tests/channel-byok-unit.test.ts",
       "tests/channel-phone-setup-unit.test.ts",
       "tests/phone-easy-connect-ui.test.tsx",
+      "tests/owner-chat.test.ts",
     ],
   },
   resolve: {

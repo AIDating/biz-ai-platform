@@ -59,25 +59,30 @@ export function DashboardOwnerChat({
     setPending(true);
     setError("");
     setOpen(true);
-    const response = await fetch("/api/dashboard/owner-chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, locale }),
-    });
-    setPending(false);
-    if (response.status === 429) {
-      setError(copy.rate);
-      return;
-    }
-    if (!response.ok) {
+    try {
+      const response = await fetch("/api/dashboard/owner-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, locale }),
+      });
+      if (response.status === 429) {
+        setError(copy.rate);
+        return;
+      }
+      if (!response.ok) {
+        setError(copy.sendFailed);
+        return;
+      }
+      const data = await response.json();
+      setMessages(data.messages ?? []);
+      setActions(data.actions ?? []);
+      setText("");
+      router.refresh();
+    } catch {
       setError(copy.sendFailed);
-      return;
+    } finally {
+      setPending(false);
     }
-    const data = await response.json();
-    setMessages(data.messages ?? []);
-    setActions(data.actions ?? []);
-    setText("");
-    router.refresh();
   }
 
   return (
