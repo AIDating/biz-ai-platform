@@ -38,7 +38,7 @@ import {
   servicesFromLocaleForm,
   upsertServiceList,
 } from "@/lib/services";
-import { visitCardBelongsOnDay, visitCardPlacementOnDay } from "@/lib/calendar";
+import { visitCardBelongsOnDay, visitStartingOnSlot } from "@/lib/calendar";
 import { generateSlots, listingQueryEnd } from "@/lib/slots";
 import { DAY_MINUTES } from "@/lib/stay";
 import { zonedWallTimeIfValid } from "@/lib/time";
@@ -499,44 +499,18 @@ describe("listing buffers and DST wall times", () => {
     ).toBe(true);
   });
 
-  it("places an overnight continuation on the next day without yesterday's start", () => {
-    const day = new Date("2026-12-22T00:00:00.000Z");
-    const dayEnd = new Date("2026-12-23T00:00:00.000Z");
+  it("keeps a morning booking on its slot when an overnight visit still overlaps", () => {
+    const slotStart = new Date("2026-12-22T09:00:00.000Z");
     const overnight = {
+      id: "overnight",
       startsAt: new Date("2026-12-21T22:00:00.000Z"),
-      endsAt: new Date("2026-12-22T08:00:00.000Z"),
     };
-    const morningSlots = [
-      { startsAt: new Date("2026-12-22T09:00:00.000Z"), endsAt: new Date("2026-12-22T09:30:00.000Z") },
-    ];
-    expect(visitCardPlacementOnDay(overnight, day, dayEnd, morningSlots, new Set())).toEqual({
-      startsAt: day,
-      continues: true,
-    });
-    expect(
-      visitCardPlacementOnDay(
-        { startsAt: overnight.startsAt, endsAt: new Date("2026-12-22T10:00:00.000Z") },
-        day,
-        dayEnd,
-        morningSlots,
-        new Set(),
-      ),
-    ).toEqual({
-      startsAt: new Date("2026-12-22T09:00:00.000Z"),
-      continues: true,
-    });
-    expect(
-      visitCardPlacementOnDay(
-        { startsAt: new Date("2026-12-22T10:00:00.000Z"), endsAt: new Date("2026-12-22T10:30:00.000Z") },
-        day,
-        dayEnd,
-        morningSlots,
-        new Set(),
-      ),
-    ).toEqual({
-      startsAt: new Date("2026-12-22T10:00:00.000Z"),
-      continues: false,
-    });
+    const morning = {
+      id: "morning",
+      startsAt: slotStart,
+    };
+    expect(visitStartingOnSlot([overnight, morning], slotStart)?.id).toBe("morning");
+    expect(visitStartingOnSlot([overnight], slotStart)).toBeNull();
   });
 
   it("rejects a Europe/Bucharest clock time that does not exist on the spring-forward gap", () => {

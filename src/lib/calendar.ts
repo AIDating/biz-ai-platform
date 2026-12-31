@@ -49,13 +49,16 @@ export type CalendarAppointment = {
 
 export type CalendarStay = CalendarAppointment & { continues: boolean };
 
+export type CalendarContinuation = CalendarAppointment & {
+  continues: true;
+  timeLabel: string;
+};
+
 export type CalendarSlot = {
   startsAt: string;
   endsAt: string;
   timeLabel: string;
   appointment: CalendarAppointment | null;
-  /** True when this card continues a visit that started on an earlier day. */
-  continues?: boolean;
 };
 
 export type CalendarServiceOption = {
@@ -75,6 +78,8 @@ export type CalendarDay = {
   /** Every generated slot start for the day, including times covered by a longer visit. */
   dropSlots: { startsAt: string; timeLabel: string }[];
   stays: CalendarStay[];
+  /** Visits that started on an earlier day. Shown apart from slot rows so they are not drop targets. */
+  continuations: CalendarContinuation[];
 };
 
 /**
@@ -91,29 +96,9 @@ export function visitCardBelongsOnDay(
   return true;
 }
 
-/**
- * Place a visit card on this day. A continuation keeps the card visible, but its
- * row start stays on this day so the week board does not reschedule to yesterday.
- */
-export function visitCardPlacementOnDay(
-  appointment: { startsAt: Date; endsAt: Date },
-  day: Date,
-  dayEnd: Date,
-  dayGenerated: { startsAt: Date; endsAt: Date }[],
-  takenStarts: Set<string>,
-): { startsAt: Date; continues: boolean } | null {
-  if (!visitCardBelongsOnDay(appointment, day, dayEnd)) return null;
-  if (appointment.startsAt >= day) {
-    return { startsAt: appointment.startsAt, continues: false };
-  }
-  const anchor = dayGenerated.find(
-    (slot) =>
-      slot.startsAt >= day &&
-      slot.startsAt < dayEnd &&
-      !takenStarts.has(slot.startsAt.toISOString()) &&
-      rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, appointment.endsAt),
-  );
-  return { startsAt: anchor?.startsAt ?? day, continues: true };
+/** A slot belongs to the visit that starts there, even if an earlier visit still overlaps it. */
+export function visitStartingOnSlot<T extends { startsAt: Date }>(visits: T[], slotStart: Date) {
+  return visits.find((visit) => visit.startsAt.getTime() === slotStart.getTime()) ?? null;
 }
 
 export async function buildWeek(tenantId: string, weekParam: string | undefined, locale: "ro" | "en") {
@@ -169,38 +154,34 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     const visits = covering.filter(
       (appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null,
     );
+    const continuations = visits.filter(
+      (appointment) => appointment.startsAt < day && visitCardBelongsOnDay(appointment, day, dayEnd),
+    );
     const daySlots: CalendarSlot[] = [];
     const dayGenerated = slots.filter((item) => dayKey(item.startsAt, timezone) === key);
     for (const slot of dayGenerated) {
       if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
-      const visit = visits.find((appointment) =>
+      const starting = visitStartingOnSlot(visits, slot.startsAt);
+      const overlapping = visits.find((appointment) =>
         rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, effectiveBusyUntil(appointment)),
       );
-      if (visit) {
-        const shown = daySlots.some((item) => item.appointment?.id === visit.id);
-        const startsHere = visit.startsAt.getTime() === slot.startsAt.getTime();
-        if (shown || !startsHere) continue;
-      }
+      if (!starting && overlapping) continue;
+      if (starting && daySlots.some((item) => item.appointment?.id === starting.id)) continue;
       daySlots.push({
         startsAt: slot.startsAt.toISOString(),
         endsAt: slot.endsAt.toISOString(),
         timeLabel: formatTime(slot.startsAt, timezone, locale),
-        appointment: visit ? toCalendarAppointment(visit, timezone, locale) : null,
+        appointment: starting ? toCalendarAppointment(starting, timezone, locale) : null,
       });
     }
     for (const appointment of visits) {
+      if (appointment.startsAt < day || appointment.startsAt >= dayEnd) continue;
       if (daySlots.some((slot) => slot.appointment?.id === appointment.id)) continue;
-      const takenStarts = new Set(
-        daySlots.filter((slot) => slot.appointment).map((slot) => slot.startsAt),
-      );
-      const placement = visitCardPlacementOnDay(appointment, day, dayEnd, dayGenerated, takenStarts);
-      if (!placement) continue;
       daySlots.push({
-        startsAt: placement.startsAt.toISOString(),
+        startsAt: appointment.startsAt.toISOString(),
         endsAt: appointment.endsAt.toISOString(),
-        timeLabel: formatTime(placement.startsAt, timezone, locale),
+        timeLabel: formatTime(appointment.startsAt, timezone, locale),
         appointment: toCalendarAppointment(appointment, timezone, locale),
-        continues: placement.continues,
       });
     }
     daySlots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -217,6 +198,11 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       stays: stayRows.map((appointment) => ({
         ...toCalendarAppointment(appointment, timezone, locale),
         continues: appointment.startsAt < day,
+      })),
+      continuations: continuations.map((appointment) => ({
+        ...toCalendarAppointment(appointment, timezone, locale),
+        continues: true as const,
+        timeLabel: formatTime(day, timezone, locale),
       })),
     });
   }
