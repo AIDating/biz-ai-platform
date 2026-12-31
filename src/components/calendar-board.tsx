@@ -309,6 +309,7 @@ export function CalendarBoard({
                         appointment={row.appointment}
                         timeLabel={row.timeLabel}
                         dict={dict}
+                        continues={row.continues}
                         draggable
                         dragging={pendingDrop}
                         onClick={() => setEditingId(row.appointment!.id)}
@@ -317,13 +318,17 @@ export function CalendarBoard({
                           event.dataTransfer.setData("text/worker-id", row.appointment!.workerId ?? "");
                           event.dataTransfer.effectAllowed = "move";
                         }}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          const id = event.dataTransfer.getData("text/appointment-id");
-                          const workerId = event.dataTransfer.getData("text/worker-id");
-                          if (id) reschedule(id, row.startsAt, workerId);
-                        }}
+                        onDragOver={row.droppable ? (event) => event.preventDefault() : undefined}
+                        onDrop={
+                          row.droppable
+                            ? (event) => {
+                                event.preventDefault();
+                                const id = event.dataTransfer.getData("text/appointment-id");
+                                const workerId = event.dataTransfer.getData("text/worker-id");
+                                if (id) reschedule(id, row.startsAt, workerId);
+                              }
+                            : undefined
+                        }
                       />
                     ) : row.covered ? (
                       <div
@@ -795,16 +800,29 @@ function weekColumnRows(day: CalendarDay): {
   timeLabel: string;
   appointment: CalendarAppointment | null;
   covered: boolean;
+  continues: boolean;
+  droppable: boolean;
 }[] {
   const appointmentByStart = new Map<string, CalendarAppointment>();
+  const continuesByStart = new Map<string, boolean>();
   const freeStarts = new Set<string>();
+  const dropStarts = new Set(day.dropSlots.map((drop) => drop.startsAt));
   for (const slot of day.slots) {
-    if (slot.appointment) appointmentByStart.set(slot.startsAt, slot.appointment);
-    else freeStarts.add(slot.startsAt);
+    if (slot.appointment) {
+      appointmentByStart.set(slot.startsAt, slot.appointment);
+      continuesByStart.set(slot.startsAt, Boolean(slot.continues));
+    } else freeStarts.add(slot.startsAt);
   }
   const rows = new Map<
     string,
-    { startsAt: string; timeLabel: string; appointment: CalendarAppointment | null; covered: boolean }
+    {
+      startsAt: string;
+      timeLabel: string;
+      appointment: CalendarAppointment | null;
+      covered: boolean;
+      continues: boolean;
+      droppable: boolean;
+    }
   >();
   for (const drop of day.dropSlots) {
     const appointment = appointmentByStart.get(drop.startsAt) ?? null;
@@ -813,15 +831,20 @@ function weekColumnRows(day: CalendarDay): {
       timeLabel: drop.timeLabel,
       appointment,
       covered: !appointment && !freeStarts.has(drop.startsAt),
+      continues: continuesByStart.get(drop.startsAt) ?? false,
+      droppable: true,
     });
   }
   for (const slot of day.slots) {
     if (rows.has(slot.startsAt)) continue;
+    const continues = Boolean(slot.continues);
     rows.set(slot.startsAt, {
       startsAt: slot.startsAt,
       timeLabel: slot.timeLabel,
       appointment: slot.appointment,
       covered: false,
+      continues,
+      droppable: !continues || dropStarts.has(slot.startsAt),
     });
   }
   return [...rows.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt));

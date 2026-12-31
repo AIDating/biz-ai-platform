@@ -54,6 +54,8 @@ export type CalendarSlot = {
   endsAt: string;
   timeLabel: string;
   appointment: CalendarAppointment | null;
+  /** True when this card continues a visit that started on an earlier day. */
+  continues?: boolean;
 };
 
 export type CalendarServiceOption = {
@@ -87,6 +89,31 @@ export function visitCardBelongsOnDay(
   if (appointment.startsAt >= dayEnd) return false;
   if (appointment.startsAt < day && appointment.endsAt <= day) return false;
   return true;
+}
+
+/**
+ * Place a visit card on this day. A continuation keeps the card visible, but its
+ * row start stays on this day so the week board does not reschedule to yesterday.
+ */
+export function visitCardPlacementOnDay(
+  appointment: { startsAt: Date; endsAt: Date },
+  day: Date,
+  dayEnd: Date,
+  dayGenerated: { startsAt: Date; endsAt: Date }[],
+  takenStarts: Set<string>,
+): { startsAt: Date; continues: boolean } | null {
+  if (!visitCardBelongsOnDay(appointment, day, dayEnd)) return null;
+  if (appointment.startsAt >= day) {
+    return { startsAt: appointment.startsAt, continues: false };
+  }
+  const anchor = dayGenerated.find(
+    (slot) =>
+      slot.startsAt >= day &&
+      slot.startsAt < dayEnd &&
+      !takenStarts.has(slot.startsAt.toISOString()) &&
+      rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, appointment.endsAt),
+  );
+  return { startsAt: anchor?.startsAt ?? day, continues: true };
 }
 
 export async function buildWeek(tenantId: string, weekParam: string | undefined, locale: "ro" | "en") {
@@ -162,13 +189,18 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       });
     }
     for (const appointment of visits) {
-      if (!visitCardBelongsOnDay(appointment, day, dayEnd)) continue;
       if (daySlots.some((slot) => slot.appointment?.id === appointment.id)) continue;
+      const takenStarts = new Set(
+        daySlots.filter((slot) => slot.appointment).map((slot) => slot.startsAt),
+      );
+      const placement = visitCardPlacementOnDay(appointment, day, dayEnd, dayGenerated, takenStarts);
+      if (!placement) continue;
       daySlots.push({
-        startsAt: appointment.startsAt.toISOString(),
+        startsAt: placement.startsAt.toISOString(),
         endsAt: appointment.endsAt.toISOString(),
-        timeLabel: formatTime(appointment.startsAt, timezone, locale),
+        timeLabel: formatTime(placement.startsAt, timezone, locale),
         appointment: toCalendarAppointment(appointment, timezone, locale),
+        continues: placement.continues,
       });
     }
     daySlots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
