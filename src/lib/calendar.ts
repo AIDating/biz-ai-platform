@@ -75,6 +75,20 @@ export type CalendarDay = {
   stays: CalendarStay[];
 };
 
+/**
+ * Week cards stay on the start day when only the post-service buffer crosses midnight.
+ * A visit whose own end continues into the next day still appears on that day.
+ */
+export function visitCardBelongsOnDay(
+  appointment: { startsAt: Date; endsAt: Date },
+  day: Date,
+  dayEnd: Date,
+) {
+  if (appointment.startsAt >= dayEnd) return false;
+  if (appointment.startsAt < day && appointment.endsAt <= day) return false;
+  return true;
+}
+
 export async function buildWeek(tenantId: string, weekParam: string | undefined, locale: "ro" | "en") {
   const db = tenantDb(tenantId);
   const agent = await db.agentProfile.findFirst();
@@ -148,8 +162,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       });
     }
     for (const appointment of visits) {
-      // A previous day's buffer can cross midnight. Keep the card on the start day only.
-      if (appointment.startsAt < day || appointment.startsAt >= dayEnd) continue;
+      if (!visitCardBelongsOnDay(appointment, day, dayEnd)) continue;
       if (daySlots.some((slot) => slot.appointment?.id === appointment.id)) continue;
       daySlots.push({
         startsAt: appointment.startsAt.toISOString(),

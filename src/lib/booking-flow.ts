@@ -13,7 +13,7 @@ import {
   type WorkerOption,
   type WorkerSchedule,
 } from "@/lib/booking-plan";
-import { describeSlot, getAvailableSlots } from "@/lib/slots";
+import { describeSlot, getAvailableSlots, listingQueryEnd } from "@/lib/slots";
 import { addZonedDays, parseDayKey } from "@/lib/time";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -67,7 +67,7 @@ export async function offerBooking(
   if (workers.length > 0 && day) {
     const start = parseDayKey(day, timezone)!;
     const end = addZonedDays(start, 1, timezone);
-    const queryEnd = bufferMinutes > 0 ? new Date(end.getTime() + bufferMinutes * 60_000) : end;
+    const queryEnd = listingQueryEnd(end, slotMinutes, bufferMinutes);
     const busyRows = await db.appointment.findMany({
       where: {
         status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },

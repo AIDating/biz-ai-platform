@@ -40,6 +40,14 @@ export function rangesOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date
   return aStart < bEnd && aEnd > bStart;
 }
 
+/** End of the appointment query for a listing window that stops at `to`. */
+export function listingQueryEnd(to: Date, slotMinutes: number, bufferMinutes: number) {
+  const slotPad = Number.isFinite(slotMinutes) && slotMinutes > 0 ? slotMinutes : 0;
+  const bufferPad = Number.isFinite(bufferMinutes) && bufferMinutes > 0 ? bufferMinutes : 0;
+  const pad = slotPad + bufferPad;
+  return pad > 0 ? new Date(to.getTime() + pad * 60_000) : to;
+}
+
 export function generateSlots(options: {
   from: Date;
   to: Date;
@@ -147,7 +155,8 @@ export async function getAvailableSlots(
       defaultBufferMinutes: agent.defaultBufferMinutes,
       serviceName: options?.service,
     });
-  const queryTo = bufferMinutes > 0 ? new Date(to.getTime() + bufferMinutes * 60_000) : to;
+  // A listed slot may start just before `to` and still run for slotMinutes, then the buffer.
+  const queryTo = listingQueryEnd(to, agent.slotMinutes, bufferMinutes);
   const rows = await db.appointment.findMany({
     where: {
       status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },

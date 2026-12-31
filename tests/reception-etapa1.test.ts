@@ -38,7 +38,8 @@ import {
   servicesFromLocaleForm,
   upsertServiceList,
 } from "@/lib/services";
-import { generateSlots } from "@/lib/slots";
+import { visitCardBelongsOnDay } from "@/lib/calendar";
+import { generateSlots, listingQueryEnd } from "@/lib/slots";
 import { DAY_MINUTES } from "@/lib/stay";
 import { zonedWallTimeIfValid } from "@/lib/time";
 
@@ -462,6 +463,40 @@ describe("listing buffers and DST wall times", () => {
         explicitBufferMinutes: 5,
       }),
     ).toBe(5);
+  });
+
+  it("loads appointments through the listed slot length and buffer past the horizon", () => {
+    const to = new Date("2026-12-21T18:00:00.000Z");
+    expect(listingQueryEnd(to, 30, 10).toISOString()).toBe("2026-12-21T18:40:00.000Z");
+    const lastStart = new Date("2026-12-21T17:45:00.000Z");
+    const busyUntil = new Date(lastStart.getTime() + (30 + 10) * 60_000);
+    expect(busyUntil.getTime()).toBeLessThanOrEqual(listingQueryEnd(to, 30, 10).getTime());
+  });
+
+  it("keeps an overnight visit on the next day and drops a buffer-only midnight overflow", () => {
+    const day = new Date("2026-12-22T00:00:00.000Z");
+    const dayEnd = new Date("2026-12-23T00:00:00.000Z");
+    expect(
+      visitCardBelongsOnDay(
+        { startsAt: new Date("2026-12-21T22:00:00.000Z"), endsAt: new Date("2026-12-22T08:00:00.000Z") },
+        day,
+        dayEnd,
+      ),
+    ).toBe(true);
+    expect(
+      visitCardBelongsOnDay(
+        { startsAt: new Date("2026-12-21T23:30:00.000Z"), endsAt: new Date("2026-12-21T23:50:00.000Z") },
+        day,
+        dayEnd,
+      ),
+    ).toBe(false);
+    expect(
+      visitCardBelongsOnDay(
+        { startsAt: new Date("2026-12-22T10:00:00.000Z"), endsAt: new Date("2026-12-22T10:30:00.000Z") },
+        day,
+        dayEnd,
+      ),
+    ).toBe(true);
   });
 
   it("rejects a Europe/Bucharest clock time that does not exist on the spring-forward gap", () => {
