@@ -16,6 +16,7 @@ import {
   type AppointmentStatus,
   type ConflictDetails,
 } from "@/lib/appointments";
+import { assertSelfServiceClientAllowed } from "@/lib/clients";
 import { basePrisma } from "@/lib/db";
 import { TenantScopeError } from "@/lib/tenant-db";
 import {
@@ -48,6 +49,17 @@ export class SlotUnavailableError extends Error {
     super("That time is outside the available slots.");
     this.name = "SlotUnavailableError";
   }
+}
+
+export class ClientBlockedError extends Error {
+  constructor() {
+    super("This client is blocked from self-service booking.");
+    this.name = "ClientBlockedError";
+  }
+}
+
+export function isClientBlockedError(error: unknown): boolean {
+  return error instanceof ClientBlockedError || (error instanceof Error && error.name === "ClientBlockedError");
 }
 
 export type BookingDraft = {
@@ -116,6 +128,17 @@ export async function bookAppointment(tenantId: string, input: BookingDraft, tim
   assertRange(input.startsAt, input.endsAt, timeZone);
   const name = input.clientName.trim();
   if (!name) throw new SlotUnavailableError();
+  try {
+    await assertSelfServiceClientAllowed(tenantId, {
+      visitorId: input.visitorId,
+      phone: input.clientPhone,
+      email: input.clientEmail,
+      source: input.source ?? "dashboard",
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "ClientBlockedError") throw new ClientBlockedError();
+    throw error;
+  }
 
   try {
     return await basePrisma.$transaction(async (tx) => {

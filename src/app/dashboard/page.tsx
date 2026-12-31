@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { CommandCenterCards } from "@/components/dashboard/command-center-cards";
+import { TodayBoardPanel } from "@/components/today-board";
 import { Button } from "@/components/ui/button";
 import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
 import { loadCommandCenter } from "@/lib/command-center";
+import { loadTodayBoard } from "@/lib/today";
 
 export const instant = false;
 
@@ -25,6 +27,7 @@ async function Overview() {
   const user = await requireUser();
   const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
   const data = await loadCommandCenter(user.tenantId);
+  const todayBoard = data.premium ? await loadTodayBoard(user.tenantId, locale) : null;
 
   return (
     <div className="space-y-6">
@@ -40,6 +43,7 @@ async function Overview() {
           <Link href="/onboarding">{dict.dash.continueSetup}</Link>
         </Button>
       </section>
+      <TodayBoardPanel board={todayBoard} dict={dict} premium={data.premium} />
       <CommandCenterCards copy={dict.dash} locale={locale} data={data} dict={dict} />
     </div>
   );

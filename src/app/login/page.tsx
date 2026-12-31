@@ -6,18 +6,33 @@ import { getDictionary, getLocale } from "@/i18n";
 
 export const instant = false;
 
-export default function LoginPage() {
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ accountDeleted?: string | string[] }>;
+}) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#05070d]" />}>
-      <Login />
+      <Login searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Login() {
-  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
+async function Login({
+  searchParams,
+}: {
+  searchParams: Promise<{ accountDeleted?: string | string[] }>;
+}) {
+  const [dict, locale, params] = await Promise.all([getDictionary(), getLocale(), searchParams]);
+  const accountDeleted = params.accountDeleted === "1";
   return (
     <AuthShell locale={locale} localeLabel={dict.localeLabel}>
+      {accountDeleted ? (
+        <div className="rl-glass mb-4 rounded-2xl border-l-2 border-l-[#e10600] px-4 py-3 text-sm">
+          <p className="font-medium text-white">{dict.auth.accountDeletedTitle}</p>
+          <p className="mt-1 text-muted-foreground">{dict.auth.accountDeletedBody}</p>
+        </div>
+      ) : null}
       <div className="rl-glass rounded-2xl border-t-2 border-t-[#e10600] p-6">
         <h1 className="text-4xl text-white">{dict.auth.loginTitle}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{dict.auth.loginSubtitle}</p>

@@ -150,6 +150,118 @@ export function togglePaymentStatus(current: string): AppointmentPaymentStatus {
 }
 
 // ---------------------------------------------------------------------------
+// Calendar block colors
+// ---------------------------------------------------------------------------
+
+export const CALENDAR_COLOR_MODES = ["status", "service"] as const;
+export type CalendarColorMode = (typeof CALENDAR_COLOR_MODES)[number];
+
+/**
+ * Default calendar coloring. Switch to `"service"` later without a schema
+ * change — `appointmentBlockColors` already understands both modes.
+ */
+export const CALENDAR_COLOR_MODE: CalendarColorMode = "status";
+
+export type AppointmentBlockColors = {
+  blockClass: string;
+  borderClass: string;
+  pillClass: string;
+};
+
+/** Status-colored blocks used by Day view, Week view, and the Today board. */
+export const APPOINTMENT_STATUS_BLOCK_COLORS: Record<AppointmentStatus, AppointmentBlockColors> = {
+  booked: {
+    blockClass: "border-amber-400/40 bg-amber-500/18",
+    borderClass: "border-l-amber-400",
+    pillClass: "bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/35",
+  },
+  confirmed: {
+    blockClass: "border-sky-400/40 bg-sky-500/18",
+    borderClass: "border-l-sky-400",
+    pillClass: "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/35",
+  },
+  in_progress: {
+    blockClass: "border-[#e10600]/50 bg-[#e10600]/20",
+    borderClass: "border-l-[#e10600]",
+    pillClass: "bg-[#e10600]/20 text-rose-200 ring-1 ring-[#e10600]/50",
+  },
+  completed: {
+    blockClass: "border-emerald-400/40 bg-emerald-500/18",
+    borderClass: "border-l-emerald-400",
+    pillClass: "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/35",
+  },
+  cancelled: {
+    blockClass: "border-white/20 bg-white/8",
+    borderClass: "border-l-white/25",
+    pillClass: "bg-white/10 text-muted-foreground ring-1 ring-white/15",
+  },
+  no_show: {
+    blockClass: "border-rose-400/40 bg-rose-500/18",
+    borderClass: "border-l-rose-400",
+    pillClass: "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/35",
+  },
+};
+
+/**
+ * Palette reserved for a future per-service color mode. Status coloring stays
+ * the default until `CALENDAR_COLOR_MODE` is switched to `"service"`.
+ */
+export const SERVICE_COLOR_PALETTE: readonly AppointmentBlockColors[] = [
+  {
+    blockClass: "border-violet-400/40 bg-violet-500/18",
+    borderClass: "border-l-violet-400",
+    pillClass: "bg-violet-500/15 text-violet-200 ring-1 ring-violet-400/35",
+  },
+  {
+    blockClass: "border-cyan-400/40 bg-cyan-500/18",
+    borderClass: "border-l-cyan-400",
+    pillClass: "bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-400/35",
+  },
+  {
+    blockClass: "border-fuchsia-400/40 bg-fuchsia-500/18",
+    borderClass: "border-l-fuchsia-400",
+    pillClass: "bg-fuchsia-500/15 text-fuchsia-200 ring-1 ring-fuchsia-400/35",
+  },
+  {
+    blockClass: "border-lime-400/40 bg-lime-500/18",
+    borderClass: "border-l-lime-400",
+    pillClass: "bg-lime-500/15 text-lime-200 ring-1 ring-lime-400/35",
+  },
+  {
+    blockClass: "border-orange-400/40 bg-orange-500/18",
+    borderClass: "border-l-orange-400",
+    pillClass: "bg-orange-500/15 text-orange-200 ring-1 ring-orange-400/35",
+  },
+  {
+    blockClass: "border-indigo-400/40 bg-indigo-500/18",
+    borderClass: "border-l-indigo-400",
+    pillClass: "bg-indigo-500/15 text-indigo-200 ring-1 ring-indigo-400/35",
+  },
+];
+
+export function hashServiceColorIndex(service: string): number {
+  const text = service.trim().toLowerCase();
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+  }
+  return hash;
+}
+
+export function appointmentBlockColors(input: {
+  status: string;
+  service?: string | null;
+  mode?: CalendarColorMode;
+}): AppointmentBlockColors {
+  const mode = input.mode ?? CALENDAR_COLOR_MODE;
+  const service = (input.service ?? "").trim();
+  if (mode === "service" && service) {
+    return SERVICE_COLOR_PALETTE[hashServiceColorIndex(service) % SERVICE_COLOR_PALETTE.length];
+  }
+  return APPOINTMENT_STATUS_BLOCK_COLORS[normalizeAppointmentStatus(input.status)];
+}
+
+// ---------------------------------------------------------------------------
 // Post-service buffer & busyUntil window math
 // ---------------------------------------------------------------------------
 

@@ -10,6 +10,7 @@ import {
 import { workerDisplayName } from "@/lib/booking-plan";
 import { formatServiceLine, serviceMoney } from "@/lib/fx";
 import { quoteServices } from "@/lib/fx-rate";
+import { annotateAppointmentsWithBlock } from "@/lib/clients";
 import { tenantDb } from "@/lib/tenant-db";
 import { generateSlots, rangesOverlap } from "@/lib/slots";
 import { formatStaySpan, stayDayCount } from "@/lib/stay";
@@ -42,6 +43,8 @@ export type CalendarAppointment = {
   endsAt: string;
   stayLabel: string;
   stayDays: number | null;
+  visitorId?: string | null;
+  clientBlocked?: boolean;
 };
 
 export type CalendarStay = CalendarAppointment & { continues: boolean };
@@ -67,6 +70,8 @@ export type CalendarDay = {
   closed: boolean;
   isToday: boolean;
   slots: CalendarSlot[];
+  /** Every generated slot start for the day, including times covered by a longer visit. */
+  dropSlots: { startsAt: string; timeLabel: string }[];
   stays: CalendarStay[];
 };
 
@@ -88,15 +93,16 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     busy: [],
     includePast: true,
   });
-  const allAppointments = await db.appointment.findMany({
+  const loadedAppointments = await db.appointment.findMany({
     where: busyWindowOverlapWhere(anchor, end),
     include: { worker: true },
     orderBy: { startsAt: "asc" },
   });
+  const allAppointments = await annotateAppointmentsWithBlock(tenantId, loadedAppointments);
   const appointments = allAppointments.filter((appointment) => statusBlocksSlot(appointment.status));
   const released = allAppointments
     .filter((appointment) => !statusBlocksSlot(appointment.status))
-    .map((appointment) => toCard(appointment, timezone, locale));
+    .map((appointment) => toCalendarAppointment(appointment, timezone, locale));
 
   const workerRows = await db.worker.findMany({ orderBy: { position: "asc" } });
   const workers = workerRows.map((worker) => ({
@@ -123,7 +129,8 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       (appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null,
     );
     const daySlots: CalendarSlot[] = [];
-    for (const slot of slots.filter((item) => dayKey(item.startsAt, timezone) === key)) {
+    const dayGenerated = slots.filter((item) => dayKey(item.startsAt, timezone) === key);
+    for (const slot of dayGenerated) {
       if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
       const visit = visits.find((appointment) =>
         rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, effectiveBusyUntil(appointment)),
@@ -137,7 +144,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
         startsAt: slot.startsAt.toISOString(),
         endsAt: slot.endsAt.toISOString(),
         timeLabel: formatTime(slot.startsAt, timezone, locale),
-        appointment: visit ? toCard(visit, timezone, locale) : null,
+        appointment: visit ? toCalendarAppointment(visit, timezone, locale) : null,
       });
     }
     for (const appointment of visits) {
@@ -148,7 +155,7 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
         startsAt: appointment.startsAt.toISOString(),
         endsAt: appointment.endsAt.toISOString(),
         timeLabel: formatTime(appointment.startsAt, timezone, locale),
-        appointment: toCard(appointment, timezone, locale),
+        appointment: toCalendarAppointment(appointment, timezone, locale),
       });
     }
     daySlots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -158,8 +165,12 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       closed,
       isToday: key === today,
       slots: daySlots,
+      dropSlots: dayGenerated.map((slot) => ({
+        startsAt: slot.startsAt.toISOString(),
+        timeLabel: formatTime(slot.startsAt, timezone, locale),
+      })),
       stays: stayRows.map((appointment) => ({
-        ...toCard(appointment, timezone, locale),
+        ...toCalendarAppointment(appointment, timezone, locale),
         continues: appointment.startsAt < day,
       })),
     });
@@ -187,14 +198,14 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
   };
 }
 
-function startOfWeek(date: Date, timeZone: string) {
+export function startOfWeek(date: Date, timeZone: string) {
   const start = startOfZonedDay(date, timeZone);
   const weekday = zonedWeekday(start, timeZone);
   const delta = weekday === 0 ? -6 : 1 - weekday;
   return addZonedDays(start, delta, timeZone);
 }
 
-function toCard(
+export function toCalendarAppointment(
   appointment: {
     id: string;
     clientName: string;
@@ -209,6 +220,8 @@ function toCard(
     workerId: string | null;
     startsAt: Date;
     endsAt: Date;
+    visitorId?: string | null;
+    clientBlocked?: boolean;
     worker?: { customName: string; position: number } | null;
   },
   timezone: string,
@@ -234,5 +247,7 @@ function toCard(
     endsAt: appointment.endsAt.toISOString(),
     stayDays,
     stayLabel: stayDays ? formatStaySpan(appointment.startsAt, appointment.endsAt, timezone, locale) : "",
+    visitorId: appointment.visitorId ?? null,
+    clientBlocked: Boolean(appointment.clientBlocked),
   };
 }

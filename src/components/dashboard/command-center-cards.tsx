@@ -5,17 +5,14 @@ import { Button } from "@/components/ui/button";
 import type { Dictionary } from "@/i18n/ro";
 import { localizeActivityDetail, localizeActivityKind, localizeActivityTitle } from "@/lib/activity-labels";
 import type { CommandCenterSnapshot } from "@/lib/command-center";
-import { formatStaySpan } from "@/lib/stay";
-import { formatWhen } from "@/lib/time";
 
 export function CommandCenterCards({
   copy,
-  locale,
   data,
   dict,
 }: {
   copy: Dictionary["dash"];
-  locale: "ro" | "en";
+  locale?: "ro" | "en";
   data: CommandCenterSnapshot;
   dict: Dictionary;
 }) {
@@ -88,73 +85,39 @@ export function CommandCenterCards({
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="cc-glass rounded-2xl p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-display text-2xl">{copy.recentLeads}</h2>
-            {data.premium ? (
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard/clienti">{copy.seeCustomers}</Link>
-              </Button>
-            ) : null}
-          </div>
-          {!data.premium ? <p className="text-sm text-muted-foreground">{copy.lockedPremium}</p> : null}
-          {data.premium && data.recentLeads.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{copy.emptyLeads}</p>
-          ) : null}
+      <section className="cc-glass rounded-2xl p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-display text-2xl">{copy.recentLeads}</h2>
           {data.premium ? (
-            <ul className="space-y-3">
-              {data.recentLeads.map((lead) => (
-                <li key={lead.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
-                  <div>
-                    <p className="font-medium">{lead.name}</p>
-                    <p className="text-sm text-muted-foreground">{lead.phone || lead.email}</p>
-                  </div>
-                  <form action={setLeadStatusAction}>
-                    <input type="hidden" name="id" value={lead.id} />
-                    <input type="hidden" name="status" value="handled" />
-                    <Button type="submit" size="sm" variant="secondary">
-                      {copy.markHandled}
-                    </Button>
-                  </form>
-                </li>
-              ))}
-            </ul>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/dashboard/clienti">{copy.seeCustomers}</Link>
+            </Button>
           ) : null}
-        </section>
-
-        <section className="cc-glass rounded-2xl p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-display text-2xl">{copy.todayTitle}</h2>
-            {data.premium ? (
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard/programari">{copy.seeCalendar}</Link>
-              </Button>
-            ) : null}
-          </div>
-          {!data.premium ? <p className="text-sm text-muted-foreground">{copy.lockedPremium}</p> : null}
-          {data.premium && data.todayAgenda.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{copy.emptyToday}</p>
-          ) : null}
-          {data.premium ? (
-            <ul className="space-y-3">
-              {data.todayAgenda.map((appointment) => (
-                <li key={appointment.id} className="flex items-center justify-between gap-2 border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
-                  <div>
-                    <p className="font-medium">{appointment.clientName}</p>
-                    <p className="text-sm text-muted-foreground">{appointment.service}</p>
-                  </div>
-                  <Badge>
-                    {Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000) >= 60
-                      ? formatStaySpan(appointment.startsAt, appointment.endsAt, data.timezone, locale)
-                      : formatWhen(appointment.startsAt, data.timezone, locale)}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-      </div>
+        </div>
+        {!data.premium ? <p className="text-sm text-muted-foreground">{copy.lockedPremium}</p> : null}
+        {data.premium && data.recentLeads.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{copy.emptyLeads}</p>
+        ) : null}
+        {data.premium ? (
+          <ul className="space-y-3">
+            {data.recentLeads.map((lead) => (
+              <li key={lead.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 first:border-t-0 first:pt-0">
+                <div>
+                  <p className="font-medium">{lead.name}</p>
+                  <p className="text-sm text-muted-foreground">{lead.phone || lead.email}</p>
+                </div>
+                <form action={setLeadStatusAction}>
+                  <input type="hidden" name="id" value={lead.id} />
+                  <input type="hidden" name="status" value="handled" />
+                  <Button type="submit" size="sm" variant="secondary">
+                    {copy.markHandled}
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
 
       <section className="cc-glass rounded-2xl p-5">
         <h2 className="font-display text-2xl">{copy.activityTitle}</h2>

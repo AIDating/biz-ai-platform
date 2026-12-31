@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { DeleteAccountSection } from "@/components/dashboard/delete-account-section";
 import { Badge } from "@/components/ui/badge";
 import { getDictionary, getLocale } from "@/i18n";
 import type { Dictionary } from "@/i18n/ro";
+import { canSelfDeleteAccount, isProtectedDemoAccount } from "@/lib/account-deletion";
 import { requireUser } from "@/lib/auth";
 import { formatGbp, normalizePlan } from "@/lib/billing";
 import { loadBillingHub } from "@/lib/billing-hub";
@@ -91,6 +93,35 @@ async function BillingHub() {
         )}
         <p className="mt-4 text-sm text-muted-foreground">{copy.invoicesNote}</p>
       </section>
+
+      {user.role === "owner" && user.tenantId && isProtectedDemoAccount(user.email) ? (
+        <section className="cc-glass min-w-0 rounded-2xl border-t-2 border-t-[#E10600] p-5">
+          <p className="text-[11px] font-semibold tracking-[0.18em] text-[#e10600] uppercase">{copy.dangerKicker}</p>
+          <h2 className="mt-2 font-display text-2xl break-words">{copy.dangerTitle}</h2>
+          <p className="mt-4 break-words text-sm text-muted-foreground">{copy.dangerDemoProtected}</p>
+        </section>
+      ) : canSelfDeleteAccount(user) ? (
+        <DeleteAccountSection
+          copy={{
+            kicker: copy.dangerKicker,
+            title: copy.dangerTitle,
+            anytime: copy.dangerAnytime,
+            billingStopped: copy.dangerBillingStopped,
+            dataDeleted: copy.dangerDataDeleted,
+            trigger: copy.dangerTrigger,
+            password: copy.dangerPassword,
+            confirmCheckbox: copy.dangerConfirmCheckbox,
+            cancel: copy.dangerCancel,
+            confirm: copy.dangerConfirm,
+            working: copy.dangerWorking,
+            invalidPassword: copy.dangerInvalidPassword,
+            billingFailed: copy.dangerBillingFailed,
+            failed: copy.dangerFailed,
+            rateLimited: copy.dangerRateLimited,
+            demoProtected: copy.dangerDemoProtected,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

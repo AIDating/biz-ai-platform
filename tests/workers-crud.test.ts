@@ -155,11 +155,9 @@ describe("assigning a worker to an appointment", () => {
       error: "conflict",
     });
 
-    // Freeing the slot keeps it business-wide, so the overlap is still refused.
-    expect(await assignAppointmentWorker(tenant.id, unu.id, null)).toEqual({ ok: true });
-    const cleared = await basePrisma.appointment.findFirst({ where: { id: unu.id } });
-    expect(cleared?.workerId).toBeNull();
-    expect(await assignAppointmentWorker(tenant.id, doi.id, first.worker.id)).toEqual({
+    // An unassigned visit occupies every worker, so clearing one while another
+    // overlapping booking is still held must be refused.
+    expect(await assignAppointmentWorker(tenant.id, unu.id, null)).toEqual({
       ok: false,
       error: "conflict",
     });
@@ -172,6 +170,9 @@ describe("assigning a worker to an appointment", () => {
         endsAt: new Date(endsAt.getTime() + 2 * 60 * 60 * 1000),
       },
     });
+    expect(await assignAppointmentWorker(tenant.id, unu.id, null)).toEqual({ ok: true });
+    const cleared = await basePrisma.appointment.findFirst({ where: { id: unu.id } });
+    expect(cleared?.workerId).toBeNull();
     expect(await assignAppointmentWorker(tenant.id, doi.id, first.worker.id)).toEqual({ ok: true });
   });
 

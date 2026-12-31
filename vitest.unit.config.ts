@@ -20,6 +20,8 @@ export default defineConfig({
       "tests/worker-booking.test.ts",
       "tests/worker-role.test.ts",
       "tests/reception-etapa1.test.ts",
+      "tests/reception-pr2a.test.ts",
+      "tests/clients-crm.test.ts",
       "tests/service-duration.test.ts",
       "tests/stay-duration.test.ts",
       "tests/channel-modules-nav.test.ts",

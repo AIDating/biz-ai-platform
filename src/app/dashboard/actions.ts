@@ -17,7 +17,15 @@ import {
 } from "@/lib/booking";
 import { normalizeWorkerRole } from "@/lib/booking-plan";
 import { minutesFieldFromParts } from "@/lib/service-duration";
-import { appointmentUpdateMinutes, DAY_MINUTES, endsAtFromMinutes, readStayRequest, stayDayCount } from "@/lib/stay";
+import {
+  appointmentUpdateMinutes,
+  DAY_MINUTES,
+  endsAtFromMinutes,
+  isKeptLegacyMinutes,
+  readStayRequest,
+  stayDayCount,
+} from "@/lib/stay";
+import { saveClientOverlay } from "@/lib/clients";
 import { tenantDb } from "@/lib/tenant-db";
 import { basePrisma } from "@/lib/db";
 import { fxSettingsForSave } from "@/lib/fx";
@@ -116,6 +124,40 @@ export async function setAgentEnabledAction(formData: FormData) {
   await db.agentProfile.updateMany({ where: {}, data: { enabled } });
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/agent");
+}
+
+export async function saveClientCardAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const clientKey = String(formData.get("clientKey") ?? "");
+  const saved = await saveClientOverlay(user.tenantId, clientKey, {
+    staffNotes: String(formData.get("staffNotes") ?? ""),
+    preferences: {
+      preferredWorker: String(formData.get("preferredWorker") ?? ""),
+      preferredTime: String(formData.get("preferredTime") ?? ""),
+      notes: String(formData.get("preferenceNotes") ?? ""),
+    },
+  });
+  if (!saved) return { ok: false, error: dict.customers.missing };
+  revalidatePath("/dashboard/clienti");
+  revalidatePath(`/dashboard/clienti/${encodeURIComponent(saved.clientKey)}`);
+  return { ok: true, error: "" };
+}
+
+export async function setClientBlockedAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const dict = await getDictionary();
+  const clientKey = String(formData.get("clientKey") ?? "");
+  const isBlocked = formData.get("isBlocked") === "1";
+  const saved = await saveClientOverlay(user.tenantId, clientKey, {
+    isBlocked,
+    blockedReason: String(formData.get("blockedReason") ?? ""),
+  });
+  if (!saved) return { ok: false, error: dict.customers.missing };
+  revalidatePath("/dashboard/clienti");
+  revalidatePath(`/dashboard/clienti/${encodeURIComponent(saved.clientKey)}`);
+  revalidatePath("/dashboard/programari");
+  return { ok: true, error: "" };
 }
 
 export async function setLeadStatusAction(formData: FormData) {
@@ -571,6 +613,95 @@ export async function assignWorkerAction(_prev: ActionState, formData: FormData)
       ok: false,
       error: result.error === "conflict" ? dict.appointments.workerConflict : dict.appointments.unavailable,
     };
+  }
+  revalidatePath("/dashboard/programari");
+  revalidatePath("/dashboard");
+  return { ok: true, error: "" };
+}
+
+/**
+ * Drag-and-drop reschedule / reassignment. Reuses stay hours checks, worker
+ * assignment, clash inspection, and post-service buffer math from Etapa 1.
+ */
+export async function rescheduleAppointmentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const [dict, locale] = await Promise.all([getDictionary(), getLocale()]);
+  const id = String(formData.get("id") ?? "");
+  const startsAtRaw = String(formData.get("startsAt") ?? "").trim();
+  const startsAt = startsAtRaw ? new Date(startsAtRaw) : null;
+  if (!id || !startsAt || Number.isNaN(startsAt.getTime())) {
+    return { ok: false, error: dict.appointments.unavailable };
+  }
+  const db = tenantDb(user.tenantId);
+  const existing = await db.appointment.findFirst({ where: { id } });
+  const profile = await db.agentProfile.findFirst();
+  if (!existing || !profile) return { ok: false, error: dict.appointments.unavailable };
+
+  const workerPosted = formData.has("workerId");
+  const workerId = workerPosted ? String(formData.get("workerId") ?? "") || null : existing.workerId;
+  const preservedDays = stayDayCount(existing.startsAt, existing.endsAt, profile.timezone);
+  const existingMinutes =
+    preservedDays != null
+      ? preservedDays * DAY_MINUTES
+      : Math.round((existing.endsAt.getTime() - existing.startsAt.getTime()) / 60_000);
+  const keepLegacyDuration = isKeptLegacyMinutes(existingMinutes);
+  const targetEndsAt = endsAtFromMinutes(startsAt, existingMinutes, profile.timezone);
+  const timeChanged = startsAt.getTime() !== existing.startsAt.getTime();
+  const workerChanged = (workerId ?? null) !== (existing.workerId ?? null);
+
+  if (!timeChanged && !workerChanged) return { ok: true, error: "" };
+
+  try {
+    if (!timeChanged && workerChanged) {
+      const assigned = await assignAppointmentWorker(user.tenantId, id, workerId);
+      if (!assigned.ok) {
+        const reason = assigned.error === "hours" ? "hours" : assigned.error === "conflict" ? "conflict" : null;
+        if (reason) {
+          const conflict = await inspectBookingConflict(user.tenantId, {
+            startsAt: existing.startsAt,
+            endsAt: existing.endsAt,
+            service: existing.service,
+            workerId,
+            ignoreAppointmentId: existing.id,
+            locale,
+            reason,
+          });
+          return { ok: false, error: formatConflictError(conflict, dict), conflict };
+        }
+        return { ok: false, error: dict.appointments.unavailable };
+      }
+    } else {
+      const updated = await bookStay(user.tenantId, {
+        startsAt,
+        endsAt: targetEndsAt,
+        clientName: existing.clientName,
+        clientPhone: existing.clientPhone,
+        clientEmail: existing.clientEmail,
+        service: existing.service,
+        notes: existing.notes,
+        workerId,
+        ignoreAppointmentId: id,
+        allowPast: true,
+        keepLegacyDuration,
+      });
+      if (!updated) return { ok: false, error: dict.appointments.unavailable };
+    }
+  } catch (error) {
+    if (error instanceof BookingConflictError || error instanceof SlotUnavailableError) {
+      const reason = error instanceof BookingConflictError ? "conflict" : "hours";
+      const conflict = await inspectBookingConflict(user.tenantId, {
+        startsAt,
+        endsAt: targetEndsAt,
+        service: existing.service,
+        workerId,
+        ignoreAppointmentId: id,
+        locale,
+        reason,
+        keepLegacyDuration,
+      });
+      return { ok: false, error: formatConflictError(conflict, dict), conflict };
+    }
+    throw error;
   }
   revalidatePath("/dashboard/programari");
   revalidatePath("/dashboard");

@@ -15,6 +15,7 @@ const GUARDED = new Set([
   "Message",
   "Lead",
   "Appointment",
+  "Client",
   "Worker",
   "WorkerHours",
   "Integration",

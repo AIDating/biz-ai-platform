@@ -212,21 +212,21 @@ export async function assignAppointmentWorker(
         openings: weekForWorker(worker.hours),
       });
       if (!fits) return { ok: false as const, error: "hours" as const };
-      if (workerId !== current.workerId) {
-        const clash = await tx.appointment.findFirst({
-          where: appointmentClashWhere({
-            tenantId,
-            startsAt: current.startsAt,
-            endsAt: current.endsAt,
-            busyUntil: currentBusyUntil,
-            ignoreId: current.id,
-            workerId,
-          }),
-          select: { id: true, startsAt: true, endsAt: true, busyUntil: true },
-        });
-        if (clash && rangesOverlap(current.startsAt, currentBusyUntil, clash.startsAt, effectiveBusyUntil(clash))) {
-          return { ok: false as const, error: "conflict" as const };
-        }
+    }
+    if ((workerId ?? null) !== (current.workerId ?? null)) {
+      const clash = await tx.appointment.findFirst({
+        where: appointmentClashWhere({
+          tenantId,
+          startsAt: current.startsAt,
+          endsAt: current.endsAt,
+          busyUntil: currentBusyUntil,
+          ignoreId: current.id,
+          workerId,
+        }),
+        select: { id: true, startsAt: true, endsAt: true, busyUntil: true },
+      });
+      if (clash && rangesOverlap(current.startsAt, currentBusyUntil, clash.startsAt, effectiveBusyUntil(clash))) {
+        return { ok: false as const, error: "conflict" as const };
       }
     }
     await tx.appointment.updateMany({
