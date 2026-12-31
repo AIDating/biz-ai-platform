@@ -4,10 +4,22 @@ import { completeOwnerTurn } from "@/lib/owner-llm";
 import type { OwnerToolResult } from "@/lib/owner-tools";
 import { quoteServices } from "@/lib/fx-rate";
 import { formatOpenings } from "@/lib/services";
-import { tenantDb } from "@/lib/tenant-db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import type { ChatTurn } from "@/lib/llm/types";
 
 const OWNER_CHANNEL = "dashboard";
+const OWNER_CHAT_MODEL_HISTORY = 40;
+const OWNER_CHAT_DISPLAY_HISTORY = 80;
+
+/** Newest messages, returned oldest-first so the model and UI see the latest turn. */
+async function recentOwnerChatMessages(db: TenantClient, conversationId: string, take: number) {
+  const rows = await db.message.findMany({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    take,
+  });
+  return rows.reverse();
+}
 
 export type OwnerChatMessage = {
   id: string;
@@ -34,6 +46,7 @@ export async function loadOwnerChat(tenantId: string, userId: string) {
   }
   let conversation = await db.conversation.findFirst({
     where: { visitorId: visitor.id, channel: OWNER_CHANNEL, status: "open" },
+    orderBy: { lastMessageAt: "desc" },
   });
   if (!conversation) {
     conversation = await db.conversation.create({
@@ -46,11 +59,7 @@ export async function loadOwnerChat(tenantId: string, userId: string) {
       },
     });
   }
-  const rows = await db.message.findMany({
-    where: { conversationId: conversation.id },
-    orderBy: { createdAt: "asc" },
-    take: 80,
-  });
+  const rows = await recentOwnerChatMessages(db, conversation.id, OWNER_CHAT_DISPLAY_HISTORY);
   const agent = await db.agentProfile.findFirst();
   return {
     conversationId: conversation.id,
@@ -93,11 +102,11 @@ export async function sendOwnerChatMessage(input: {
     },
   });
 
-  const historyRows = await db.message.findMany({
-    where: { conversationId: loaded.conversationId },
-    orderBy: { createdAt: "asc" },
-    take: 40,
-  });
+  const historyRows = await recentOwnerChatMessages(
+    db,
+    loaded.conversationId,
+    OWNER_CHAT_MODEL_HISTORY,
+  );
   const turns: ChatTurn[] = historyRows
     .filter((row) => row.role === "owner" || row.role === "assistant" || row.role === "visitor" || row.role === "user")
     .map((row) => ({
@@ -146,11 +155,11 @@ export async function sendOwnerChatMessage(input: {
     data: { lastMessageAt: new Date(), status: "open" },
   });
 
-  const messages = await db.message.findMany({
-    where: { conversationId: loaded.conversationId },
-    orderBy: { createdAt: "asc" },
-    take: 80,
-  });
+  const messages = await recentOwnerChatMessages(
+    db,
+    loaded.conversationId,
+    OWNER_CHAT_DISPLAY_HISTORY,
+  );
 
   return {
     actions: result.actions,
