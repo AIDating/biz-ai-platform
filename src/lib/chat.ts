@@ -14,6 +14,8 @@ import { bookRequestedSlot, BookingConflictError, ClientBlockedError, isClientBl
 import { bookingChannel, workerDisplayName } from "@/lib/booking-plan";
 import { offerBooking } from "@/lib/booking-flow";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
+import { phoneFromChannelAnonKey } from "@/lib/client-identity";
+import type { TenantClient } from "@/lib/tenant-db";
 
 export type HandleInboundInput = {
   tenantId: string;
@@ -31,6 +33,15 @@ export type HandleInboundInput = {
 
 export type PublicSlot = ReturnType<typeof describeSlot>;
 export type PublicWorker = { id: string; name: string; role: string; roleLabel: string; day: string };
+
+async function recentConversationMessages(db: TenantClient, conversationId: string) {
+  const rows = await db.message.findMany({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    take: 40,
+  });
+  return rows.reverse();
+}
 
 export async function handleInbound(input: HandleInboundInput) {
   const locale = input.locale === "en" ? "en" : "ro";
@@ -70,7 +81,8 @@ export async function handleInbound(input: HandleInboundInput) {
   }
 
   let conversation = await db.conversation.findFirst({
-    where: { visitorId: visitor.id, channel: input.channel, status: "open" },
+    where: { visitorId: visitor.id, channel: input.channel, status: { in: ["open", "handed_over"] } },
+    orderBy: { lastMessageAt: "desc" },
   });
   if (!conversation) {
     conversation = await db.conversation.create({
@@ -98,6 +110,54 @@ export async function handleInbound(input: HandleInboundInput) {
     }
   }
 
+  const handedOver = conversation.status === "handed_over";
+  const widgetBooking =
+    input.channel === "web_widget" &&
+    Boolean(input.slotStartsAt || (input.workerId && input.day && !text));
+  if (handedOver && input.channel !== "phone" && !widgetBooking) {
+    if (input.channel === "web_widget") {
+      const latest = await db.message.findFirst({
+        where: { conversationId: conversation.id },
+        orderBy: { createdAt: "desc" },
+      });
+      if (latest?.content !== dict.chat.handedOver) {
+        await db.message.create({
+          data: {
+            conversationId: conversation.id,
+            role: "assistant",
+            content: dict.chat.handedOver,
+            tenantId: input.tenantId,
+          },
+        });
+      }
+    }
+    await db.conversation.updateMany({
+      where: { id: conversation.id },
+      data: { lastMessageAt: new Date() },
+    });
+    const messages = await recentConversationMessages(db, conversation.id);
+    const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
+    return {
+      reply: input.channel === "web_widget" ? dict.chat.handedOver : "",
+      offline: false,
+      mock: llmMode().id === "mock",
+      needContact: false,
+      slots: [],
+      workers: [],
+      visitor: {
+        name: fresh?.name ?? "",
+        phone: fresh?.phone ?? "",
+        email: fresh?.email ?? "",
+      },
+      messages: messages.map((message) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content,
+        createdAt: message.createdAt.toISOString(),
+      })),
+    };
+  }
+
   const finish = async (
     reply: string,
     extra: { offline?: boolean; slots?: PublicSlot[]; workers?: PublicWorker[]; needContact?: boolean },
@@ -112,13 +172,9 @@ export async function handleInbound(input: HandleInboundInput) {
     });
     await db.conversation.updateMany({
       where: { id: conversation.id },
-      data: { lastMessageAt: new Date(), status: "open" },
+      data: { lastMessageAt: new Date() },
     });
-    const messages = await db.message.findMany({
-      where: { conversationId: conversation.id },
-      orderBy: { createdAt: "asc" },
-      take: 40,
-    });
+    const messages = await recentConversationMessages(db, conversation.id);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
     return {
       reply,
@@ -168,7 +224,8 @@ export async function handleInbound(input: HandleInboundInput) {
   if (input.slotStartsAt) {
     const startsAt = new Date(input.slotStartsAt);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
-    if (!fresh?.name || (!fresh.phone && !fresh.email)) {
+    const channelPhone = fresh?.phone || phoneFromChannelAnonKey(fresh?.anonKey);
+    if (!fresh?.name || (!channelPhone && !fresh.email)) {
       return finish(dict.chat.needContact, { needContact: true });
     }
     try {
@@ -178,7 +235,7 @@ export async function handleInbound(input: HandleInboundInput) {
         durationMinutes: input.durationMinutes,
         stayDays: input.stayDays,
         clientName: fresh.name,
-        clientPhone: fresh.phone,
+        clientPhone: channelPhone,
         clientEmail: fresh.email,
         service: input.contact?.service ?? "",
         visitorId: fresh.id,

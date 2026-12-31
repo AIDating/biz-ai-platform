@@ -203,6 +203,13 @@ export async function handleWhatsAppWebhook(input: {
         visitorKey: `wa-${message.from}`,
         text: message.text,
       });
+      if (!result.reply.trim()) {
+        await basePrisma.channelEvent.updateMany({
+          where: { tenantId: tenant.id, channel: "whatsapp", externalId: message.id },
+          data: { status: "received" },
+        });
+        continue;
+      }
       const sent = await sendWhatsAppText({
         phoneNumberId: config.fields.phoneNumberId ?? parsed.phoneNumberId,
         accessToken: config.secrets.accessToken ?? "",

@@ -22,6 +22,7 @@ export default defineConfig({
       "tests/reception-etapa1.test.ts",
       "tests/reception-pr2a.test.ts",
       "tests/clients-crm.test.ts",
+      "tests/inbox-unit.test.ts",
       "tests/service-duration.test.ts",
       "tests/stay-duration.test.ts",
       "tests/channel-modules-nav.test.ts",

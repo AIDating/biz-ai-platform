@@ -10,6 +10,7 @@ import {
   normalizeClientEmail,
   normalizePhoneDigits,
   parseClientKey,
+  phoneFromChannelAnonKey,
   type ClientIdentityInput,
 } from "@/lib/client-identity";
 import { tenantDb } from "@/lib/tenant-db";
@@ -34,6 +35,7 @@ export {
   normalizeClientEmail,
   normalizePhoneDigits,
   parseClientKey,
+  phoneFromChannelAnonKey,
 };
 export type { ClientIdentityInput };
 
@@ -459,7 +461,12 @@ async function loadTenantClientSources(tenantId: string) {
       orderBy: { startsAt: "desc" },
     }),
     db.lead.findMany({ orderBy: { createdAt: "desc" } }),
-    db.visitor.findMany({ orderBy: { updatedAt: "desc" } }),
+    db.visitor.findMany({ orderBy: { updatedAt: "desc" } }).then((rows) =>
+      rows.map((visitor) => ({
+        ...visitor,
+        phone: visitor.phone || phoneFromChannelAnonKey(visitor.anonKey),
+      })),
+    ),
     db.client.findMany(),
     db.worker.findMany({ orderBy: { position: "asc" } }),
   ]);
@@ -597,7 +604,7 @@ export async function isClientBlocked(tenantId: string, identity: ClientIdentity
   return Boolean(
     findBlockedClient(blocked, {
       visitorId: visitor.id,
-      phone: visitor.phone || identity.phone,
+      phone: visitor.phone || phoneFromChannelAnonKey(visitor.anonKey) || identity.phone,
       email: visitor.email || identity.email,
     }),
   );
