@@ -8,8 +8,12 @@ export async function GET(request: Request) {
   const user = await requireUser();
   const limited = rateLimit(`owner-chat-get:${user.id}:${clientIp(request)}`, 60, 60_000);
   if (!limited.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  const data = await loadOwnerChat(user.tenantId, user.id);
-  return NextResponse.json(data);
+  try {
+    const data = await loadOwnerChat(user.tenantId, user.id);
+    return NextResponse.json(data);
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
 }
 
 export async function POST(request: Request) {
@@ -32,15 +36,24 @@ export async function POST(request: Request) {
   const locale = (body as { locale?: unknown })?.locale === "en" ? "en" : "ro";
   if (!message) return NextResponse.json({ error: "invalid" }, { status: 400 });
 
-  const result = await sendOwnerChatMessage({
-    tenantId: user.tenantId,
-    userId: user.id,
-    text: message,
-    locale,
-  });
+  try {
+    const result = await sendOwnerChatMessage({
+      tenantId: user.tenantId,
+      userId: user.id,
+      text: message,
+      locale,
+    });
 
-  // Keep the visible dashboard page in sync after mutations.
-  revalidatePath("/dashboard", "layout");
+    if (result.mutated) {
+      revalidatePath("/dashboard", "layout");
+    }
 
-  return NextResponse.json(result);
+    if (process.env.NODE_ENV !== "production") {
+      console.info("owner-chat turn", result.timing);
+    }
+
+    return NextResponse.json(result);
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
 }

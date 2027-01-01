@@ -13,6 +13,7 @@ export type DashboardNavIcon =
   | "aiStudio"
   | "whatsapp"
   | "phoneAi"
+  | "notifications"
   | "integrations"
   | "billing"
   | "support";
@@ -38,6 +39,7 @@ export function allDashboardNavItems(dict: Dictionary): DashboardNavItem[] {
     { href: "/dashboard/analytics", label: dict.nav.analytics, icon: "analytics", group: "core" },
     { href: "/dashboard/phone-ai", label: dict.nav.phoneAi, icon: "phoneAi", group: "premium" },
     { href: "/dashboard/whatsapp", label: dict.nav.whatsapp, icon: "whatsapp", group: "premium" },
+    { href: "/dashboard/notificari", label: dict.nav.notifications, icon: "notifications", group: "premium" },
     { href: "/dashboard/programari", label: dict.nav.appointments, icon: "appointments", group: "premium" },
     { href: "/dashboard/clienti", label: dict.nav.customers, icon: "customers", group: "premium" },
     { href: "/dashboard/conversatii", label: dict.nav.conversations, icon: "conversations", group: "premium" },

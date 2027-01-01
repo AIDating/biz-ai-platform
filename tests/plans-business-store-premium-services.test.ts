@@ -32,6 +32,7 @@ const COMMAND_CENTER_HREFS = [
   "/dashboard/analytics",
   "/dashboard/phone-ai",
   "/dashboard/whatsapp",
+  "/dashboard/notificari",
   "/dashboard/programari",
   "/dashboard/clienti",
   "/dashboard/conversatii",
@@ -51,6 +52,7 @@ const PREMIUM_ONLY_HREFS = [
   "/dashboard/widget",
   "/dashboard/whatsapp",
   "/dashboard/whatsapp/settings",
+  "/dashboard/notificari",
   "/dashboard/phone-ai",
   "/dashboard/phone-ai/voice",
 ];
@@ -130,12 +132,13 @@ describe("dashboard nav per plan", () => {
   it("uses the expected labels for the Command Center menu in RO and EN", () => {
     expect(buildDashboardNavItems(ro, "business").map((item) => item.label)).toEqual([
       "Prezentare",
-      "Agent AI",
+      "Agent AI & Setări",
       "AI Studio",
       "Publicitate / Marketing",
       "Analitică",
       "Apeluri AI",
       "WhatsApp",
+      "Notificări",
       "Programări",
       "CRM Clienți",
       "Conversații",
@@ -146,12 +149,13 @@ describe("dashboard nav per plan", () => {
     ]);
     expect(buildDashboardNavItems(en, "business").map((item) => item.label)).toEqual([
       "Overview",
-      "AI Agent",
+      "AI Agent & Settings",
       "AI Studio",
       "Advertising / Marketing",
       "Analytics",
       "AI Phone Calls",
       "WhatsApp",
+      "Notifications",
       "Bookings & Appointments",
       "CRM Customers",
       "Conversations",

@@ -22,6 +22,8 @@ export default defineConfig({
       "tests/reception-etapa1.test.ts",
       "tests/reception-pr2a.test.ts",
       "tests/clients-crm.test.ts",
+      "tests/notifications.test.ts",
+      "tests/inbox-unit.test.ts",
       "tests/service-duration.test.ts",
       "tests/stay-duration.test.ts",
       "tests/channel-modules-nav.test.ts",
@@ -35,6 +37,9 @@ export default defineConfig({
       "tests/channel-byok-unit.test.ts",
       "tests/channel-phone-setup-unit.test.ts",
       "tests/phone-easy-connect-ui.test.tsx",
+      "tests/owner-chat.test.ts",
+      "tests/widget-theme.test.ts",
+      "tests/dashboard-owner-chat-ui.test.ts",
     ],
   },
   resolve: {

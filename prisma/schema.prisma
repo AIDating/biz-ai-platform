@@ -40,6 +40,7 @@ model Tenant {
   onboardingLogs   OnboardingLogEvent[]
   channelEvents    ChannelEvent[]
   clients          Client[]
+  notificationLogs NotificationLog[]
 
   /// Platform plan: business = RedLine Business Store (£99), premium = RedLine Premium Services (£199).
   /// Legacy "start" (£49) rows are treated as Business Store in code (see normalizePlan).
@@ -210,6 +211,7 @@ model Appointment {
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   visitor     Visitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
   worker      Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  notificationLogs NotificationLog[]
 
   @@index([tenantId, startsAt])
   @@index([tenantId, workerId, startsAt])
@@ -239,6 +241,34 @@ model Client {
 
   @@unique([tenantId, clientKey])
   @@index([tenantId, isBlocked])
+}
+
+/// One outbound WhatsApp / SMS / email attempt for an appointment event.
+/// event, channel, and status stay flexible TEXT so new values need no migration.
+model NotificationLog {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  appointmentId      String?
+  clientKey          String    @default("")
+  /// created | confirmed | reminder_24h | reminder_2h | cancelled
+  event              String
+  /// whatsapp | sms | email | none
+  channel            String
+  recipient          String
+  /// pending | sent | failed | skipped | opted_out
+  status             String
+  dedupeKey          String
+  providerMessageId  String    @default("")
+  error              String    @default("")
+  scheduledFor       DateTime?
+  sentAt             DateTime?
+  createdAt          DateTime  @default(now())
+  tenant             Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointment        Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, dedupeKey])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, appointmentId])
 }
 
 /// Someone who takes appointments for one business: a doctor, barber, waiter, table, room, or a custom role.

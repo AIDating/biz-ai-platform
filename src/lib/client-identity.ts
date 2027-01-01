@@ -20,6 +20,18 @@ export type BlockedIdentity = {
   isBlocked: boolean;
 };
 
+const CHANNEL_ANON_PHONE = /^(?:wa|phone)-(\d+)$/;
+
+/**
+ * WhatsApp visitors use `wa-<digits>` and Phone AI visitors use `phone-<digits>`.
+ * When `Visitor.phone` is still empty, those digits are the reachable identity.
+ */
+export function phoneFromChannelAnonKey(anonKey: string | null | undefined): string {
+  const match = CHANNEL_ANON_PHONE.exec(String(anonKey ?? "").trim());
+  if (!match) return "";
+  return normalizePhoneDigits(match[1]) || match[1]!;
+}
+
 /** Digits-only phone used for `p:` keys and block matching. Romanian 0-prefix becomes 40. */
 export function normalizePhoneDigits(value: string | null | undefined): string {
   let digits = String(value ?? "").replace(/\D/g, "");
