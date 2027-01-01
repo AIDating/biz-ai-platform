@@ -655,6 +655,59 @@ html:has(.dashboard-command-center) [data-slot="dialog-content"] select option {
   color-scheme: light;
 }
 
+.dashboard-command-center iframe[data-theme="dark"] {
+  background-color: #05070d;
+  color-scheme: dark;
+}
+
+html:has(.rl-chat-dark),
+html:has(.rl-chat-dark) body {
+  background: #05070d;
+  color: #f4f7fb;
+  color-scheme: dark;
+}
+
+.rl-chat-dark {
+  --background: #05070d;
+  --foreground: #f4f7fb;
+  --card: #0a0f1d;
+  --card-foreground: #f4f7fb;
+  --primary: #e10600;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #f4f7fb;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #c5cddd;
+  --accent: #e10600;
+  --accent-foreground: #ffffff;
+  --destructive: #ff8a84;
+  --destructive-foreground: #05070d;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #e10600;
+  background: #05070d;
+  color: #f4f7fb;
+  color-scheme: dark;
+}
+
+.rl-chat-dark input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+.rl-chat-dark textarea,
+.rl-chat-dark select {
+  background-color: rgba(5, 7, 13, 0.92);
+  color: #f4f7fb;
+  border-color: var(--input);
+}
+
+.rl-chat-dark input::placeholder,
+.rl-chat-dark textarea::placeholder {
+  color: #c5cddd;
+}
+
+.rl-chat-dark select option {
+  background-color: #0a0f1d;
+  color: #f4f7fb;
+}
+
 html:has(.dashboard-command-center) [data-slot="dialog-content"],
 html:has(.dashboard-command-center) [role="dialog"] {
   background: #0a0f1d;

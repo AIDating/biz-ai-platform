@@ -38,6 +38,7 @@ export default defineConfig({
       "tests/channel-phone-setup-unit.test.ts",
       "tests/phone-easy-connect-ui.test.tsx",
       "tests/owner-chat.test.ts",
+      "tests/widget-theme.test.ts",
     ],
   },
   resolve: {

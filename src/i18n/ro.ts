@@ -564,6 +564,10 @@ export const ro = {
     preview: "Așa arată chatul",
     openTest: "Deschide pagina de test",
     hint: "Pagina de test este un site de exemplu, ca să vedeți butonul de chat în colț.",
+    themeLabel: "Temă chat",
+    themeLight: "Deschis",
+    themeDark: "Întunecat",
+    themeHint: "Tema implicită rămâne deschisă, ca site-urile existente să nu se schimbe. Alegeți întunecat pentru un site cu fundal închis.",
   },
   marketing: {
     title: "Marketing",
