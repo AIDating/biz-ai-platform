@@ -57,7 +57,37 @@ export type OwnerToolResult = {
   href?: string;
   error?: string;
   data?: unknown;
+  name?: string;
+  mutated?: boolean;
 };
+
+/** Tools that change dashboard data and need a page refresh after a successful turn. */
+export const OWNER_MUTATING_TOOLS = new Set([
+  "set_conversation_status",
+  "create_appointment",
+  "set_appointment_status",
+  "reschedule_appointment",
+  "upsert_service",
+  "remove_service",
+  "update_customer_note",
+  "update_marketing_brief",
+  "create_marketing_draft",
+  "decide_marketing_post",
+  "set_agent_enabled",
+  "update_agent_profile",
+]);
+
+export function ownerTurnMutated(actions: OwnerToolResult[]) {
+  return actions.some((action) => action.mutated || (action.ok && action.name && OWNER_MUTATING_TOOLS.has(action.name)));
+}
+
+function annotateOwnerToolResult(name: string, result: OwnerToolResult): OwnerToolResult {
+  return {
+    ...result,
+    name,
+    mutated: Boolean(result.ok && OWNER_MUTATING_TOOLS.has(name)),
+  };
+}
 
 function clean(value: unknown, max: number) {
   return String(value ?? "").trim().slice(0, max);
@@ -375,6 +405,14 @@ export function premiumServicesRequiredToolResult(locale: "ro" | "en"): OwnerToo
 }
 
 export async function executeOwnerTool(
+  tenantId: string,
+  locale: "ro" | "en",
+  call: { name: string; arguments: Record<string, unknown> },
+): Promise<OwnerToolResult> {
+  return annotateOwnerToolResult(call.name, await runOwnerTool(tenantId, locale, call));
+}
+
+async function runOwnerTool(
   tenantId: string,
   locale: "ro" | "en",
   call: { name: string; arguments: Record<string, unknown> },

@@ -317,4 +317,40 @@ describe("owner chat history", () => {
     };
     expect(lastUserContent(payload)).toBe("Hey");
   });
+
+  it("returns the new owner message, assistant reply, and timing without marking a read-only turn as mutated", async () => {
+    const { sendOwnerChatMessage } = await import("@/lib/owner-chat");
+    const result = await sendOwnerChatMessage({
+      tenantId: "tenant-a",
+      userId: "user-a",
+      text: "Hello",
+      locale: "en",
+    });
+
+    expect(result.mutated).toBe(false);
+    expect(result.ownerMessage?.role).toBe("owner");
+    expect(result.ownerMessage?.content).toBe("Hello");
+    expect(result.reply?.role).toBe("assistant");
+    expect(result.reply?.content).toBe(GREETING_REPLY);
+    expect(result.timing.totalMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.dbMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.modelMs).toBeGreaterThanOrEqual(0);
+    expect(result.messages.at(-2)?.id).toBe(result.ownerMessage?.id);
+    expect(result.messages.at(-1)?.id).toBe(result.reply?.id);
+  });
+});
+
+describe("owner chat mutation flag", () => {
+  it("treats successful writes as dashboard mutations and reads as unchanged", async () => {
+    const { ownerTurnMutated } = await import("@/lib/owner-tools");
+    expect(
+      ownerTurnMutated([{ ok: true, summary: "Listed", name: "list_appointments", mutated: false }]),
+    ).toBe(false);
+    expect(
+      ownerTurnMutated([{ ok: true, summary: "Paused", name: "set_agent_enabled", mutated: true }]),
+    ).toBe(true);
+    expect(
+      ownerTurnMutated([{ ok: false, summary: "Failed", name: "create_appointment", mutated: false }]),
+    ).toBe(false);
+  });
 });

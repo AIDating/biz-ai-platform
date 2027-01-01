@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MessageSquare, X } from "lucide-react";
 import { AiCommandBar } from "@/components/dashboard/ai-command-bar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import type { Dictionary } from "@/i18n/ro";
 import { ownerQuickPrompts } from "@/lib/owner-quick-prompts";
 
@@ -62,6 +62,7 @@ export function DashboardOwnerChat({
 }) {
   const router = useRouter();
   const scroller = useRef<HTMLDivElement>(null);
+  const sendingRef = useRef(false);
   const open = useSyncExternalStore(subscribeOpen, readOpen, () => false);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
@@ -113,14 +114,24 @@ export function DashboardOwnerChat({
   useEffect(() => {
     if (!open) return;
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, open, actions]);
+  }, [messages, open, actions, pending]);
 
   async function send(messageText = text) {
     const message = messageText.trim();
-    if (!message || pending) return;
+    if (!message || sendingRef.current) return;
+    sendingRef.current = true;
+    const optimisticId = `optimistic-${Date.now()}`;
+    const optimistic: Message = {
+      id: optimisticId,
+      role: "owner",
+      content: message,
+      createdAt: new Date().toISOString(),
+    };
     setPending(true);
     setError("");
     setOpen(true);
+    setText("");
+    setMessages((current) => [...current, optimistic]);
     try {
       const response = await fetch("/api/dashboard/owner-chat", {
         method: "POST",
@@ -128,21 +139,37 @@ export function DashboardOwnerChat({
         body: JSON.stringify({ message, locale }),
       });
       if (response.status === 429) {
+        setMessages((current) => current.filter((row) => row.id !== optimisticId));
+        setText((current) => current || message);
         setError(copy.rate);
         return;
       }
       if (!response.ok) {
+        setMessages((current) => current.filter((row) => row.id !== optimisticId));
+        setText((current) => current || message);
         setError(copy.sendFailed);
         return;
       }
       const data = await response.json();
-      setMessages(data.messages ?? []);
+      setMessages((current) => {
+        const withoutOptimistic = current.filter((row) => row.id !== optimisticId);
+        const next = [...withoutOptimistic];
+        next.push(data.ownerMessage ?? optimistic);
+        if (data.reply) next.push(data.reply);
+        else if (Array.isArray(data.messages)) {
+          const assistant = [...data.messages].reverse().find((row: Message) => row.role === "assistant");
+          if (assistant) next.push(assistant);
+        }
+        return next;
+      });
       setActions(data.actions ?? []);
-      setText("");
-      router.refresh();
+      if (data.mutated) router.refresh();
     } catch {
+      setMessages((current) => current.filter((row) => row.id !== optimisticId));
+      setText((current) => current || message);
       setError(copy.sendFailed);
     } finally {
+      sendingRef.current = false;
       setPending(false);
     }
   }
@@ -220,6 +247,14 @@ export function DashboardOwnerChat({
               </div>
             );
           })}
+          {pending ? (
+            <div className="flex justify-start" aria-live="polite">
+              <div className="max-w-[90%] border border-white/12 bg-white/5 px-3 py-2 text-sm text-white">
+                <p className="mb-1 text-[10px] tracking-wide uppercase opacity-70">{copy.assistant}</p>
+                <p>{copy.typing}</p>
+              </div>
+            </div>
+          ) : null}
           {actions.length > 0 ? (
             <div className="flex flex-wrap gap-2 pt-1">
               {actions.map((action, index) =>
@@ -257,19 +292,26 @@ export function DashboardOwnerChat({
         </div>
 
         <form
-          className="flex items-center gap-2 px-4 py-3"
+          className="flex items-end gap-2 px-4 py-3"
           onSubmit={(event) => {
             event.preventDefault();
             void send();
           }}
         >
-          <Input
+          <Textarea
             value={text}
             onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                void send();
+              }
+            }}
             placeholder={copy.placeholder}
             maxLength={2000}
             aria-label={copy.placeholder}
-            className="h-11"
+            rows={1}
+            className="min-h-11 max-h-28 resize-none py-2.5"
           />
           <Button type="submit" variant="brass" disabled={pending || !text.trim()} className="shrink-0">
             {pending ? copy.sending : copy.send}

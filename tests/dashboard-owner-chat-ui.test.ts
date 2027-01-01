@@ -42,4 +42,28 @@ describe("dashboard owner chat panel and logo colour", () => {
     expect(css).toContain("color: #e10600");
     expect(css).toContain('.dashboard-command-center a[aria-label="RedLine"] .rl-logo-red');
   });
+
+  it("sends owner chat optimistically and refreshes the dashboard only after mutations", () => {
+    const chat = read("src/components/dashboard-owner-chat.tsx");
+    const route = read("src/app/api/dashboard/owner-chat/route.ts");
+    const ownerChat = read("src/lib/owner-chat.ts");
+    const ro = read("src/i18n/ro.ts");
+    const en = read("src/i18n/en.ts");
+
+    expect(chat).toContain("optimistic-");
+    expect(chat).toContain("copy.typing");
+    expect(chat).toContain("sendingRef");
+    expect(chat).toContain("event.shiftKey");
+    expect(chat).toContain("data.reply");
+    expect(chat).toContain("if (data.mutated) router.refresh()");
+    expect(chat).toContain("next.push(data.ownerMessage ?? optimistic)");
+    expect(chat).toContain("if (data.reply) next.push(data.reply)");
+    expect(route).toContain("if (result.mutated)");
+    expect(route).toContain('revalidatePath("/dashboard", "layout")');
+    expect(route).not.toMatch(/revalidatePath\("\/dashboard", "layout"\);\s*return NextResponse\.json\(result\)/);
+    expect(ownerChat).toContain("Promise.all");
+    expect(ownerChat).toContain("ownerTurnMutated");
+    expect(ro).toContain('typing: "Scrie…"');
+    expect(en).toContain('typing: "Typing…"');
+  });
 });
