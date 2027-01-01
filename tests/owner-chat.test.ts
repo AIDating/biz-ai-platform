@@ -317,4 +317,73 @@ describe("owner chat history", () => {
     };
     expect(lastUserContent(payload)).toBe("Hey");
   });
+
+  it("returns the new owner message, assistant reply, and timing without marking a read-only turn as mutated", async () => {
+    const { sendOwnerChatMessage } = await import("@/lib/owner-chat");
+    const result = await sendOwnerChatMessage({
+      tenantId: "tenant-a",
+      userId: "user-a",
+      text: "Hello",
+      locale: "en",
+    });
+
+    expect(result.mutated).toBe(false);
+    expect(result.ownerMessage?.role).toBe("owner");
+    expect(result.ownerMessage?.content).toBe("Hello");
+    expect(result.reply?.role).toBe("assistant");
+    expect(result.reply?.content).toBe(GREETING_REPLY);
+    expect(result.timing.totalMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.dbMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.modelMs).toBeGreaterThanOrEqual(0);
+    expect(result.messages.at(-2)?.id).toBe(result.ownerMessage?.id);
+    expect(result.messages.at(-1)?.id).toBe(result.reply?.id);
+  });
+});
+
+describe("owner chat mutation flag", () => {
+  it("treats successful writes as dashboard mutations and reads as unchanged", async () => {
+    const { ownerTurnMutated } = await import("@/lib/owner-tools");
+    expect(
+      ownerTurnMutated([{ ok: true, summary: "Listed", name: "list_appointments", mutated: false }]),
+    ).toBe(false);
+    expect(
+      ownerTurnMutated([{ ok: true, summary: "Paused", name: "set_agent_enabled", mutated: true }]),
+    ).toBe(true);
+    expect(
+      ownerTurnMutated([{ ok: false, summary: "Failed", name: "create_appointment", mutated: false }]),
+    ).toBe(false);
+    expect(
+      ownerTurnMutated([{ ok: false, summary: "Partial", name: "set_appointment_status", mutated: true }]),
+    ).toBe(true);
+  });
+});
+
+describe("owner chat history merge", () => {
+  it("keeps an in-flight turn when history arrives late and skips duplicate replies", async () => {
+    const { appendOwnerChatMessages, mergeOwnerChatHistory } = await import("@/lib/owner-chat-messages");
+    const history = [{ id: "h1", role: "assistant", content: "Salut", createdAt: "2026-01-01T00:00:00.000Z" }];
+    const optimistic = { id: "optimistic-1", role: "owner", content: "Programări azi", createdAt: "2026-01-01T00:01:00.000Z" };
+    expect(mergeOwnerChatHistory(history, [optimistic])).toEqual([...history, optimistic]);
+
+    const persistedOwner = { id: "o2", role: "owner", content: "Programări azi", createdAt: "2026-01-01T00:01:01.000Z" };
+    const reply = { id: "a2", role: "assistant", content: "Aveți 2 programări.", createdAt: "2026-01-01T00:01:02.000Z" };
+    expect(mergeOwnerChatHistory([...history, persistedOwner, reply], [optimistic])).toEqual([
+      ...history,
+      persistedOwner,
+      reply,
+    ]);
+
+    expect(appendOwnerChatMessages([...history, persistedOwner, reply], [persistedOwner, reply])).toEqual([
+      ...history,
+      persistedOwner,
+      reply,
+    ]);
+  });
+
+  it("keeps a repeated optimistic message when history only has an older copy", async () => {
+    const { mergeOwnerChatHistory } = await import("@/lib/owner-chat-messages");
+    const older = { id: "o1", role: "owner", content: "Salut", createdAt: "2026-01-01T00:00:00.000Z" };
+    const optimistic = { id: "optimistic-2", role: "owner", content: "Salut", createdAt: "2026-01-01T00:02:00.000Z" };
+    expect(mergeOwnerChatHistory([older], [optimistic])).toEqual([older, optimistic]);
+  });
 });

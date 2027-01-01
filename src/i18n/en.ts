@@ -285,6 +285,7 @@ export const en: Dictionary = {
     loadFailed: "Could not load the panel chat.",
     sendFailed: "The message could not be sent. Try again.",
     rate: "Too many messages. Wait a moment.",
+    typing: "Typing…",
   },
   customers: {
     title: "Customers",

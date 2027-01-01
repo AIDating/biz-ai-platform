@@ -57,7 +57,37 @@ export type OwnerToolResult = {
   href?: string;
   error?: string;
   data?: unknown;
+  name?: string;
+  mutated?: boolean;
 };
+
+/** Tools that change dashboard data and need a page refresh after a successful turn. */
+export const OWNER_MUTATING_TOOLS = new Set([
+  "set_conversation_status",
+  "create_appointment",
+  "set_appointment_status",
+  "reschedule_appointment",
+  "upsert_service",
+  "remove_service",
+  "update_customer_note",
+  "update_marketing_brief",
+  "create_marketing_draft",
+  "decide_marketing_post",
+  "set_agent_enabled",
+  "update_agent_profile",
+]);
+
+export function ownerTurnMutated(actions: OwnerToolResult[]) {
+  return actions.some((action) => action.mutated || (action.ok && action.name && OWNER_MUTATING_TOOLS.has(action.name)));
+}
+
+function annotateOwnerToolResult(name: string, result: OwnerToolResult): OwnerToolResult {
+  return {
+    ...result,
+    name,
+    mutated: Boolean(result.mutated || (result.ok && OWNER_MUTATING_TOOLS.has(name))),
+  };
+}
 
 function clean(value: unknown, max: number) {
   return String(value ?? "").trim().slice(0, max);
@@ -379,6 +409,14 @@ export async function executeOwnerTool(
   locale: "ro" | "en",
   call: { name: string; arguments: Record<string, unknown> },
 ): Promise<OwnerToolResult> {
+  return annotateOwnerToolResult(call.name, await runOwnerTool(tenantId, locale, call));
+}
+
+async function runOwnerTool(
+  tenantId: string,
+  locale: "ro" | "en",
+  call: { name: string; arguments: Record<string, unknown> },
+): Promise<OwnerToolResult> {
   if (isPremiumServicesOwnerTool(call.name)) {
     const plan = await getTenantPlan(tenantId);
     if (!planAllowsOwnerTool(plan, call.name)) {
@@ -584,15 +622,25 @@ export async function executeOwnerTool(
         if (paymentRaw && !isAppointmentPaymentStatus(paymentRaw)) {
           return { ok: false, summary: t(locale, "Stare de plată invalidă.", "Invalid payment status."), error: "invalid_payment_status" };
         }
+        let wrote = false;
         try {
           let row = null;
           if (statusRaw && isAppointmentStatus(statusRaw)) {
             row = await setAppointmentStatus(tenantId, id, statusRaw);
             if (!row) return { ok: false, summary: t(locale, "Programarea nu există sau tranziția nu este permisă.", "Appointment not found or status change not allowed."), error: "missing" };
+            wrote = true;
           }
           if (paymentRaw && isAppointmentPaymentStatus(paymentRaw)) {
             row = await setAppointmentPaymentStatus(tenantId, id, paymentRaw);
-            if (!row) return { ok: false, summary: t(locale, "Programarea nu există.", "Appointment not found."), error: "missing" };
+            if (!row) {
+              return {
+                ok: false,
+                summary: t(locale, "Programarea nu există.", "Appointment not found."),
+                error: "missing",
+                mutated: wrote,
+              };
+            }
+            wrote = true;
           }
           const changes = [statusRaw, paymentRaw].filter(Boolean).join(" · ");
           return {
@@ -602,7 +650,12 @@ export async function executeOwnerTool(
           };
         } catch (error) {
           if (error instanceof BookingConflictError) {
-            return { ok: false, summary: t(locale, "Intervalul este deja ocupat.", "That slot is already taken."), error: "conflict" };
+            return {
+              ok: false,
+              summary: t(locale, "Intervalul este deja ocupat.", "That slot is already taken."),
+              error: "conflict",
+              mutated: wrote,
+            };
           }
           throw error;
         }
@@ -987,6 +1040,7 @@ export async function executeOwnerTool(
       ok: false,
       summary: t(locale, "Acțiunea a eșuat. Încercați din nou.", "The action failed. Try again."),
       error: "failed",
+      mutated: OWNER_MUTATING_TOOLS.has(call.name),
     };
   }
 }
