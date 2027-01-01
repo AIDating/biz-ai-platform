@@ -379,4 +379,11 @@ describe("owner chat history merge", () => {
       reply,
     ]);
   });
+
+  it("keeps a repeated optimistic message when history only has an older copy", async () => {
+    const { mergeOwnerChatHistory } = await import("@/lib/owner-chat-messages");
+    const older = { id: "o1", role: "owner", content: "Salut", createdAt: "2026-01-01T00:00:00.000Z" };
+    const optimistic = { id: "optimistic-2", role: "owner", content: "Salut", createdAt: "2026-01-01T00:02:00.000Z" };
+    expect(mergeOwnerChatHistory([older], [optimistic])).toEqual([older, optimistic]);
+  });
 });

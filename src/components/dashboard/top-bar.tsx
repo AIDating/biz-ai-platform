@@ -88,7 +88,7 @@ export function DashboardTopBar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#05070d]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#05070d]/80 backdrop-blur-xl sm:z-[60]">
         <div className="flex min-h-16 items-center gap-3 px-3 sm:px-5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <RedLineSwooshLogo className="shrink-0 text-[1.2rem] sm:text-[1.5rem]" />

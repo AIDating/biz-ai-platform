@@ -22,7 +22,8 @@ export function mergeOwnerChatHistory(loaded: OwnerChatMessage[], current: Owner
       (row) =>
         isOwnerRole(row.role) &&
         row.content === optimistic.content &&
-        !persistedIds.has(row.id),
+        !persistedIds.has(row.id) &&
+        row.createdAt >= optimistic.createdAt,
     );
     if (!alreadyPersisted && !nextIds.has(optimistic.id)) {
       next.push(optimistic);
