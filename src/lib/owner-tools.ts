@@ -217,7 +217,7 @@ export const OWNER_TOOL_DEFINITIONS = [
       description: "List real free slots. Never invent times.",
       parameters: {
         type: "object",
-        properties: { limit: { type: "number" } },
+        properties: { limit: { type: "number" }, service: { type: "string" } },
         additionalProperties: false,
       },
     },
@@ -553,7 +553,10 @@ async function runOwnerTool(
       }
       case "list_free_slots": {
         const limit = Math.min(8, Math.max(1, Number(call.arguments.limit) || 4));
-        const slots = await getAvailableSlots(tenantId, { limit });
+        const slots = await getAvailableSlots(tenantId, {
+          limit,
+          service: clean(call.arguments.service, 80) || undefined,
+        });
         return {
           ok: true,
           summary: t(locale, `Intervale libere: ${slots.length}.`, `Free slots: ${slots.length}.`),

@@ -49,6 +49,11 @@ export type CalendarAppointment = {
 
 export type CalendarStay = CalendarAppointment & { continues: boolean };
 
+export type CalendarContinuation = CalendarAppointment & {
+  continues: true;
+  timeLabel: string;
+};
+
 export type CalendarSlot = {
   startsAt: string;
   endsAt: string;
@@ -73,7 +78,28 @@ export type CalendarDay = {
   /** Every generated slot start for the day, including times covered by a longer visit. */
   dropSlots: { startsAt: string; timeLabel: string }[];
   stays: CalendarStay[];
+  /** Visits that started on an earlier day. Shown apart from slot rows so they are not drop targets. */
+  continuations: CalendarContinuation[];
 };
+
+/**
+ * Week cards stay on the start day when only the post-service buffer crosses midnight.
+ * A visit whose own end continues into the next day still appears on that day.
+ */
+export function visitCardBelongsOnDay(
+  appointment: { startsAt: Date; endsAt: Date },
+  day: Date,
+  dayEnd: Date,
+) {
+  if (appointment.startsAt >= dayEnd) return false;
+  if (appointment.startsAt < day && appointment.endsAt <= day) return false;
+  return true;
+}
+
+/** A slot belongs to the visit that starts there, even if an earlier visit still overlaps it. */
+export function visitStartingOnSlot<T extends { startsAt: Date }>(visits: T[], slotStart: Date) {
+  return visits.find((visit) => visit.startsAt.getTime() === slotStart.getTime()) ?? null;
+}
 
 export async function buildWeek(tenantId: string, weekParam: string | undefined, locale: "ro" | "en") {
   const db = tenantDb(tenantId);
@@ -128,26 +154,28 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
     const visits = covering.filter(
       (appointment) => stayDayCount(appointment.startsAt, appointment.endsAt, timezone) == null,
     );
+    const continuations = visits.filter(
+      (appointment) => appointment.startsAt < day && visitCardBelongsOnDay(appointment, day, dayEnd),
+    );
     const daySlots: CalendarSlot[] = [];
     const dayGenerated = slots.filter((item) => dayKey(item.startsAt, timezone) === key);
     for (const slot of dayGenerated) {
       if (stayRows.some((stay) => rangesOverlap(slot.startsAt, slot.endsAt, stay.startsAt, stay.endsAt))) continue;
-      const visit = visits.find((appointment) =>
+      const starting = visitStartingOnSlot(visits, slot.startsAt);
+      const overlapping = visits.find((appointment) =>
         rangesOverlap(slot.startsAt, slot.endsAt, appointment.startsAt, effectiveBusyUntil(appointment)),
       );
-      if (visit) {
-        const shown = daySlots.some((item) => item.appointment?.id === visit.id);
-        const startsHere = visit.startsAt.getTime() === slot.startsAt.getTime();
-        if (shown || !startsHere) continue;
-      }
+      if (!starting && overlapping) continue;
+      if (starting && daySlots.some((item) => item.appointment?.id === starting.id)) continue;
       daySlots.push({
         startsAt: slot.startsAt.toISOString(),
         endsAt: slot.endsAt.toISOString(),
         timeLabel: formatTime(slot.startsAt, timezone, locale),
-        appointment: visit ? toCalendarAppointment(visit, timezone, locale) : null,
+        appointment: starting ? toCalendarAppointment(starting, timezone, locale) : null,
       });
     }
     for (const appointment of visits) {
+      if (appointment.startsAt < day || appointment.startsAt >= dayEnd) continue;
       if (daySlots.some((slot) => slot.appointment?.id === appointment.id)) continue;
       daySlots.push({
         startsAt: appointment.startsAt.toISOString(),
@@ -170,6 +198,11 @@ export async function buildWeek(tenantId: string, weekParam: string | undefined,
       stays: stayRows.map((appointment) => ({
         ...toCalendarAppointment(appointment, timezone, locale),
         continues: appointment.startsAt < day,
+      })),
+      continuations: continuations.map((appointment) => ({
+        ...toCalendarAppointment(appointment, timezone, locale),
+        continues: true as const,
+        timeLabel: formatTime(day, timezone, locale),
       })),
     });
   }

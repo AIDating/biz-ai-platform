@@ -43,7 +43,9 @@ async function Appointments({ searchParams }: { searchParams: Promise<Search> })
     email: row.email,
     isBlocked: row.isBlocked,
   }));
-  const hasSlots = week.days.some((day) => day.slots.length > 0 || day.stays.length > 0);
+  const hasSlots = week.days.some(
+    (day) => day.slots.length > 0 || day.stays.length > 0 || day.continuations.length > 0,
+  );
   const timezone = week.timezone;
   const selectedDate = parseDayKey(selectedDay, timezone);
   const prevDay = selectedDate ? dayKey(addZonedDays(selectedDate, -1, timezone), timezone) : selectedDay;

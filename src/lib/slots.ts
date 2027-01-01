@@ -3,7 +3,9 @@ import {
   effectiveBusyUntil,
   NON_BLOCKING_APPOINTMENT_STATUSES,
   resolveAppointmentBuffer,
+  resolveListingBufferMinutes,
 } from "@/lib/appointments";
+import { parseServices } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { endsAtFromMinutes, formatDurationLabel, MAX_GRID_SLOT_MINUTES, openingEndMin } from "@/lib/stay";
 import {
@@ -36,6 +38,14 @@ export type BusyRange = {
 
 export function rangesOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) {
   return aStart < bEnd && aEnd > bStart;
+}
+
+/** End of the appointment query for a listing window that stops at `to`. */
+export function listingQueryEnd(to: Date, slotMinutes: number, bufferMinutes: number) {
+  const slotPad = Number.isFinite(slotMinutes) && slotMinutes > 0 ? slotMinutes : 0;
+  const bufferPad = Number.isFinite(bufferMinutes) && bufferMinutes > 0 ? bufferMinutes : 0;
+  const pad = slotPad + bufferPad;
+  return pad > 0 ? new Date(to.getTime() + pad * 60_000) : to;
 }
 
 export function generateSlots(options: {
@@ -121,6 +131,7 @@ export async function getAvailableSlots(
     now?: Date;
     workerId?: string;
     bufferMinutes?: number;
+    service?: string;
   },
 ) {
   const db = tenantDb(tenantId);
@@ -137,8 +148,15 @@ export async function getAvailableSlots(
   }
   const from = options?.from ?? new Date();
   const to = options?.to ?? new Date(from.getTime() + 14 * 24 * 60 * 60 * 1000);
-  const bufferMinutes = options?.bufferMinutes ?? agent.defaultBufferMinutes ?? 0;
-  const queryTo = bufferMinutes > 0 ? new Date(to.getTime() + bufferMinutes * 60_000) : to;
+  const bufferMinutes =
+    options?.bufferMinutes ??
+    resolveListingBufferMinutes({
+      services: parseServices(agent.servicesJson),
+      defaultBufferMinutes: agent.defaultBufferMinutes,
+      serviceName: options?.service,
+    });
+  // A listed slot may start just before `to` and still run for slotMinutes, then the buffer.
+  const queryTo = listingQueryEnd(to, agent.slotMinutes, bufferMinutes);
   const rows = await db.appointment.findMany({
     where: {
       status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },

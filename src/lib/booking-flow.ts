@@ -1,7 +1,9 @@
 import {
   busyWindowOverlapWhere,
   NON_BLOCKING_APPOINTMENT_STATUSES,
+  resolveListingBufferMinutes,
 } from "@/lib/appointments";
+import { parseServices } from "@/lib/services";
 import {
   availableWorkersForDay,
   busyRangesForWorker,
@@ -11,7 +13,7 @@ import {
   type WorkerOption,
   type WorkerSchedule,
 } from "@/lib/booking-plan";
-import { describeSlot, getAvailableSlots } from "@/lib/slots";
+import { describeSlot, getAvailableSlots, listingQueryEnd } from "@/lib/slots";
 import { addZonedDays, parseDayKey } from "@/lib/time";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -28,6 +30,7 @@ export async function offerBooking(
     locale: "ro" | "en";
     day?: string | null;
     workerId?: string | null;
+    service?: string | null;
     limit?: number;
     now?: Date;
   },
@@ -36,7 +39,11 @@ export async function offerBooking(
   const agent = await db.agentProfile.findFirst();
   const timezone = agent?.timezone || "Europe/Bucharest";
   const slotMinutes = agent?.slotMinutes || 30;
-  const bufferMinutes = agent?.defaultBufferMinutes ?? 0;
+  const bufferMinutes = resolveListingBufferMinutes({
+    services: agent ? parseServices(agent.servicesJson) : [],
+    defaultBufferMinutes: agent?.defaultBufferMinutes ?? 0,
+    serviceName: input.service,
+  });
   const now = input.now ?? new Date();
   const rows = await db.worker.findMany({
     orderBy: { position: "asc" },
@@ -60,7 +67,7 @@ export async function offerBooking(
   if (workers.length > 0 && day) {
     const start = parseDayKey(day, timezone)!;
     const end = addZonedDays(start, 1, timezone);
-    const queryEnd = bufferMinutes > 0 ? new Date(end.getTime() + bufferMinutes * 60_000) : end;
+    const queryEnd = listingQueryEnd(end, slotMinutes, bufferMinutes);
     const busyRows = await db.appointment.findMany({
       where: {
         status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },
@@ -104,6 +111,7 @@ export async function offerBooking(
     limit,
     now,
     workerId: plan.action === "worker_slots" ? plan.workerId : undefined,
+    bufferMinutes,
   });
   return {
     plan,

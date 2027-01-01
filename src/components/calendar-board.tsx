@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -37,7 +37,7 @@ import { cn } from "@/lib/cn";
 import { durationAfterServicePick } from "@/lib/service-duration";
 import { bookingDurationChoices, formatDurationLabel } from "@/lib/stay";
 import type { TodayBoard } from "@/lib/today";
-import { formatWhen, zonedParts } from "@/lib/time";
+import { formatDay, formatWhen, parseDayKey, zonedParts } from "@/lib/time";
 
 const initial: ActionState = { ok: false, error: "" };
 
@@ -105,6 +105,7 @@ export function CalendarBoard({
     const map = new Map<string, CalendarAppointment>();
     for (const day of days) {
       for (const stay of day.stays) map.set(stay.id, stay);
+      for (const continuation of day.continuations) map.set(continuation.id, continuation);
       for (const slot of day.slots) {
         if (slot.appointment) map.set(slot.appointment.id, slot.appointment);
       }
@@ -120,6 +121,23 @@ export function CalendarBoard({
 
   const editing = editingId ? activeById.get(editingId) ?? null : null;
 
+  const syncCreateSchedule = useCallback(
+    (date: string, time: string) => {
+      const parsed = parseDayKey(date, timezone);
+      setCreateDraft((current) =>
+        current
+          ? {
+              ...current,
+              date,
+              time,
+              dayLabel: parsed ? formatDay(parsed, timezone, locale) : current.dayLabel,
+            }
+          : current,
+      );
+    },
+    [locale, timezone],
+  );
+
   function openManualCreate() {
     const today = days.find((day) => day.isToday) ?? days[0];
     const firstFree =
@@ -127,12 +145,13 @@ export function CalendarBoard({
       days.flatMap((day) => day.slots).find((slot) => !slot.appointment);
     if (firstFree) {
       const parts = toZonedDateAndTime(firstFree.startsAt, timezone);
+      const slotDay = days.find((day) => day.slots.some((slot) => slot.startsAt === firstFree.startsAt));
       setCreateDraft({
         date: parts.date,
         time: parts.time,
         startsAt: firstFree.startsAt,
         durationMinutes: minutesBetween(firstFree.startsAt, firstFree.endsAt),
-        dayLabel: today?.label ?? weekStart,
+        dayLabel: slotDay?.label ?? today?.label ?? weekStart,
         workerId: "",
       });
       return;
@@ -270,7 +289,7 @@ export function CalendarBoard({
                 className={cn("rounded-3xl border bg-card p-3", day.isToday && "border-[#e10600]")}
               >
                 <h3 className="mb-2 text-sm font-medium capitalize">{day.label}</h3>
-                {day.closed && day.slots.length === 0 && day.stays.length === 0 ? (
+                {day.closed && day.slots.length === 0 && day.stays.length === 0 && day.continuations.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{dict.appointments.closed}</p>
                 ) : null}
                 <div className="space-y-1.5">
@@ -282,6 +301,23 @@ export function CalendarBoard({
                       dict={dict}
                       continues={stay.continues}
                       onClick={() => setEditingId(stay.id)}
+                    />
+                  ))}
+                  {day.continuations.map((continuation) => (
+                    <AppointmentBlock
+                      key={`continuation-${continuation.id}`}
+                      appointment={continuation}
+                      timeLabel={continuation.timeLabel}
+                      dict={dict}
+                      continues
+                      draggable
+                      dragging={pendingDrop}
+                      onClick={() => setEditingId(continuation.id)}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData("text/appointment-id", continuation.id);
+                        event.dataTransfer.setData("text/worker-id", continuation.workerId ?? "");
+                        event.dataTransfer.effectAllowed = "move";
+                      }}
                     />
                   ))}
                   {weekColumnRows(day).map((row) =>
@@ -304,7 +340,7 @@ export function CalendarBoard({
                           event.preventDefault();
                           const id = event.dataTransfer.getData("text/appointment-id");
                           const workerId = event.dataTransfer.getData("text/worker-id");
-                          if (id) reschedule(id, row.startsAt, workerId);
+                          if (id && id !== row.appointment!.id) reschedule(id, row.startsAt, workerId);
                         }}
                       />
                     ) : row.covered ? (
@@ -362,7 +398,7 @@ export function CalendarBoard({
           </DialogHeader>
           {createDraft ? (
             <BookingForm
-              key={`${createDraft.date}-${createDraft.time}-${createDraft.workerId}`}
+              key="manual-create"
               mode="create"
               initialDate={createDraft.date}
               initialTime={createDraft.time}
@@ -373,6 +409,7 @@ export function CalendarBoard({
               workers={workers}
               locale={locale}
               dict={dict}
+              onScheduleChange={syncCreateSchedule}
               blockedClients={blockedClients}
               onDone={() => setCreateDraft(null)}
             />
@@ -469,12 +506,25 @@ function StatusControls({
   const [state, formAction, pending] = useActionState(setAppointmentStatusAction, initial);
   const [submittedStatus, setSubmittedStatus] = useState<AppointmentStatus | null>(null);
   const transitions = new Set(allowedStatusTransitions(appointment.status));
+  const releaseGeneration = useRef(0);
+  const pendingGeneration = useRef(0);
 
   useEffect(() => {
-    if (state.ok && (submittedStatus === "cancelled" || submittedStatus === "no_show")) {
+    if (pending) {
+      pendingGeneration.current = releaseGeneration.current;
+      return;
+    }
+    if (pendingGeneration.current === 0) return;
+    const finishedGeneration = pendingGeneration.current;
+    pendingGeneration.current = 0;
+    if (
+      state.ok &&
+      finishedGeneration === releaseGeneration.current &&
+      (submittedStatus === "cancelled" || submittedStatus === "no_show")
+    ) {
       onReleased();
     }
-  }, [state.ok, submittedStatus, onReleased]);
+  }, [pending, state.ok, submittedStatus, onReleased]);
 
   return (
     <div className="space-y-2 rounded-2xl border border-white/12 p-3">
@@ -495,7 +545,16 @@ function StatusControls({
           }
           if (!transitions.has(status)) return null;
           return (
-            <form key={status} action={formAction} onSubmit={() => setSubmittedStatus(status)}>
+            <form
+              key={status}
+              action={formAction}
+              onSubmit={() => {
+                setSubmittedStatus(status);
+                if (status === "cancelled" || status === "no_show") {
+                  releaseGeneration.current += 1;
+                }
+              }}
+            >
               <input type="hidden" name="id" value={appointment.id} />
               <input type="hidden" name="status" value={status} />
               <Button
@@ -579,6 +638,7 @@ function BookingForm({
   locale,
   dict,
   defaults,
+  onScheduleChange,
   blockedClients = [],
   onDone,
 }: {
@@ -594,6 +654,7 @@ function BookingForm({
   locale: "ro" | "en";
   dict: Dictionary;
   defaults?: CalendarAppointment;
+  onScheduleChange?: (date: string, time: string) => void;
   blockedClients?: BlockedIdentity[];
   onDone: () => void;
 }) {
@@ -622,6 +683,10 @@ function BookingForm({
   useEffect(() => {
     if (state.ok) onDone();
   }, [state.ok, onDone]);
+
+  useEffect(() => {
+    onScheduleChange?.(date, time);
+  }, [date, time, onScheduleChange]);
 
   function pickService(item: CalendarServiceOption) {
     setService(item.name);

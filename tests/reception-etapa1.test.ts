@@ -19,6 +19,7 @@ import {
   normalizePaymentStatus,
   parseBufferMinutes,
   resolveAppointmentBuffer,
+  resolveListingBufferMinutes,
   statusBlocksSlot,
   statusCountsAsTodayActive,
   statusReopensSlot,
@@ -37,8 +38,10 @@ import {
   servicesFromLocaleForm,
   upsertServiceList,
 } from "@/lib/services";
-import { generateSlots } from "@/lib/slots";
+import { visitCardBelongsOnDay, visitStartingOnSlot } from "@/lib/calendar";
+import { generateSlots, listingQueryEnd } from "@/lib/slots";
 import { DAY_MINUTES } from "@/lib/stay";
+import { zonedWallTimeIfValid } from "@/lib/time";
 
 const mondayOpen = (startHour: number, endHour: number) => [
   { dayOfWeek: 1, enabled: true, startMin: startHour * 60, endMin: endHour * 60 },
@@ -422,5 +425,98 @@ describe("free-worker conflict suggestions", () => {
       locale: "en",
     });
     expect(freeAtClosing.map((worker) => worker.id)).toEqual(["mihai"]);
+  });
+});
+
+describe("listing buffers and DST wall times", () => {
+  const services = [
+    { name: "Tuns", bufferMin: null },
+    { name: "Vopsit", bufferMin: 20 },
+    { name: "Manichiură", bufferMin: 10 },
+  ];
+
+  it("uses the named service buffer, then the default, and the longest buffer when the service is unknown", () => {
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+        serviceName: "Vopsit",
+      }),
+    ).toBe(20);
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+        serviceName: "Tuns",
+      }),
+    ).toBe(15);
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+      }),
+    ).toBe(20);
+    expect(
+      resolveListingBufferMinutes({
+        services,
+        defaultBufferMinutes: 15,
+        explicitBufferMinutes: 5,
+      }),
+    ).toBe(5);
+  });
+
+  it("loads appointments through the listed slot length and buffer past the horizon", () => {
+    const to = new Date("2026-12-21T18:00:00.000Z");
+    expect(listingQueryEnd(to, 30, 10).toISOString()).toBe("2026-12-21T18:40:00.000Z");
+    const lastStart = new Date("2026-12-21T17:45:00.000Z");
+    const busyUntil = new Date(lastStart.getTime() + (30 + 10) * 60_000);
+    expect(busyUntil.getTime()).toBeLessThanOrEqual(listingQueryEnd(to, 30, 10).getTime());
+  });
+
+  it("keeps an overnight visit on the next day and drops a buffer-only midnight overflow", () => {
+    const day = new Date("2026-12-22T00:00:00.000Z");
+    const dayEnd = new Date("2026-12-23T00:00:00.000Z");
+    expect(
+      visitCardBelongsOnDay(
+        { startsAt: new Date("2026-12-21T22:00:00.000Z"), endsAt: new Date("2026-12-22T08:00:00.000Z") },
+        day,
+        dayEnd,
+      ),
+    ).toBe(true);
+    expect(
+      visitCardBelongsOnDay(
+        { startsAt: new Date("2026-12-21T23:30:00.000Z"), endsAt: new Date("2026-12-21T23:50:00.000Z") },
+        day,
+        dayEnd,
+      ),
+    ).toBe(false);
+    expect(
+      visitCardBelongsOnDay(
+        { startsAt: new Date("2026-12-22T10:00:00.000Z"), endsAt: new Date("2026-12-22T10:30:00.000Z") },
+        day,
+        dayEnd,
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps a morning booking on its slot when an overnight visit still overlaps", () => {
+    const slotStart = new Date("2026-12-22T09:00:00.000Z");
+    const overnight = {
+      id: "overnight",
+      startsAt: new Date("2026-12-21T22:00:00.000Z"),
+    };
+    const morning = {
+      id: "morning",
+      startsAt: slotStart,
+    };
+    expect(visitStartingOnSlot([overnight, morning], slotStart)?.id).toBe("morning");
+    expect(visitStartingOnSlot([overnight], slotStart)).toBeNull();
+  });
+
+  it("rejects a Europe/Bucharest clock time that does not exist on the spring-forward gap", () => {
+    expect(zonedWallTimeIfValid(2026, 3, 29, 3, 30, "Europe/Bucharest")).toBeNull();
+    const valid = zonedWallTimeIfValid(2026, 3, 29, 4, 30, "Europe/Bucharest");
+    expect(valid).toBeInstanceOf(Date);
+    expect(valid?.toISOString()).toBe("2026-03-29T01:30:00.000Z");
   });
 });

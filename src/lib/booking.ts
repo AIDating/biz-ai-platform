@@ -451,6 +451,8 @@ export async function inspectBookingConflict(
     locale: "ro" | "en";
     reason: "conflict" | "hours";
     keepLegacyDuration?: boolean;
+    /** When set, inspect the stored busy window instead of recomputing from current buffer settings. */
+    busyUntil?: Date | null;
   },
 ): Promise<ConflictDetails> {
   const [agent, workerRows] = await Promise.all([
@@ -466,13 +468,16 @@ export async function inspectBookingConflict(
   ]);
   const timezone = agent?.timezone ?? "Europe/Bucharest";
   const services = agent ? parseServices(agent.servicesJson) : [];
-  const { busyUntil } = resolveAppointmentBuffer({
-    startsAt: input.startsAt,
-    endsAt: input.endsAt,
-    timeZone: timezone,
-    defaultBufferMinutes: agent?.defaultBufferMinutes ?? 0,
-    serviceBufferMinutes: findServiceBufferMinutes(services, input.service),
-  });
+  const busyUntil =
+    input.busyUntil !== undefined
+      ? effectiveBusyUntil({ endsAt: input.endsAt, busyUntil: input.busyUntil })
+      : resolveAppointmentBuffer({
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          timeZone: timezone,
+          defaultBufferMinutes: agent?.defaultBufferMinutes ?? 0,
+          serviceBufferMinutes: findServiceBufferMinutes(services, input.service),
+        }).busyUntil;
 
   const busyRows = await basePrisma.appointment.findMany({
     where: {

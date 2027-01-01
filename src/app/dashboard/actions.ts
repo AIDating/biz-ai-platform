@@ -46,7 +46,7 @@ import {
   TONE_KEYS,
   TIMEZONES,
 } from "@/lib/services";
-import { closingTimeToMinutes, timeToMinutes, zonedWallTime } from "@/lib/time";
+import { closingTimeToMinutes, timeToMinutes, zonedWallTimeIfValid } from "@/lib/time";
 import { assignAppointmentWorker, createWorker, deleteWorker, updateWorker } from "@/lib/workers";
 import {
   disconnectChannel,
@@ -106,7 +106,7 @@ function resolveFormStartsAt(formData: FormData, timezone: string): Date | null 
     const month = Number(dateMatch[2]);
     const day = Number(dateMatch[3]);
     if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-    const result = zonedWallTime(
+    return zonedWallTimeIfValid(
       year,
       month,
       day,
@@ -114,7 +114,6 @@ function resolveFormStartsAt(formData: FormData, timezone: string): Date | null 
       timeMinutes % 60,
       timezone,
     );
-    return Number.isNaN(result.getTime()) ? null : result;
   }
   const raw = String(formData.get("startsAt") ?? "").trim();
   if (!raw) return null;
@@ -529,6 +528,7 @@ export async function setAppointmentStatusAction(_prev: ActionState, formData: F
           ignoreAppointmentId: current.id,
           locale,
           reason: "conflict",
+          busyUntil: current.busyUntil,
         });
         return { ok: false, error: formatConflictError(conflict, dict), conflict };
       }
@@ -667,6 +667,7 @@ export async function assignWorkerAction(_prev: ActionState, formData: FormData)
           ignoreAppointmentId: current.id,
           locale,
           reason: result.error,
+          busyUntil: current.busyUntil,
         });
         return { ok: false, error: formatConflictError(conflict, dict), conflict };
       }
