@@ -566,6 +566,10 @@ export const en: Dictionary = {
     preview: "This is the chat",
     openTest: "Open the test page",
     hint: "The test page is a sample site, so you can see the chat button in the corner.",
+    themeLabel: "Chat theme",
+    themeLight: "Light",
+    themeDark: "Dark",
+    themeHint: "The default stays light so existing sites do not change. Choose dark for a site with a dark background.",
   },
   marketing: {
     title: "Marketing",
