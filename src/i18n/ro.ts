@@ -14,7 +14,7 @@ export const ro = {
     customers: "CRM Clienți",
     conversations: "Conversații",
     appointments: "Programări",
-    agent: "Agent AI",
+    agent: "Agent AI & Setări",
     widget: "Widget website",
     marketing: "Publicitate / Marketing",
     analytics: "Analitică",
@@ -513,7 +513,7 @@ export const ro = {
     },
   },
   agent: {
-    title: "Servicii",
+    title: "Agent AI & Setări",
     subtitle: "Ce știe REDLINE despre afacere și când poate face programări.",
     identity: "Afacerea",
     businessName: "Numele afișat în chat",
@@ -1748,7 +1748,7 @@ export const ro = {
         body: "Indicatorii din Command Center, activitatea live și starea configurării pentru această afacere.",
       },
       agent: {
-        title: "Agent AI",
+        title: "Agent AI & Setări",
         body: "Datele afacerii, serviciile, programul, tonul și comutatorul agentului.",
       },
       aiStudio: {

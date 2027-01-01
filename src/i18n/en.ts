@@ -15,7 +15,7 @@ export const en: Dictionary = {
     customers: "CRM Customers",
     conversations: "Conversations",
     appointments: "Bookings & Appointments",
-    agent: "AI Agent",
+    agent: "AI Agent & Settings",
     widget: "Website Widget",
     marketing: "Advertising / Marketing",
     analytics: "Analytics",
@@ -514,7 +514,7 @@ export const en: Dictionary = {
     },
   },
   agent: {
-    title: "Services",
+    title: "AI Agent & Settings",
     subtitle: "What REDLINE knows about the business, and when it may book.",
     identity: "The business",
     businessName: "Name shown in the chat",
@@ -1748,7 +1748,7 @@ export const en: Dictionary = {
         body: "Command Center KPIs, live activity, and setup status for this business.",
       },
       agent: {
-        title: "AI Agent",
+        title: "AI Agent & Settings",
         body: "Business details, services, hours, tone, and the agent on/off switch.",
       },
       aiStudio: {

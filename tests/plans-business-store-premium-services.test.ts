@@ -132,7 +132,7 @@ describe("dashboard nav per plan", () => {
   it("uses the expected labels for the Command Center menu in RO and EN", () => {
     expect(buildDashboardNavItems(ro, "business").map((item) => item.label)).toEqual([
       "Prezentare",
-      "Agent AI",
+      "Agent AI & Setări",
       "AI Studio",
       "Publicitate / Marketing",
       "Analitică",
@@ -149,7 +149,7 @@ describe("dashboard nav per plan", () => {
     ]);
     expect(buildDashboardNavItems(en, "business").map((item) => item.label)).toEqual([
       "Overview",
-      "AI Agent",
+      "AI Agent & Settings",
       "AI Studio",
       "Advertising / Marketing",
       "Analytics",
