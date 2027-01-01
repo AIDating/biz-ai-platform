@@ -44,8 +44,13 @@ export async function POST(request: Request) {
       locale,
     });
 
-    // Keep the visible dashboard page in sync after mutations.
-    revalidatePath("/dashboard", "layout");
+    if (result.mutated) {
+      revalidatePath("/dashboard", "layout");
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+      console.info("owner-chat turn", result.timing);
+    }
 
     return NextResponse.json(result);
   } catch {

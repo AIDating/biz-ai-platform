@@ -284,6 +284,7 @@ export const ro = {
     loadFailed: "Nu am putut încărca chatul din panou.",
     sendFailed: "Mesajul nu a putut fi trimis. Încercați din nou.",
     rate: "Prea multe mesaje. Așteptați un moment.",
+    typing: "Scrie…",
   },
   customers: {
     title: "Clienți",

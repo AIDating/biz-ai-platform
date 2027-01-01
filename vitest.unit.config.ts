@@ -39,6 +39,7 @@ export default defineConfig({
       "tests/phone-easy-connect-ui.test.tsx",
       "tests/owner-chat.test.ts",
       "tests/widget-theme.test.ts",
+      "tests/dashboard-owner-chat-ui.test.ts",
     ],
   },
   resolve: {
