@@ -24,7 +24,8 @@ describe("dashboard owner chat panel and logo colour", () => {
     expect(layout).not.toContain("pb-40");
     expect(layout).not.toContain("100vh-15rem");
     expect(topBar).not.toContain("pb-28");
-    expect(topBar).toContain("sm:z-[60]");
+    expect(topBar).not.toContain("sm:z-[60]");
+    expect(chat).toContain("sm:z-[35]");
     expect(layout).toContain("dashboard-command-body");
     expect(css).toContain("html.rl-owner-chat-open .dashboard-command-body");
     expect(css).not.toContain("html.rl-owner-chat-open .dashboard-command-center");

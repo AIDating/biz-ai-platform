@@ -206,7 +206,7 @@ export function DashboardOwnerChat({
 
       <aside
         id="owner-chat-panel"
-        className={`fixed top-0 right-0 z-50 flex h-dvh w-full flex-col border-l border-white/10 bg-[#05070d]/96 shadow-[-18px_0_50px_-28px_rgba(56,132,255,0.45)] backdrop-blur-xl transition-transform duration-200 sm:top-16 sm:h-[calc(100dvh-4rem)] sm:w-[400px] ${
+        className={`fixed top-0 right-0 z-50 flex h-dvh w-full flex-col border-l border-white/10 bg-[#05070d]/96 shadow-[-18px_0_50px_-28px_rgba(56,132,255,0.45)] backdrop-blur-xl transition-transform duration-200 sm:top-16 sm:z-[35] sm:h-[calc(100dvh-4rem)] sm:w-[400px] ${
           open ? "translate-x-0" : "pointer-events-none translate-x-full"
         }`}
         style={{ maxWidth: "100vw" }}
