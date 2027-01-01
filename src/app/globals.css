@@ -626,12 +626,12 @@ html:has(.dashboard-command-center) [data-slot="dialog-content"] [class~="text-[
   color: #e10600;
 }
 
-.dashboard-command-center {
+.dashboard-command-body {
   transition: padding-right 200ms ease;
 }
 
 @media (min-width: 1280px) {
-  html.rl-owner-chat-open .dashboard-command-center {
+  html.rl-owner-chat-open .dashboard-command-body {
     padding-right: 400px;
   }
 }

@@ -77,7 +77,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         items={items}
         adminHref={adminHref}
       />
-      <div className="lg:grid lg:grid-cols-[19rem_1fr]">
+      <div className="dashboard-command-body lg:grid lg:grid-cols-[19rem_1fr]">
         <aside className="hidden border-r border-white/10 lg:sticky lg:top-16 lg:flex lg:h-[calc(100vh-4rem)] lg:flex-col lg:overflow-y-auto">
           <div className="flex flex-col px-3 py-6">
             <DashboardNav

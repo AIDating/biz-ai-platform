@@ -85,7 +85,7 @@ function annotateOwnerToolResult(name: string, result: OwnerToolResult): OwnerTo
   return {
     ...result,
     name,
-    mutated: Boolean(result.ok && OWNER_MUTATING_TOOLS.has(name)),
+    mutated: Boolean(result.mutated || (result.ok && OWNER_MUTATING_TOOLS.has(name))),
   };
 }
 
@@ -622,15 +622,25 @@ async function runOwnerTool(
         if (paymentRaw && !isAppointmentPaymentStatus(paymentRaw)) {
           return { ok: false, summary: t(locale, "Stare de plată invalidă.", "Invalid payment status."), error: "invalid_payment_status" };
         }
+        let wrote = false;
         try {
           let row = null;
           if (statusRaw && isAppointmentStatus(statusRaw)) {
             row = await setAppointmentStatus(tenantId, id, statusRaw);
             if (!row) return { ok: false, summary: t(locale, "Programarea nu există sau tranziția nu este permisă.", "Appointment not found or status change not allowed."), error: "missing" };
+            wrote = true;
           }
           if (paymentRaw && isAppointmentPaymentStatus(paymentRaw)) {
             row = await setAppointmentPaymentStatus(tenantId, id, paymentRaw);
-            if (!row) return { ok: false, summary: t(locale, "Programarea nu există.", "Appointment not found."), error: "missing" };
+            if (!row) {
+              return {
+                ok: false,
+                summary: t(locale, "Programarea nu există.", "Appointment not found."),
+                error: "missing",
+                mutated: wrote,
+              };
+            }
+            wrote = true;
           }
           const changes = [statusRaw, paymentRaw].filter(Boolean).join(" · ");
           return {
@@ -640,7 +650,12 @@ async function runOwnerTool(
           };
         } catch (error) {
           if (error instanceof BookingConflictError) {
-            return { ok: false, summary: t(locale, "Intervalul este deja ocupat.", "That slot is already taken."), error: "conflict" };
+            return {
+              ok: false,
+              summary: t(locale, "Intervalul este deja ocupat.", "That slot is already taken."),
+              error: "conflict",
+              mutated: wrote,
+            };
           }
           throw error;
         }
@@ -1025,6 +1040,7 @@ async function runOwnerTool(
       ok: false,
       summary: t(locale, "Acțiunea a eșuat. Încercați din nou.", "The action failed. Try again."),
       error: "failed",
+      mutated: OWNER_MUTATING_TOOLS.has(call.name),
     };
   }
 }

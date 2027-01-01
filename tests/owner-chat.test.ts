@@ -352,5 +352,31 @@ describe("owner chat mutation flag", () => {
     expect(
       ownerTurnMutated([{ ok: false, summary: "Failed", name: "create_appointment", mutated: false }]),
     ).toBe(false);
+    expect(
+      ownerTurnMutated([{ ok: false, summary: "Partial", name: "set_appointment_status", mutated: true }]),
+    ).toBe(true);
+  });
+});
+
+describe("owner chat history merge", () => {
+  it("keeps an in-flight turn when history arrives late and skips duplicate replies", async () => {
+    const { appendOwnerChatMessages, mergeOwnerChatHistory } = await import("@/lib/owner-chat-messages");
+    const history = [{ id: "h1", role: "assistant", content: "Salut", createdAt: "2026-01-01T00:00:00.000Z" }];
+    const optimistic = { id: "optimistic-1", role: "owner", content: "Programări azi", createdAt: "2026-01-01T00:01:00.000Z" };
+    expect(mergeOwnerChatHistory(history, [optimistic])).toEqual([...history, optimistic]);
+
+    const persistedOwner = { id: "o2", role: "owner", content: "Programări azi", createdAt: "2026-01-01T00:01:01.000Z" };
+    const reply = { id: "a2", role: "assistant", content: "Aveți 2 programări.", createdAt: "2026-01-01T00:01:02.000Z" };
+    expect(mergeOwnerChatHistory([...history, persistedOwner, reply], [optimistic])).toEqual([
+      ...history,
+      persistedOwner,
+      reply,
+    ]);
+
+    expect(appendOwnerChatMessages([...history, persistedOwner, reply], [persistedOwner, reply])).toEqual([
+      ...history,
+      persistedOwner,
+      reply,
+    ]);
   });
 });

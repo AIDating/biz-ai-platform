@@ -18,12 +18,15 @@ describe("dashboard owner chat panel and logo colour", () => {
     expect(chat).toContain("sm:w-[400px]");
     expect(chat).toContain("redline.owner-chat.open");
     expect(chat).toContain("rl-owner-chat-open");
-    expect(chat).not.toContain("inset-x-0 bottom-0");
+    expect(chat).toContain('id="owner-chat-panel"');
+    expect(chat).toContain("fixed top-0 right-0 z-50");
     expect(layout).not.toContain("pb-36");
     expect(layout).not.toContain("pb-40");
     expect(layout).not.toContain("100vh-15rem");
     expect(topBar).not.toContain("pb-28");
-    expect(css).toContain("html.rl-owner-chat-open .dashboard-command-center");
+    expect(layout).toContain("dashboard-command-body");
+    expect(css).toContain("html.rl-owner-chat-open .dashboard-command-body");
+    expect(css).not.toContain("html.rl-owner-chat-open .dashboard-command-center");
     expect(css).toContain("padding-right: 400px");
   });
 
@@ -56,8 +59,12 @@ describe("dashboard owner chat panel and logo colour", () => {
     expect(chat).toContain("event.shiftKey");
     expect(chat).toContain("data.reply");
     expect(chat).toContain("if (data.mutated) router.refresh()");
-    expect(chat).toContain("next.push(data.ownerMessage ?? optimistic)");
-    expect(chat).toContain("if (data.reply) next.push(data.reply)");
+    expect(chat).toContain("mergeOwnerChatHistory");
+    expect(chat).toContain("appendOwnerChatMessages");
+    expect(chat).toContain("incoming.push(data.reply)");
+    expect(chat).toContain('mobile.addEventListener("change", syncOverflow)');
+    expect(chat).toContain("sm:top-16 xl:hidden");
+    expect(chat).not.toContain("fixed inset-0 z-40 bg-black/45");
     expect(route).toContain("if (result.mutated)");
     expect(route).toContain('revalidatePath("/dashboard", "layout")');
     expect(route).not.toMatch(/revalidatePath\("\/dashboard", "layout"\);\s*return NextResponse\.json\(result\)/);

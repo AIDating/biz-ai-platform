@@ -8,6 +8,7 @@ import { AiCommandBar } from "@/components/dashboard/ai-command-bar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Dictionary } from "@/i18n/ro";
+import { appendOwnerChatMessages, mergeOwnerChatHistory } from "@/lib/owner-chat-messages";
 import { ownerQuickPrompts } from "@/lib/owner-quick-prompts";
 
 type Message = { id: string; role: string; content: string; createdAt: string };
@@ -92,9 +93,14 @@ export function DashboardOwnerChat({
     document.addEventListener("keydown", onKey);
     const mobile = window.matchMedia("(max-width: 639px)");
     const previousOverflow = document.body.style.overflow;
-    if (mobile.matches) document.body.style.overflow = "hidden";
+    const syncOverflow = () => {
+      document.body.style.overflow = mobile.matches ? "hidden" : previousOverflow;
+    };
+    syncOverflow();
+    mobile.addEventListener("change", syncOverflow);
     return () => {
       document.removeEventListener("keydown", onKey);
+      mobile.removeEventListener("change", syncOverflow);
       document.body.style.overflow = previousOverflow;
     };
   }, [open]);
@@ -104,7 +110,7 @@ export function DashboardOwnerChat({
       .then(async (response) => {
         if (!response.ok) throw new Error("load");
         const data = await response.json();
-        setMessages(data.messages ?? []);
+        setMessages((current) => mergeOwnerChatHistory(data.messages ?? [], current));
         setBusinessName(data.businessName ?? "");
       })
       .catch(() => setError(copy.loadFailed))
@@ -153,14 +159,13 @@ export function DashboardOwnerChat({
       const data = await response.json();
       setMessages((current) => {
         const withoutOptimistic = current.filter((row) => row.id !== optimisticId);
-        const next = [...withoutOptimistic];
-        next.push(data.ownerMessage ?? optimistic);
-        if (data.reply) next.push(data.reply);
+        const incoming: Message[] = [data.ownerMessage ?? optimistic];
+        if (data.reply) incoming.push(data.reply);
         else if (Array.isArray(data.messages)) {
           const assistant = [...data.messages].reverse().find((row: Message) => row.role === "assistant");
-          if (assistant) next.push(assistant);
+          if (assistant) incoming.push(assistant);
         }
-        return next;
+        return appendOwnerChatMessages(withoutOptimistic, incoming);
       });
       setActions(data.actions ?? []);
       if (data.mutated) router.refresh();
@@ -193,7 +198,7 @@ export function DashboardOwnerChat({
       {open ? (
         <button
           type="button"
-          className="fixed inset-0 z-40 bg-black/45 xl:hidden"
+          className="fixed inset-x-0 bottom-0 top-0 z-30 bg-black/45 sm:top-16 xl:hidden"
           aria-label={copy.collapse}
           onClick={() => setOpen(false)}
         />
