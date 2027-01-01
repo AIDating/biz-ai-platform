@@ -1,0 +1,221 @@
+html:has(.rl-preview),
+html:has(.rl-preview) body {
+  background: #02040a;
+  color: #f5f7fb;
+  color-scheme: dark;
+}
+
+.rl-preview {
+  --red: #e10600;
+  --ink: #f7f8fb;
+  --muted: #c5cddd;
+  --line: rgba(255, 255, 255, 0.12);
+  --glass: rgba(8, 12, 24, 0.62);
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 700px at 78% 18%, rgba(36, 92, 180, 0.18), transparent 58%),
+    radial-gradient(900px 500px at 12% 0%, rgba(225, 6, 0, 0.08), transparent 50%),
+    #02040a;
+  font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+}
+
+.rl-preview ::selection {
+  background: rgba(225, 6, 0, 0.45);
+  color: #fff;
+}
+
+.rl-preview :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.rl-preview-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(180deg, rgba(2, 4, 10, 0.88), rgba(2, 4, 10, 0.55));
+}
+
+.rl-preview-header-inner,
+.rl-preview-main {
+  width: min(960px, calc(100% - 32px));
+  margin-inline: auto;
+}
+
+.rl-preview-header-inner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 28px 0 24px;
+}
+
+.rl-preview-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ff8a84;
+}
+
+.rl-preview h1 {
+  margin: 8px 0 0;
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+
+.rl-preview-main {
+  display: grid;
+  gap: 24px;
+  padding: 32px 0 120px;
+}
+
+@media (min-width: 768px) {
+  .rl-preview-main {
+    grid-template-columns: 1.3fr 0.7fr;
+    align-items: start;
+  }
+}
+
+.rl-preview-lead {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: #f7f8fb;
+}
+
+.rl-preview-note {
+  margin: 16px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.rl-preview h2 {
+  margin: 32px 0 0;
+  font-size: 1.85rem;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+
+.rl-preview-fx {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.rl-preview-services {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.rl-preview-card {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.72), rgba(8, 12, 22, 0.78));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.rl-preview-services .rl-preview-card {
+  padding: 14px 16px;
+}
+
+.rl-preview-services p {
+  margin: 0;
+}
+
+.rl-preview-service-name {
+  font-weight: 600;
+  color: #fff;
+}
+
+.rl-preview-service-meta {
+  margin-top: 4px !important;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.rl-preview-hours {
+  height: fit-content;
+  padding: 22px 20px;
+  border-top: 2px solid var(--red);
+}
+
+.rl-preview-hours h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.rl-preview-hours pre {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #e8edf7;
+}
+
+.rl-preview .rl-locale-switch {
+  display: flex;
+  align-items: stretch;
+  width: fit-content;
+  min-height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rl-preview .rl-locale-switch form {
+  display: flex;
+}
+
+.rl-preview .rl-locale-switch form + form {
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.16);
+}
+
+.rl-preview .rl-locale-switch button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  background: transparent;
+  border: 0;
+  color: #9aa6bb;
+  padding: 0 12px;
+  min-height: 42px;
+  cursor: pointer;
+}
+
+.rl-preview .rl-locale-switch button.is-current,
+.rl-preview .rl-locale-switch button:hover {
+  color: #fff;
+}
+
+.rl-preview .rl-locale-switch button.is-current {
+  box-shadow: inset 0 -2px 0 var(--red);
+}
+
+.rl-preview-missing {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: #f7f8fb;
+}

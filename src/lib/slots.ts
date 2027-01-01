@@ -1,4 +1,11 @@
+import {
+  busyWindowOverlapWhere,
+  effectiveBusyUntil,
+  NON_BLOCKING_APPOINTMENT_STATUSES,
+  resolveAppointmentBuffer,
+} from "@/lib/appointments";
 import { tenantDb } from "@/lib/tenant-db";
+import { endsAtFromMinutes, formatDurationLabel, MAX_GRID_SLOT_MINUTES, openingEndMin } from "@/lib/stay";
 import {
   minutesToTime,
   startOfZonedDay,
@@ -36,13 +43,15 @@ export function generateSlots(options: {
   to: Date;
   timezone: string;
   slotMinutes: number;
+  /** Optional post-service buffer checked against existing busy windows (opening hours stay aligned with endsAt). */
+  bufferMinutes?: number;
   openings: Opening[];
   busy: BusyRange[];
   now?: Date;
   includePast?: boolean;
 }) {
   const slotMinutes = options.slotMinutes;
-  if (slotMinutes < 10 || slotMinutes > 240) return [];
+  if (!Number.isInteger(slotMinutes) || slotMinutes < 10 || slotMinutes > MAX_GRID_SLOT_MINUTES) return [];
   const now = options.now ?? new Date();
   const slots: Slot[] = [];
   let cursor = startOfZonedDay(options.from, options.timezone);
@@ -54,8 +63,9 @@ export function generateSlots(options: {
     const parts = zonedParts(cursor, options.timezone);
     const weekday = zonedWeekday(cursor, options.timezone);
     const rule = options.openings.find((item) => item.dayOfWeek === weekday);
-    if (rule?.enabled && rule.endMin > rule.startMin) {
-      for (let minute = rule.startMin; minute + slotMinutes <= rule.endMin; minute += slotMinutes) {
+    const endMin = rule ? openingEndMin(rule.endMin) : 0;
+    if (rule?.enabled && endMin > rule.startMin) {
+      for (let minute = rule.startMin; minute + slotMinutes <= endMin; minute += slotMinutes) {
         const startsAt = zonedWallTime(
           parts.year,
           parts.month,
@@ -64,11 +74,17 @@ export function generateSlots(options: {
           minute % 60,
           options.timezone,
         );
-        const endsAt = new Date(startsAt.getTime() + slotMinutes * 60_000);
+        const endsAt = endsAtFromMinutes(startsAt, slotMinutes, options.timezone);
         if (startsAt < options.from || startsAt >= horizon) continue;
         if (!options.includePast && startsAt <= now) continue;
+        const { busyUntil } = resolveAppointmentBuffer({
+          startsAt,
+          endsAt,
+          timeZone: options.timezone,
+          defaultBufferMinutes: options.bufferMinutes ?? 0,
+        });
         const overlaps = options.busy.some((busy) =>
-          rangesOverlap(startsAt, endsAt, busy.startsAt, busy.endsAt),
+          rangesOverlap(startsAt, busyUntil, busy.startsAt, busy.endsAt),
         );
         if (!overlaps) slots.push({ startsAt, endsAt });
       }
@@ -85,6 +101,10 @@ export function describeSlot(slot: Slot, timezone: string, locale: "ro" | "en") 
     endsAt: slot.endsAt.toISOString(),
     label: formatWhen(slot.startsAt, timezone, locale),
     timeLabel: formatTime(slot.startsAt, timezone, locale),
+    durationLabel: formatDurationLabel(
+      Math.round((slot.endsAt.getTime() - slot.startsAt.getTime()) / 60_000),
+      locale,
+    ),
     clock: minutesToTime(
       zonedParts(slot.startsAt, timezone).hour * 60 + zonedParts(slot.startsAt, timezone).minute,
     ),
@@ -93,30 +113,51 @@ export function describeSlot(slot: Slot, timezone: string, locale: "ro" | "en") 
 
 export async function getAvailableSlots(
   tenantId: string,
-  options?: { from?: Date; to?: Date; limit?: number; ignoreAppointmentId?: string; now?: Date },
+  options?: {
+    from?: Date;
+    to?: Date;
+    limit?: number;
+    ignoreAppointmentId?: string;
+    now?: Date;
+    workerId?: string;
+    bufferMinutes?: number;
+  },
 ) {
   const db = tenantDb(tenantId);
   const agent = await db.agentProfile.findFirst();
   if (!agent) return [];
-  const openings = await db.availabilityRule.findMany();
+  let openings = await db.availabilityRule.findMany();
+  if (options?.workerId) {
+    const worker = await db.worker.findFirst({
+      where: { id: options.workerId },
+      include: { hours: true },
+    });
+    if (!worker) return [];
+    openings = worker.hours;
+  }
   const from = options?.from ?? new Date();
   const to = options?.to ?? new Date(from.getTime() + 14 * 24 * 60 * 60 * 1000);
+  const bufferMinutes = options?.bufferMinutes ?? agent.defaultBufferMinutes ?? 0;
+  const queryTo = bufferMinutes > 0 ? new Date(to.getTime() + bufferMinutes * 60_000) : to;
   const rows = await db.appointment.findMany({
     where: {
-      status: { not: "cancelled" },
-      startsAt: { lt: to },
-      endsAt: { gt: from },
+      status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] },
+      AND: [
+        busyWindowOverlapWhere(from, queryTo),
+        ...(options?.workerId ? [{ OR: [{ workerId: options.workerId }, { workerId: null }] }] : []),
+      ],
     },
-    select: { id: true, startsAt: true, endsAt: true },
+    select: { id: true, startsAt: true, endsAt: true, busyUntil: true },
   });
   const busy = rows
     .filter((row) => row.id !== options?.ignoreAppointmentId)
-    .map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt }));
+    .map((row) => ({ startsAt: row.startsAt, endsAt: effectiveBusyUntil(row) }));
   const slots = generateSlots({
     from,
     to,
     timezone: agent.timezone,
     slotMinutes: agent.slotMinutes,
+    bufferMinutes,
     openings,
     busy,
     now: options?.now ?? new Date(),

@@ -77,7 +77,7 @@ export function MarketingHistory({
               </h3>
               <ul className="space-y-3">
                 {rows.map((item) => (
-                  <li key={item.id} className="border border-border bg-white px-4 py-3">
+                  <li key={item.id} className="border border-border bg-card px-4 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-medium">{item.whenLabel}</p>
                       <Badge tone={item.status === "published" ? "good" : "neutral"}>{item.statusLabel}</Badge>

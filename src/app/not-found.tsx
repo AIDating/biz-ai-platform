@@ -1,5 +1,7 @@
 import { Logo } from "@/components/logo";
 
+export const instant = false;
+
 export default function NotFound() {
   return (
     <div className="grid min-h-screen place-items-center px-6 text-center">

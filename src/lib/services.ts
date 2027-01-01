@@ -1,4 +1,6 @@
+import { MAX_BUFFER_MINUTES, MIN_BUFFER_MINUTES, parseBufferMinutes } from "@/lib/appointments";
 import { convertAmount, normalizeCurrency, parseRonPerGbp, type FxSettings, type ServiceCurrency } from "@/lib/fx";
+import { formatDurationLabel, halfHourDurations, MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 
 export type { FxSettings, ServiceCurrency };
 export { SERVICE_CURRENCIES } from "@/lib/fx";
@@ -8,6 +10,8 @@ export type ServiceItem = {
   /** Source-currency summary kept for older readers. Display conversion never overwrites this. */
   detail: string;
   durationMin: number | null;
+  /** Optional post-service buffer in minutes overriding the business default. Null/undefined inherits default. */
+  bufferMin?: number | null;
   /** Exact stored price in `currency`. Null when the service has no numeric price. */
   price: number | null;
   currency: ServiceCurrency;
@@ -48,13 +52,19 @@ export function displayPriceAmount(
   return formatEditablePrice(amount);
 }
 
+/**
+ * Read a stored duration. Older rows may be 1–9 minutes, so this stays tolerant.
+ * New form input still rejects anything under {@link MIN_APPOINTMENT_MINUTES}.
+ */
 export function parseDurationValue(value: unknown): number | null {
   if (value == null || value === "") return null;
   const text = String(value).trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const numeric = Number(text);
-  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 24 * 60) return null;
-  return Math.round(numeric);
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_APPOINTMENT_MINUTES) return null;
+  const rounded = Math.round(numeric);
+  if (rounded < 1 || rounded > MAX_APPOINTMENT_MINUTES) return null;
+  return rounded;
 }
 
 export function parsePriceValue(value: unknown): number | null {
@@ -72,7 +82,7 @@ export function parsePriceValue(value: unknown): number | null {
 
 export function formatStoredDetail(service: Pick<ServiceItem, "durationMin" | "price" | "currency" | "note">) {
   const parts: string[] = [];
-  if (service.durationMin != null) parts.push(`${service.durationMin} min`);
+  if (service.durationMin != null) parts.push(formatDurationLabel(service.durationMin, "en"));
   if (service.price != null) {
     const rounded = Math.round((service.price + Number.EPSILON) * 100) / 100;
     const whole = Math.abs(rounded - Math.round(rounded)) < 1e-9;
@@ -83,6 +93,54 @@ export function formatStoredDetail(service: Pick<ServiceItem, "durationMin" | "p
   return parts.join(" · ").slice(0, 160);
 }
 
+const NOT_LETTER = String.raw`(?!\p{L})`;
+
+/** Duration only at the start of a stored detail, so a later note cannot replace it. */
+function leadingDuration(detail: string): { minutes: number; index: number; length: number } | null {
+  const patterns: { pattern: RegExp; minutes: (match: RegExpExecArray) => number }[] = [
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*hours?${NOT_LETTER}(?:\s+(\d+)\s*min${NOT_LETTER})?(?:\s*\(\s*1\s*day\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*h${NOT_LETTER}(?:\s*(\d+)\s*m${NOT_LETTER})?(?:\s*\(\s*1\s*day\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*or(?:ă|a|e)${NOT_LETTER}(?:\s+(\d+)\s*min${NOT_LETTER})?(?:\s*\(\s*1\s*zi\s*\))?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 60 + (match[2] ? Number(match[2]) : 0),
+    },
+    {
+      pattern: new RegExp(
+        String.raw`^\s*(\d+)\s*(?:zile|days|zi|day)${NOT_LETTER}(?:\s+(\d+)\s*(?:hours?|h|or(?:ă|a|e))${NOT_LETTER})?(?:\s+(\d+)\s*(?:min|m)${NOT_LETTER})?`,
+        "iu",
+      ),
+      minutes: (match) => Number(match[1]) * 24 * 60 + (match[2] ? Number(match[2]) * 60 : 0) + (match[3] ? Number(match[3]) : 0),
+    },
+    {
+      pattern: new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minut|min)${NOT_LETTER}`, "iu"),
+      minutes: (match) => parseDurationValue(match[1]) ?? Number.NaN,
+    },
+  ];
+  for (const candidate of patterns) {
+    const match = candidate.pattern.exec(detail);
+    if (!match || match.index == null) continue;
+    const minutes = candidate.minutes(match);
+    if (!Number.isFinite(minutes)) continue;
+    return { minutes, index: match.index, length: match[0].length };
+  }
+  return null;
+}
+
 export function parseLegacyDetail(detail: string): {
   durationMin: number | null;
   price: number | null;
@@ -91,10 +149,10 @@ export function parseLegacyDetail(detail: string): {
 } {
   let rest = detail;
   let durationMin: number | null = null;
-  const durationMatch = /(\d+(?:[.,]\d+)?)\s*(?:minutes|minute|minut|min)\b/i.exec(rest);
-  if (durationMatch?.[1]) {
-    durationMin = parseDurationValue(durationMatch[1]);
-    rest = `${rest.slice(0, durationMatch.index)} ${rest.slice(durationMatch.index + durationMatch[0].length)}`;
+  const leading = leadingDuration(detail);
+  if (leading) {
+    durationMin = leading.minutes;
+    rest = `${detail.slice(0, leading.index)} ${detail.slice(leading.index + leading.length)}`;
   }
 
   const prefixed = /£\s*(\d+(?:[.,]\d+)?)/.exec(rest);
@@ -174,6 +232,9 @@ function readService(item: unknown): ServiceItem | null {
     "durationMin" in record || "durationMinutes" in record || "duration" in record
       ? parseDurationValue(durationRaw)
       : legacy.durationMin;
+  const bufferRaw = "bufferMin" in record ? record.bufferMin : record.bufferMinutes;
+  const bufferMin =
+    "bufferMin" in record || "bufferMinutes" in record ? parseBufferMinutes(bufferRaw) : null;
   const priceRaw = "priceAmount" in record ? record.priceAmount : record.price;
   const price = "priceAmount" in record || "price" in record ? parsePriceValue(priceRaw) : legacy.price;
   const currency =
@@ -184,7 +245,15 @@ function readService(item: unknown): ServiceItem | null {
           .trim()
           .slice(0, 160)
       : legacy.note;
-  const service: ServiceItem = { name, durationMin, price, currency, note, detail: "" };
+  const service: ServiceItem = {
+    name,
+    durationMin,
+    ...(bufferMin != null ? { bufferMin } : {}),
+    price,
+    currency,
+    note,
+    detail: "",
+  };
   service.detail = legacyDetail || formatStoredDetail(service);
   return service;
 }
@@ -233,9 +302,11 @@ export function serializeServices(
 ) {
   const rows = services
     .map((service) => {
+      const bufferMin = service.bufferMin == null ? null : parseBufferMinutes(service.bufferMin);
       const next: ServiceItem = {
         name: service.name.trim().slice(0, 80),
         durationMin: service.durationMin,
+        ...(bufferMin != null ? { bufferMin } : {}),
         price: service.price,
         currency: service.currency === "GBP" ? "GBP" : "RON",
         note: service.note.trim().slice(0, 160),
@@ -249,6 +320,7 @@ export function serializeServices(
     .map((service) => ({
       name: service.name,
       durationMin: service.durationMin,
+      ...(service.bufferMin != null ? { bufferMin: service.bufferMin } : {}),
       price: service.price,
       currency: service.currency,
       priceAmount: service.price,
@@ -265,27 +337,38 @@ export function serializeServices(
 export function servicesFromForm(input: {
   names: string[];
   durations: string[];
+  buffers?: string[];
   prices: string[];
   currencies: string[];
   notes: string[];
-}): { ok: true; services: ServiceItem[] } | { ok: false } {
+}): { ok: true; services: ServiceItem[] } | { ok: false; error: "duration" | "invalid" } {
   const services: ServiceItem[] = [];
   for (let index = 0; index < input.names.length; index += 1) {
     const name = (input.names[index] ?? "").trim().slice(0, 80);
     if (!name) continue;
     const duration = readFormDuration(input.durations[index] ?? "");
-    if (duration === "invalid") return { ok: false };
+    if (duration === "invalid") return { ok: false, error: "duration" };
+    const buffer = readFormBuffer(input.buffers?.[index] ?? "");
+    if (buffer === "invalid") return { ok: false, error: "invalid" };
     const price = readFormPrice(input.prices[index] ?? "");
-    if (price === "invalid") return { ok: false };
+    if (price === "invalid") return { ok: false, error: "invalid" };
     const currencyRaw = (input.currencies[index] ?? "").trim();
     const currency = currencyRaw ? normalizeCurrency(currencyRaw) : "RON";
-    if (!currency) return { ok: false };
+    if (!currency) return { ok: false, error: "invalid" };
     const note = (input.notes[index] ?? "").trim().slice(0, 160);
-    const service: ServiceItem = { name, durationMin: duration, price, currency, note, detail: "" };
+    const service: ServiceItem = {
+      name,
+      durationMin: duration,
+      ...(buffer != null ? { bufferMin: buffer } : {}),
+      price,
+      currency,
+      note,
+      detail: "",
+    };
     service.detail = formatStoredDetail(service);
     services.push(service);
   }
-  if (services.length > MAX_SERVICES) return { ok: false };
+  if (services.length > MAX_SERVICES) return { ok: false, error: "invalid" };
   return { ok: true, services };
 }
 
@@ -293,20 +376,23 @@ export function servicesFromLocaleForm(input: {
   locale: "ro" | "en";
   names: string[];
   durations: string[];
+  buffers?: string[];
   prices: string[];
   notes: string[];
   touched: string[];
   isNew: string[];
   sourcePrices: string[];
   sourceCurrencies: string[];
-}): { ok: true; services: ServiceItem[] } | { ok: false } {
+}): { ok: true; services: ServiceItem[] } | { ok: false; error: "duration" | "invalid" } {
   const active = currencyForLocale(input.locale);
   const services: ServiceItem[] = [];
   for (let index = 0; index < input.names.length; index += 1) {
     const name = (input.names[index] ?? "").trim().slice(0, 80);
     if (!name) continue;
     const duration = readFormDuration(input.durations[index] ?? "");
-    if (duration === "invalid") return { ok: false };
+    if (duration === "invalid") return { ok: false, error: "duration" };
+    const buffer = readFormBuffer(input.buffers?.[index] ?? "");
+    if (buffer === "invalid") return { ok: false, error: "invalid" };
     const note = (input.notes[index] ?? "").trim().slice(0, 160);
     const touched = (input.touched[index] ?? "") === "1";
     const isNew = (input.isNew[index] ?? "") === "1";
@@ -318,21 +404,38 @@ export function servicesFromLocaleForm(input: {
       currency = defaults.currency;
     } else if (!touched) {
       const sourcePrice = readFormPrice(input.sourcePrices[index] ?? "");
-      if (sourcePrice === "invalid") return { ok: false };
+      if (sourcePrice === "invalid") return { ok: false, error: "invalid" };
       price = sourcePrice;
       currency = normalizeCurrency(input.sourceCurrencies[index] ?? "") ?? "RON";
     } else {
       const typed = readFormPrice(input.prices[index] ?? "");
-      if (typed === "invalid") return { ok: false };
+      if (typed === "invalid") return { ok: false, error: "invalid" };
       price = typed;
       currency = active;
     }
-    const service: ServiceItem = { name, durationMin: duration, price, currency, note, detail: "" };
+    const service: ServiceItem = {
+      name,
+      durationMin: duration,
+      ...(buffer != null ? { bufferMin: buffer } : {}),
+      price,
+      currency,
+      note,
+      detail: "",
+    };
     service.detail = formatStoredDetail(service);
     services.push(service);
   }
-  if (services.length > MAX_SERVICES) return { ok: false };
+  if (services.length > MAX_SERVICES) return { ok: false, error: "invalid" };
   return { ok: true, services };
+}
+
+function readFormBuffer(raw: string): number | null | "invalid" {
+  const text = raw.trim();
+  if (!text) return null;
+  if (!/^\d+$/.test(text)) return "invalid";
+  const numeric = Number(text);
+  if (numeric < MIN_BUFFER_MINUTES || numeric > MAX_BUFFER_MINUTES) return "invalid";
+  return numeric;
 }
 
 function readFormDuration(raw: string): number | null | "invalid" {
@@ -340,7 +443,7 @@ function readFormDuration(raw: string): number | null | "invalid" {
   if (!text) return null;
   if (!/^\d+$/.test(text)) return "invalid";
   const numeric = Number(text);
-  if (numeric < 1 || numeric > 24 * 60) return "invalid";
+  if (numeric < MIN_APPOINTMENT_MINUTES || numeric > MAX_APPOINTMENT_MINUTES) return "invalid";
   return numeric;
 }
 
@@ -358,6 +461,7 @@ export function upsertServiceList(
   input: {
     name: string;
     durationMin?: unknown;
+    bufferMin?: unknown;
     price?: unknown;
     currency?: unknown;
     note?: unknown;
@@ -370,18 +474,26 @@ export function upsertServiceList(
   const base = index >= 0 ? services[index] : null;
   if (!base && services.length >= MAX_SERVICES) return { ok: false, error: "limit" };
 
-  const provided = (key: "durationMin" | "price" | "currency" | "note") =>
+  const provided = (key: "durationMin" | "bufferMin" | "price" | "currency" | "note") =>
     input[key] !== undefined && input[key] !== null && String(input[key]).trim() !== "";
-  const structured = provided("durationMin") || provided("price") || provided("currency") || provided("note");
+  const structured =
+    provided("durationMin") || provided("bufferMin") || provided("price") || provided("currency") || provided("note");
   const legacy =
     !structured && input.detail != null && String(input.detail).trim() ? parseLegacyDetail(String(input.detail)) : null;
 
   let durationMin = base?.durationMin ?? null;
   if (provided("durationMin")) {
     const parsed = parseDurationValue(input.durationMin);
-    if (parsed == null) return { ok: false, error: "invalid" };
+    if (parsed == null || parsed < MIN_APPOINTMENT_MINUTES) return { ok: false, error: "invalid" };
     durationMin = parsed;
   } else if (legacy) durationMin = legacy.durationMin;
+
+  let bufferMin = base?.bufferMin ?? null;
+  if (provided("bufferMin")) {
+    const parsed = parseBufferMinutes(input.bufferMin);
+    if (parsed == null) return { ok: false, error: "invalid" };
+    bufferMin = parsed;
+  }
 
   let price = base?.price ?? null;
   if (provided("price")) {
@@ -401,7 +513,15 @@ export function upsertServiceList(
   if (provided("note")) note = String(input.note).trim().slice(0, 160);
   else if (legacy) note = legacy.note;
 
-  const next: ServiceItem = { name, durationMin, price, currency, note, detail: "" };
+  const next: ServiceItem = {
+    name,
+    durationMin,
+    ...(bufferMin != null ? { bufferMin } : {}),
+    price,
+    currency,
+    note,
+    detail: "",
+  };
   next.detail = formatStoredDetail(next);
   const copy = services.slice();
   if (index >= 0) copy[index] = next;
@@ -445,4 +565,35 @@ export const TIMEZONES = [
   "Europe/Berlin",
 ] as const;
 
+/// Legacy list kept for older profiles and for the quick-pick chips.
 export const SLOT_LENGTHS = [15, 20, 30, 45, 60, 90] as const;
+
+/**
+ * Slot lengths a business can pick in Settings: every 30 minutes from 30 minutes
+ * through 24 hours. A 24-hour slot needs the business open all day.
+ * Stays of 2–7 days are chosen on the appointment, not as a repeating grid slot.
+ */
+export const BUSINESS_SLOT_PRESETS = halfHourDurations();
+export type BusinessSlotPreset = number;
+
+export function isBusinessSlotPreset(value: number): value is BusinessSlotPreset {
+  return (BUSINESS_SLOT_PRESETS as readonly number[]).includes(value);
+}
+
+/** Every value the settings form may store: the presets plus the older lengths. */
+export function isAcceptedSlotMinutes(value: number) {
+  return isBusinessSlotPreset(value) || (SLOT_LENGTHS as readonly number[]).includes(value);
+}
+
+/** Falls back to the first preset so a missing or odd value never breaks the day. */
+export function normalizeSlotMinutes(value: number | null | undefined): BusinessSlotPreset {
+  if (typeof value === "number" && isBusinessSlotPreset(value)) return value;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    let best: BusinessSlotPreset = BUSINESS_SLOT_PRESETS[0];
+    for (const preset of BUSINESS_SLOT_PRESETS) {
+      if (Math.abs(preset - value) < Math.abs(best - value)) best = preset;
+    }
+    return best;
+  }
+  return BUSINESS_SLOT_PRESETS[0];
+}

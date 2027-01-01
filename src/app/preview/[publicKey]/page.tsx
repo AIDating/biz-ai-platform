@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PreviewLocaleSwitch } from "@/components/preview-locale-switch";
 import { WidgetLoader } from "@/components/widget-loader";
 import { dictionaryFor, getLocale, type Locale } from "@/i18n";
 import { formatFxLine, formatServiceLine } from "@/lib/fx";
@@ -6,6 +7,7 @@ import { quoteServices } from "@/lib/fx-rate";
 import { formatOpenings } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { findTenantByPublicKey } from "@/lib/tenants";
+import "../preview.css";
 
 export const instant = false;
 
@@ -17,7 +19,7 @@ export default function PreviewPage({
   searchParams: Promise<{ lang?: string }>;
 }) {
   return (
-    <Suspense fallback={<div className="min-h-screen" />}>
+    <Suspense fallback={<div className="rl-preview min-h-screen" />}>
       <Preview params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -35,7 +37,11 @@ async function Preview({
   const dict = dictionaryFor(locale);
   const tenant = await findTenantByPublicKey(publicKey);
   if (!tenant) {
-    return <p className="grid min-h-screen place-items-center px-6 text-center">{dict.preview.missing}</p>;
+    return (
+      <div className="rl-preview">
+        <p className="rl-preview-missing">{dict.preview.missing}</p>
+      </div>
+    );
   }
   const db = tenantDb(tenant.id);
   const agent = await db.agentProfile.findFirst();
@@ -44,41 +50,42 @@ async function Preview({
   const services = quoted.presented;
 
   return (
-    <div className="min-h-screen bg-white">
-      <header className="border-b">
-        <div className="mx-auto flex max-w-4xl items-end justify-between px-4 py-8">
+    <div className="rl-preview">
+      <header className="rl-preview-header">
+        <div className="rl-preview-header-inner">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#E10600]">{dict.preview.kicker}</p>
-            <h1 className="mt-2 text-5xl">{agent?.businessName ?? tenant.name}</h1>
+            <p className="rl-preview-kicker">{dict.preview.kicker}</p>
+            <h1>{agent?.businessName ?? tenant.name}</h1>
           </div>
+          <PreviewLocaleSwitch publicKey={publicKey} locale={locale} label={dict.localeLabel} />
         </div>
       </header>
-      <main className="mx-auto grid max-w-4xl gap-8 px-4 py-10 md:grid-cols-[1.3fr_0.7fr]">
+      <main className="rl-preview-main">
         <div>
-          <p className="text-lg">{agent?.description || dict.preview.intro}</p>
-          <p className="mt-4 text-sm text-muted-foreground">{dict.preview.intro}</p>
-          <h2 className="mt-8 font-display text-3xl">{dict.preview.services}</h2>
+          <p className="rl-preview-lead">{agent?.description || dict.preview.intro}</p>
+          <p className="rl-preview-note">{dict.preview.intro}</p>
+          <h2>{dict.preview.services}</h2>
           {services.some((service) => service.price != null) ? (
-            <p className="mt-2 text-sm text-muted-foreground">{formatFxLine(quoted.quote, locale, dict.fx)}</p>
+            <p className="rl-preview-fx">{formatFxLine(quoted.quote, locale, dict.fx)}</p>
           ) : null}
-          <ul className="mt-3 space-y-2">
+          <ul className="rl-preview-services">
             {services.map((service) => {
               const line = formatServiceLine(service, locale, quoted.quote.ronPerGbp);
               return (
-                <li key={service.name} className="rounded-2xl border bg-white px-4 py-3">
-                  <p className="font-medium">{service.name}</p>
-                  {line ? <p className="text-sm text-muted-foreground">{line}</p> : null}
+                <li key={service.name} className="rl-preview-card">
+                  <p className="rl-preview-service-name">{service.name}</p>
+                  {line ? <p className="rl-preview-service-meta">{line}</p> : null}
                 </li>
               );
             })}
           </ul>
         </div>
-        <aside className="h-fit border-t-2 border-t-[#E10600] border border-[#ececec] bg-white p-5">
-          <h2 className="font-display text-2xl">{dict.preview.hours}</h2>
-          <pre className="mt-3 whitespace-pre-wrap font-sans text-sm">{formatOpenings(openings, locale)}</pre>
+        <aside className="rl-preview-card rl-preview-hours">
+          <h2>{dict.preview.hours}</h2>
+          <pre>{formatOpenings(openings, locale)}</pre>
         </aside>
       </main>
-      <WidgetLoader publicKey={publicKey} locale={locale} />
+      <WidgetLoader publicKey={publicKey} locale={locale} theme="dark" />
     </div>
   );
 }

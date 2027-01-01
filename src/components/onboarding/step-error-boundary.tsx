@@ -39,15 +39,15 @@ export class StepErrorBoundary extends Component<Props, State> {
     if (model.phase === "failed" && model.failure) {
       const { copy, onReset } = this.props;
       return (
-        <div role="alert" className="border border-[#e10600] bg-[#fff8f7] p-4">
-          <p className="font-medium">{copy.title}</p>
+        <div role="alert" className="rounded-lg border border-[#e10600] bg-[rgba(225,6,0,0.14)] p-4">
+          <p className="font-medium text-white">{copy.title}</p>
           <p className="mt-1 text-sm text-muted-foreground">{copy.body}</p>
           <p className="mt-2 text-xs text-muted-foreground">{model.failure.errorCode}</p>
           <div className="mt-4 flex gap-2">
-            <button type="button" onClick={this.retry} className="h-10 bg-[#e10600] px-3 text-sm text-white">
+            <button type="button" onClick={this.retry} className="h-10 rounded-md bg-[#e10600] px-3 text-sm text-white">
               {copy.retry}
             </button>
-            <button type="button" onClick={onReset} className="h-10 border border-[#dedede] bg-white px-3 text-sm">
+            <button type="button" onClick={onReset} className="h-10 rounded-md border border-white/16 bg-white/[0.04] px-3 text-sm text-white">
               {copy.reset}
             </button>
           </div>

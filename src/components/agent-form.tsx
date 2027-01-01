@@ -13,12 +13,15 @@ import {
   formatEditablePrice,
   type ServiceItem,
 } from "@/lib/services";
+import { ServiceDurationField } from "@/components/service-duration-field";
 import type { Dictionary } from "@/i18n/ro";
+import { formatSlotPreset } from "@/lib/stay";
 
 type Row = {
   key: string;
   name: string;
-  duration: string;
+  durationMin: number | null;
+  bufferMin: string;
   typedPrice: string;
   note: string;
   sourcePrice: number | null;
@@ -104,8 +107,8 @@ export function AgentForm({
           const unit = locale === "en" ? "£" : "RON";
           const price = shownPrice(row, locale, quote.ronPerGbp);
           return (
-            <div key={row.key} className="space-y-2 rounded-2xl border p-3">
-              <div className="grid gap-2 lg:grid-cols-[minmax(0,1.4fr)_8rem_minmax(8rem,11rem)_auto] lg:items-end">
+            <div key={row.key} className="space-y-3 rounded-2xl border p-3.5">
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <Field label={dict.agent.serviceName}>
                   <Input
                     name="serviceName"
@@ -115,17 +118,31 @@ export function AgentForm({
                     onChange={(event) => updateRow(row.key, { name: event.target.value })}
                   />
                 </Field>
+                <Button type="button" variant="ghost" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}>
+                  {dict.agent.remove}
+                </Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[minmax(11rem,1.2fr)_minmax(7rem,0.8fr)_minmax(8rem,1fr)] sm:items-end">
                 <Field label={dict.agent.duration}>
-                  <Input
+                  <ServiceDurationField
+                    defaultMinutes={row.durationMin}
+                    locale={locale}
                     name="serviceDuration"
+                    error={dict.agent.durationRange}
+                    placeholder={dict.agent.durationPlaceholder}
+                  />
+                </Field>
+                <Field label={dict.agent.buffer}>
+                  <Input
+                    name="serviceBufferMin"
                     type="number"
                     inputMode="numeric"
-                    min={1}
-                    max={1440}
+                    min={0}
+                    max={180}
                     step={1}
-                    value={row.duration}
-                    placeholder={dict.agent.durationPlaceholder}
-                    onChange={(event) => updateRow(row.key, { duration: event.target.value })}
+                    value={row.bufferMin}
+                    placeholder={dict.agent.bufferPlaceholder}
+                    onChange={(event) => updateRow(row.key, { bufferMin: event.target.value })}
                   />
                 </Field>
                 <Field label={dict.agent.price}>
@@ -144,15 +161,12 @@ export function AgentForm({
                     />
                     <span
                       id={`${row.key}-currency`}
-                      className="flex h-11 shrink-0 items-center rounded-r-md border border-l-0 bg-white px-3 text-sm"
+                      className="flex h-11 shrink-0 items-center rounded-r-md border border-l-0 bg-card px-3 text-sm"
                     >
                       {unit}
                     </span>
                   </div>
                 </Field>
-                <Button type="button" variant="ghost" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}>
-                  {dict.agent.remove}
-                </Button>
               </div>
               <input type="hidden" name="servicePriceTouched" value={row.priceTouched ? "1" : "0"} />
               <input type="hidden" name="serviceIsNew" value={row.isNew ? "1" : "0"} />
@@ -190,10 +204,11 @@ export function AgentForm({
           <select name="slotMinutes" defaultValue={slotMinutes} className="h-11 w-full rounded-xl border bg-card px-3 text-sm">
             {slotLengths.map((length) => (
               <option key={length} value={length}>
-                {length} {dict.agent.minutes}
+                {formatSlotPreset(length, locale)}
               </option>
             ))}
           </select>
+          <p className="text-xs text-muted-foreground">{dict.agent.slotHint}</p>
         </Field>
         <Field label={dict.agent.timezone}>
           <select name="timezone" defaultValue={timezone} className="h-11 w-full rounded-xl border bg-card px-3 text-sm">
@@ -223,8 +238,8 @@ export function AgentForm({
         <h2 className="font-display text-2xl">{dict.agent.hours}</h2>
         <div className="space-y-2">
           {openings.map((opening) => (
-            <div key={opening.dayOfWeek} className="grid grid-cols-[1.4fr_auto_auto] items-center gap-2 sm:grid-cols-[10rem_auto_8rem_8rem]">
-              <label className="flex items-center gap-2 text-sm">
+            <div key={opening.dayOfWeek} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[10rem_auto_8rem_8rem]">
+              <label className="col-span-2 flex items-center gap-2 text-sm sm:col-span-1">
                 <input
                   type="checkbox"
                   name="openDays"
@@ -265,7 +280,8 @@ function toRow(service: ServiceItem, index: number): Row {
   return {
     key: `s-${index}`,
     name: service.name,
-    duration: service.durationMin == null ? "" : String(service.durationMin),
+    durationMin: service.durationMin,
+    bufferMin: service.bufferMin == null ? "" : String(service.bufferMin),
     typedPrice: "",
     note: service.note,
     sourcePrice: service.price,
@@ -279,7 +295,8 @@ function newRow(key: string): Row {
   return {
     key,
     name: "",
-    duration: "",
+    durationMin: null,
+    bufferMin: "",
     typedPrice: "",
     note: "",
     sourcePrice: null,

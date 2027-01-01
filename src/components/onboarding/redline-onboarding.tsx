@@ -598,7 +598,7 @@ export function RedlineOnboarding({
         {body}
       </StepErrorBoundary>
       <p className="mt-4 text-sm">
-        <Link href="/dashboard" className="underline">
+        <Link href="/dashboard" className="text-[#c5cddd] underline">
           {copy.later}
         </Link>
       </p>

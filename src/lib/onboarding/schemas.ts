@@ -2,7 +2,8 @@ import { z } from "zod";
 import { PLAN_IDS } from "@/lib/billing";
 import { SERVICE_CURRENCIES } from "@/lib/fx";
 import { isMarketingPlatform } from "@/lib/marketing-platforms";
-import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS } from "@/lib/services";
+import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS } from "@/lib/services";
+import { MAX_APPOINTMENT_MINUTES, MIN_APPOINTMENT_MINUTES } from "@/lib/stay";
 import { isStepSkipped } from "@/lib/onboarding/skips";
 import type { FieldErrors, OnboardingData, OnboardingSkips, OnboardingStepId } from "@/lib/onboarding/types";
 
@@ -18,6 +19,7 @@ const ERROR_CODES = new Set([
   "catalog_name",
   "catalog_price",
   "catalog_duration",
+  "catalog_duration_range",
   "hours_order",
   "hours_empty",
   "terms",
@@ -70,7 +72,12 @@ const businessSchema = z.object({
 
 const catalogItemSchema = z.object({
   name: z.string().trim().max(80),
-  durationMin: z.number().int().min(1).max(24 * 60).nullable(),
+  durationMin: z
+    .number()
+    .int()
+    .min(MIN_APPOINTMENT_MINUTES, { error: "catalog_duration_range" })
+    .max(MAX_APPOINTMENT_MINUTES, { error: "catalog_duration_range" })
+    .nullable(),
   price: z.number().min(0).max(1_000_000).nullable(),
   currency: z.enum(SERVICE_CURRENCIES),
   note: z.string().trim().max(160, { error: "too_long" }),
@@ -107,7 +114,7 @@ const agentSchema = z.object({
   greeting: z.string().trim().min(2, { error: "too_short" }).max(300, { error: "too_long" }),
   tone: z.enum(TONE_KEYS, { error: "required" }),
   customInstructions: z.string().max(4000, { error: "too_long" }),
-  slotMinutes: z.number({ error: "required" }).refine((value) => (SLOT_LENGTHS as readonly number[]).includes(value), {
+  slotMinutes: z.number({ error: "required" }).refine((value) => isAcceptedSlotMinutes(value), {
     error: "required",
   }),
   enabled: z.boolean(),

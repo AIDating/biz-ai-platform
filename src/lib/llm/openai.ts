@@ -22,10 +22,15 @@ const TOOLS = [
     type: "function" as const,
     function: {
       name: "list_slots",
-      description: "List real free appointment slots. Never invent times.",
+      description:
+        "List who is working on a day, or that worker's free slots. Never invent times. Pass day once the visitor names one. Pass workerId after they choose a person.",
       parameters: {
         type: "object",
-        properties: { limit: { type: "number" } },
+        properties: {
+          limit: { type: "number" },
+          day: { type: "string" },
+          workerId: { type: "string" },
+        },
         additionalProperties: false,
       },
     },
@@ -34,15 +39,19 @@ const TOOLS = [
     type: "function" as const,
     function: {
       name: "book_appointment",
-      description: "Book a startsAt value returned by list_slots after the visitor confirms it.",
+      description:
+        "Book a startsAt value returned by list_slots after the visitor confirms it. Include workerId when the slot belongs to one worker. For a hotel or accommodation stay pass stayDays as 1, 2, 3, 4, 5, 6, or 7 (1 day is 24 hours). durationMinutes may be used instead, from 10 up to 10080. Omit both to keep the business slot length.",
       parameters: {
         type: "object",
         properties: {
           startsAt: { type: "string" },
+          workerId: { type: "string" },
           name: { type: "string" },
           phone: { type: "string" },
           email: { type: "string" },
           service: { type: "string" },
+          stayDays: { type: "number" },
+          durationMinutes: { type: "number" },
         },
         required: ["startsAt"],
         additionalProperties: false,

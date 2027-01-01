@@ -52,17 +52,46 @@ describe("purgeExpiredAppointments", () => {
     vi.restoreAllMocks();
   });
 
-  it("deletes only startsAt values strictly older than an injected cutoff, in batches", async () => {
+  it("keeps an appointment whose end is still inside the retention window", async () => {
+    const cutoff = new Date("2026-09-10T04:00:00.000Z");
+    const clients = [{ id: "client-1" }];
+    const conversations = [{ id: "conversation-1" }];
+    const notificationLogs = [{ id: "log-1", appointmentId: "spanning" }];
+    const store = memoryStore([
+      {
+        id: "spanning",
+        endsAt: new Date("2026-09-10T04:30:00.000Z"),
+      },
+      {
+        id: "ended",
+        endsAt: new Date("2026-09-10T03:59:59.999Z"),
+      },
+    ]);
+
+    const result = await purgeExpiredAppointments({
+      store: store.api,
+      cutoff,
+      log: () => {},
+    });
+
+    expect(result.deleted).toBe(1);
+    expect(store.ids()).toEqual(["spanning"]);
+    expect(clients).toEqual([{ id: "client-1" }]);
+    expect(conversations).toEqual([{ id: "conversation-1" }]);
+    expect(notificationLogs).toEqual([{ id: "log-1", appointmentId: "spanning" }]);
+  });
+
+  it("deletes only endsAt values strictly older than an injected cutoff, in batches", async () => {
     const cutoff = new Date("2026-09-10T04:00:00.000Z");
     const workers = [{ id: "worker-1" }];
     const store = memoryStore([
-      { id: "old-a", startsAt: new Date("2026-09-10T03:59:59.999Z") },
-      { id: "old-b", startsAt: new Date("2026-06-01T00:00:00.000Z") },
-      { id: "old-c", startsAt: new Date("2026-01-01T00:00:00.000Z") },
-      { id: "old-d", startsAt: new Date("2025-12-01T00:00:00.000Z") },
-      { id: "old-e", startsAt: new Date("2025-09-10T04:00:00.000Z") },
-      { id: "exact", startsAt: new Date("2026-09-10T04:00:00.000Z") },
-      { id: "future", startsAt: new Date("2026-12-10T04:00:00.000Z") },
+      { id: "old-a", endsAt: new Date("2026-09-10T03:59:59.999Z") },
+      { id: "old-b", endsAt: new Date("2026-06-01T00:00:00.000Z") },
+      { id: "old-c", endsAt: new Date("2026-01-01T00:00:00.000Z") },
+      { id: "old-d", endsAt: new Date("2025-12-01T00:00:00.000Z") },
+      { id: "old-e", endsAt: new Date("2025-09-10T04:00:00.000Z") },
+      { id: "exact", endsAt: new Date("2026-09-10T04:00:00.000Z") },
+      { id: "future", endsAt: new Date("2026-12-10T04:00:00.000Z") },
     ]);
 
     const result = await purgeExpiredAppointments({
@@ -84,7 +113,7 @@ describe("purgeExpiredAppointments", () => {
 
   it("is idempotent once expired rows are gone", async () => {
     const store = memoryStore([
-      { id: "keep", startsAt: new Date("2026-12-01T00:00:00.000Z") },
+      { id: "keep", endsAt: new Date("2026-12-01T00:00:00.000Z") },
     ]);
     const cutoff = new Date("2026-09-10T04:00:00.000Z");
 
@@ -107,9 +136,9 @@ describe("purgeExpiredAppointments", () => {
 
   it("reports a truncated run and lets the next run continue", async () => {
     const store = memoryStore([
-      { id: "a", startsAt: new Date("2026-01-01T00:00:00.000Z") },
-      { id: "b", startsAt: new Date("2026-01-02T00:00:00.000Z") },
-      { id: "c", startsAt: new Date("2026-01-03T00:00:00.000Z") },
+      { id: "a", endsAt: new Date("2026-01-01T00:00:00.000Z") },
+      { id: "b", endsAt: new Date("2026-01-02T00:00:00.000Z") },
+      { id: "c", endsAt: new Date("2026-01-03T00:00:00.000Z") },
     ]);
     const cutoff = new Date("2026-09-10T00:00:00.000Z");
 
@@ -158,8 +187,8 @@ describe("purgeExpiredAppointments", () => {
 
   it("computes the cutoff from an injected clock when none is passed", async () => {
     const store = memoryStore([
-      { id: "expired", startsAt: new Date("2026-09-10T03:59:59.999Z") },
-      { id: "kept", startsAt: new Date("2026-09-10T04:00:00.000Z") },
+      { id: "expired", endsAt: new Date("2026-09-10T03:59:59.999Z") },
+      { id: "kept", endsAt: new Date("2026-09-10T04:00:00.000Z") },
     ]);
 
     const result = await purgeExpiredAppointments({
@@ -194,24 +223,35 @@ describe("prismaAppointmentRetentionStore", () => {
   it("reads and deletes appointments only, and skips an empty id list", async () => {
     const findMany = vi.fn(async () => [{ id: "appt-1" }]);
     const deleteMany = vi.fn(async () => ({ count: 1 }));
-    const db = { appointment: { findMany, deleteMany } } as unknown as PrismaClient;
+    const notificationLogDelete = vi.fn();
+    const clientDelete = vi.fn();
+    const conversationDelete = vi.fn();
+    const db = {
+      appointment: { findMany, deleteMany },
+      notificationLog: { deleteMany: notificationLogDelete },
+      client: { deleteMany: clientDelete },
+      conversation: { deleteMany: conversationDelete },
+    } as unknown as PrismaClient;
     const store = prismaAppointmentRetentionStore(db);
     const cutoff = new Date("2026-09-10T04:00:00.000Z");
 
     await expect(store.findExpiredIds(cutoff, 25)).resolves.toEqual(["appt-1"]);
     expect(findMany).toHaveBeenCalledWith({
-      where: { startsAt: { lt: cutoff } },
+      where: { endsAt: { lt: cutoff } },
       select: { id: true },
-      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      orderBy: [{ endsAt: "asc" }, { id: "asc" }],
       take: 25,
     });
 
     await expect(store.deleteByIds(["appt-1"], cutoff)).resolves.toBe(1);
     expect(deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: ["appt-1"] }, startsAt: { lt: cutoff } },
+      where: { id: { in: ["appt-1"] }, endsAt: { lt: cutoff } },
     });
     await expect(store.deleteByIds([], cutoff)).resolves.toBe(0);
     expect(deleteMany).toHaveBeenCalledOnce();
+    expect(notificationLogDelete).not.toHaveBeenCalled();
+    expect(clientDelete).not.toHaveBeenCalled();
+    expect(conversationDelete).not.toHaveBeenCalled();
   });
 });
 
@@ -232,14 +272,14 @@ describe("cronRequestAuthorized", () => {
   });
 });
 
-function memoryStore(seed: { id: string; startsAt: Date }[]) {
+function memoryStore(seed: { id: string; endsAt: Date }[]) {
   const rows = [...seed];
   const deleteCalls: string[][] = [];
   const api: AppointmentRetentionStore = {
     async findExpiredIds(cutoff, limit) {
       return rows
-        .filter((row) => row.startsAt.getTime() < cutoff.getTime())
-        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id))
+        .filter((row) => row.endsAt.getTime() < cutoff.getTime())
+        .sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime() || a.id.localeCompare(b.id))
         .slice(0, limit)
         .map((row) => row.id);
     },
@@ -248,7 +288,7 @@ function memoryStore(seed: { id: string; startsAt: Date }[]) {
       const idSet = new Set(ids);
       const before = rows.length;
       const kept = rows.filter(
-        (row) => !(idSet.has(row.id) && row.startsAt.getTime() < cutoff.getTime()),
+        (row) => !(idSet.has(row.id) && row.endsAt.getTime() < cutoff.getTime()),
       );
       rows.length = 0;
       rows.push(...kept);

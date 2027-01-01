@@ -1,6 +1,6 @@
 import type { PlanId } from "@/lib/billing";
 import type { ToneKey } from "@/lib/services";
-import { SLOT_LENGTHS, TIMEZONES, TONE_KEYS } from "@/lib/services";
+import { isAcceptedSlotMinutes, TIMEZONES, TONE_KEYS } from "@/lib/services";
 import type { CatalogDraftItem, OnboardingData, OpeningDraft } from "@/lib/onboarding/types";
 
 export function defaultOpenings(): OpeningDraft[] {
@@ -12,8 +12,23 @@ export function defaultOpenings(): OpeningDraft[] {
   }));
 }
 
+export function newCatalogItemId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return `cat_${cryptoApi.randomUUID().replace(/-/g, "")}`;
+  return `cat_${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.slice(0, 40);
+}
+
+/** Keep a stored id, or assign one when an older draft has none. */
+export function catalogItemId(value: unknown): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim().slice(0, 80);
+    if (trimmed) return trimmed;
+  }
+  return newCatalogItemId();
+}
+
 export function emptyCatalogItem(): CatalogDraftItem {
-  return { name: "", durationMin: null, price: null, currency: "RON", note: "" };
+  return { id: newCatalogItemId(), name: "", durationMin: null, price: null, currency: "RON", note: "" };
 }
 
 export function defaultOnboardingData(): OnboardingData {
@@ -64,9 +79,7 @@ export function seedOnboardingData(input: OnboardingSeedInput): OnboardingData {
   const base = defaultOnboardingData();
   const tone = (TONE_KEYS as readonly string[]).includes(input.tone) ? (input.tone as ToneKey) : base.agent.tone;
   const timezone = (TIMEZONES as readonly string[]).includes(input.timezone) ? input.timezone : base.business.timezone;
-  const slotMinutes = (SLOT_LENGTHS as readonly number[]).includes(input.slotMinutes)
-    ? input.slotMinutes
-    : base.agent.slotMinutes;
+  const slotMinutes = isAcceptedSlotMinutes(input.slotMinutes) ? input.slotMinutes : base.agent.slotMinutes;
   return {
     ...base,
     plan: { planId: input.planId },
@@ -76,7 +89,12 @@ export function seedOnboardingData(input: OnboardingSeedInput): OnboardingData {
       description: input.description,
       timezone,
     },
-    catalog: { items: input.items.length > 0 ? input.items.slice(0, 30) : base.catalog.items },
+    catalog: {
+      items: (input.items.length > 0 ? input.items.slice(0, 30) : base.catalog.items).map((item) => ({
+        ...item,
+        id: catalogItemId(item.id),
+      })),
+    },
     agent: {
       greeting: input.greeting,
       tone,

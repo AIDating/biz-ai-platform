@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 
-/** Appointments are kept until their start is older than this many calendar months. */
+/** Appointments are kept until their end is older than this many calendar months. */
 export const APPOINTMENT_RETENTION_MONTHS = 3;
 
 /** Rows removed per statement so one cron run does not delete the table in a single lock. */
@@ -54,9 +54,10 @@ export function appointmentRetentionCutoff(
 }
 
 /**
- * Deletes appointments whose `startsAt` is strictly before the cutoff.
- * Only `Appointment` rows are removed. Worker, visitor, and tenant rows stay;
- * a worker link is a nullable foreign key on the appointment itself.
+ * Deletes appointments whose `endsAt` is strictly before the cutoff.
+ * Only `Appointment` rows are removed. Client, visitor, worker, conversation,
+ * and tenant rows stay. NotificationLog rows stay; the database sets
+ * `appointmentId` to null (`ON DELETE SET NULL`).
  * Running again after a finished purge deletes nothing.
  */
 export async function purgeExpiredAppointments(options: {
@@ -134,15 +135,18 @@ export function logAppointmentRetention(result: AppointmentRetentionResult) {
 
 /**
  * Prisma adapter. Queries and deletes `Appointment` only.
- * `startsAt` is repeated on the delete so a row that moved forward is kept.
+ * `endsAt` is repeated on the delete so a row whose end moved forward is kept.
+ * Related NotificationLog rows are not deleted; their appointment foreign key
+ * is `ON DELETE SET NULL`. Clients, visitors, workers, and conversations have
+ * no delete cascade from an appointment.
  */
 export function prismaAppointmentRetentionStore(db: PrismaClient): AppointmentRetentionStore {
   return {
     async findExpiredIds(cutoff, limit) {
       const rows = await db.appointment.findMany({
-        where: { startsAt: { lt: cutoff } },
+        where: { endsAt: { lt: cutoff } },
         select: { id: true },
-        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        orderBy: [{ endsAt: "asc" }, { id: "asc" }],
         take: limit,
       });
       return rows.map((row) => row.id);
@@ -152,7 +156,7 @@ export function prismaAppointmentRetentionStore(db: PrismaClient): AppointmentRe
       const result = await db.appointment.deleteMany({
         where: {
           id: { in: [...ids] },
-          startsAt: { lt: cutoff },
+          endsAt: { lt: cutoff },
         },
       });
       return result.count;

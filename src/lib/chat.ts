@@ -10,8 +10,12 @@ import { quoteServices } from "@/lib/fx-rate";
 import { formatOpenings } from "@/lib/services";
 import { tenantDb } from "@/lib/tenant-db";
 import { executeTool, saveLeadFromVisitor } from "@/lib/tools";
-import { bookAvailableSlot, BookingConflictError, SlotUnavailableError } from "@/lib/booking";
+import { bookRequestedSlot, BookingConflictError, ClientBlockedError, isClientBlockedError, SlotUnavailableError } from "@/lib/booking";
+import { bookingChannel, workerDisplayName } from "@/lib/booking-plan";
+import { offerBooking } from "@/lib/booking-flow";
 import { describeSlot, getAvailableSlots } from "@/lib/slots";
+import { phoneFromChannelAnonKey } from "@/lib/client-identity";
+import type { TenantClient } from "@/lib/tenant-db";
 
 export type HandleInboundInput = {
   tenantId: string;
@@ -19,11 +23,25 @@ export type HandleInboundInput = {
   visitorKey: string;
   text: string;
   slotStartsAt?: string | null;
+  workerId?: string | null;
+  day?: string | null;
+  durationMinutes?: number;
+  stayDays?: number;
   locale?: "ro" | "en";
   contact?: { name?: string; phone?: string; email?: string; service?: string };
 };
 
 export type PublicSlot = ReturnType<typeof describeSlot>;
+export type PublicWorker = { id: string; name: string; role: string; roleLabel: string; day: string };
+
+async function recentConversationMessages(db: TenantClient, conversationId: string) {
+  const rows = await db.message.findMany({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    take: 40,
+  });
+  return rows.reverse();
+}
 
 export async function handleInbound(input: HandleInboundInput) {
   const locale = input.locale === "en" ? "en" : "ro";
@@ -63,7 +81,8 @@ export async function handleInbound(input: HandleInboundInput) {
   }
 
   let conversation = await db.conversation.findFirst({
-    where: { visitorId: visitor.id, channel: input.channel, status: "open" },
+    where: { visitorId: visitor.id, channel: input.channel, status: { in: ["open", "handed_over"] } },
+    orderBy: { lastMessageAt: "desc" },
   });
   if (!conversation) {
     conversation = await db.conversation.create({
@@ -91,7 +110,58 @@ export async function handleInbound(input: HandleInboundInput) {
     }
   }
 
-  const finish = async (reply: string, extra: { offline?: boolean; slots?: PublicSlot[]; needContact?: boolean }) => {
+  const handedOver = conversation.status === "handed_over";
+  const widgetBooking =
+    input.channel === "web_widget" &&
+    Boolean(input.slotStartsAt || (input.workerId && input.day && !text));
+  if (handedOver && input.channel !== "phone" && !widgetBooking) {
+    if (input.channel === "web_widget") {
+      const latest = await db.message.findFirst({
+        where: { conversationId: conversation.id },
+        orderBy: { createdAt: "desc" },
+      });
+      if (latest?.content !== dict.chat.handedOver) {
+        await db.message.create({
+          data: {
+            conversationId: conversation.id,
+            role: "assistant",
+            content: dict.chat.handedOver,
+            tenantId: input.tenantId,
+          },
+        });
+      }
+    }
+    await db.conversation.updateMany({
+      where: { id: conversation.id },
+      data: { lastMessageAt: new Date() },
+    });
+    const messages = await recentConversationMessages(db, conversation.id);
+    const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
+    return {
+      reply: input.channel === "web_widget" ? dict.chat.handedOver : "",
+      offline: false,
+      mock: llmMode().id === "mock",
+      needContact: false,
+      slots: [],
+      workers: [],
+      visitor: {
+        name: fresh?.name ?? "",
+        phone: fresh?.phone ?? "",
+        email: fresh?.email ?? "",
+      },
+      messages: messages.map((message) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content,
+        createdAt: message.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  const finish = async (
+    reply: string,
+    extra: { offline?: boolean; slots?: PublicSlot[]; workers?: PublicWorker[]; needContact?: boolean },
+  ) => {
     await db.message.create({
       data: {
         conversationId: conversation.id,
@@ -102,13 +172,9 @@ export async function handleInbound(input: HandleInboundInput) {
     });
     await db.conversation.updateMany({
       where: { id: conversation.id },
-      data: { lastMessageAt: new Date(), status: "open" },
+      data: { lastMessageAt: new Date() },
     });
-    const messages = await db.message.findMany({
-      where: { conversationId: conversation.id },
-      orderBy: { createdAt: "asc" },
-      take: 40,
-    });
+    const messages = await recentConversationMessages(db, conversation.id);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
     return {
       reply,
@@ -116,6 +182,7 @@ export async function handleInbound(input: HandleInboundInput) {
       mock: llmMode().id === "mock",
       needContact: Boolean(extra.needContact),
       slots: extra.slots ?? [],
+      workers: extra.workers ?? [],
       visitor: {
         name: fresh?.name ?? "",
         phone: fresh?.phone ?? "",
@@ -139,38 +206,70 @@ export async function handleInbound(input: HandleInboundInput) {
     return finish(dict.chat.bookingUnavailable, { slots: [] });
   }
 
+  const channel = bookingChannel(input.channel);
+  if (input.workerId && input.day && !input.slotStartsAt && !text && bookingEnabled) {
+    const offer = await offerBooking(input.tenantId, {
+      channel,
+      locale,
+      day: input.day,
+      workerId: input.workerId,
+      limit: 8,
+    });
+    const reply = offer.slots.length
+      ? dict.chat.pickSlot
+      : dict.chat.noWorkersThatDay;
+    return finish(reply, { slots: offer.slots, workers: offer.workers });
+  }
+
   if (input.slotStartsAt) {
     const startsAt = new Date(input.slotStartsAt);
     const fresh = await db.visitor.findFirst({ where: { id: visitor.id } });
-    if (!fresh?.name || (!fresh.phone && !fresh.email)) {
+    const channelPhone = fresh?.phone || phoneFromChannelAnonKey(fresh?.anonKey);
+    if (!fresh?.name || (!channelPhone && !fresh.email)) {
       return finish(dict.chat.needContact, { needContact: true });
     }
     try {
-      const appointment = await bookAvailableSlot(input.tenantId, {
+      const appointment = await bookRequestedSlot(input.tenantId, {
         startsAt,
         endsAt: startsAt,
+        durationMinutes: input.durationMinutes,
+        stayDays: input.stayDays,
         clientName: fresh.name,
-        clientPhone: fresh.phone,
+        clientPhone: channelPhone,
         clientEmail: fresh.email,
         service: input.contact?.service ?? "",
         visitorId: fresh.id,
-        source: input.channel,
+        source: channel,
+        workerId: input.workerId || null,
       });
       const when = describeSlot(
         { startsAt: appointment.startsAt, endsAt: appointment.endsAt },
         agent.timezone,
         locale,
       );
-      const reply = dict.chat.booked.replaceAll("{business}", agent.businessName).replaceAll("{when}", when.label);
+      let workerName = "";
+      if (appointment.workerId) {
+        const worker = await db.worker.findFirst({ where: { id: appointment.workerId } });
+        if (worker) workerName = workerDisplayName(worker, locale);
+      }
+      const reply = (workerName ? dict.chat.bookedWith : dict.chat.booked)
+        .replaceAll("{business}", agent.businessName)
+        .replaceAll("{when}", when.label)
+        .replaceAll("{worker}", workerName);
       await saveLeadFromVisitor(db, fresh, text);
       return finish(reply, { slots: [] });
     } catch (error) {
-      const alternatives = await getAvailableSlots(input.tenantId, { limit: 4 });
+      const alternatives = await getAvailableSlots(input.tenantId, {
+        limit: 4,
+        workerId: input.workerId || undefined,
+      });
       const slots = alternatives.map((slot) => describeSlot(slot, agent.timezone, locale));
       const reply =
-        error instanceof BookingConflictError || error instanceof SlotUnavailableError
-          ? dict.chat.slotTaken
-          : dict.chat.failed;
+        error instanceof ClientBlockedError || isClientBlockedError(error)
+          ? dict.chat.clientBlocked
+          : error instanceof BookingConflictError || error instanceof SlotUnavailableError
+            ? dict.chat.slotTaken
+            : dict.chat.failed;
       return finish(reply, { slots });
     }
   }
@@ -200,6 +299,8 @@ export async function handleInbound(input: HandleInboundInput) {
     take: 20,
   });
   const slots: PublicSlot[] = [];
+  const workers: PublicWorker[] = [];
+  let blockedClient = false;
   try {
     const result = await getLlm().complete({
       context,
@@ -210,16 +311,33 @@ export async function handleInbound(input: HandleInboundInput) {
           content: message.content,
         })),
       execute: async (call) => {
-        const output = await executeTool(input.tenantId, visitor.id, call, locale);
-        if (call.name === "list_slots" && output && typeof output === "object" && "slots" in output) {
+        const output = await executeTool(input.tenantId, visitor.id, call, locale, input.channel);
+        if (
+          call.name === "book_appointment" &&
+          output &&
+          typeof output === "object" &&
+          (output as { error?: string }).error === "client_blocked"
+        ) {
+          blockedClient = true;
+          return { ok: false, error: "client_blocked", message: dict.chat.clientBlocked };
+        }
+        if (call.name === "list_slots" && output && typeof output === "object") {
           const listed = (output as { slots?: PublicSlot[] }).slots ?? [];
-          slots.splice(0, slots.length, ...listed);
+          const choices = (output as { workers?: PublicWorker[] }).workers ?? [];
+          if (listed.length > 0) {
+            slots.splice(0, slots.length, ...listed);
+            workers.splice(0, workers.length);
+          } else {
+            slots.splice(0, slots.length);
+            workers.splice(0, workers.length, ...choices);
+          }
         }
         return output;
       },
     });
+    if (blockedClient) return finish(dict.chat.clientBlocked, { slots: [], workers });
     const reply = result.text.trim() || dict.chat.fallback;
-    return finish(reply, { slots });
+    return finish(reply, { slots, workers });
   } catch (error) {
     if (error instanceof LlmError) {
       return finish(dict.chat.modelError, {});

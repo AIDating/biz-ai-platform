@@ -1,7 +1,16 @@
 import "server-only";
 import {
-  bookAvailableSlot,
+  APPOINTMENT_STATUSES,
+  effectiveBusyUntil,
+  isAppointmentPaymentStatus,
+  isAppointmentStatus,
+  NON_BLOCKING_APPOINTMENT_STATUSES,
+  normalizePaymentStatus,
+} from "@/lib/appointments";
+import {
+  bookRequestedSlot,
   BookingConflictError,
+  setAppointmentPaymentStatus,
   setAppointmentStatus,
   SlotUnavailableError,
 } from "@/lib/booking";
@@ -28,7 +37,14 @@ import {
 } from "@/lib/billing";
 import { getTenantPlan } from "@/lib/plan-access";
 import { tenantDb } from "@/lib/tenant-db";
-import { formatWhen } from "@/lib/time";
+import { DAY_MINUTES, formatDurationLabel, overlapsRange, stayDayCount } from "@/lib/stay";
+import { addZonedDays, formatWhen, parseDayKey } from "@/lib/time";
+
+function listedDurationMinutes(startsAt: Date, endsAt: Date, timeZone: string) {
+  const days = stayDayCount(startsAt, endsAt, timeZone);
+  if (days != null) return days * DAY_MINUTES;
+  return Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000);
+}
 
 export type OwnerActionBadge = {
   label: string;
@@ -41,7 +57,37 @@ export type OwnerToolResult = {
   href?: string;
   error?: string;
   data?: unknown;
+  name?: string;
+  mutated?: boolean;
 };
+
+/** Tools that change dashboard data and need a page refresh after a successful turn. */
+export const OWNER_MUTATING_TOOLS = new Set([
+  "set_conversation_status",
+  "create_appointment",
+  "set_appointment_status",
+  "reschedule_appointment",
+  "upsert_service",
+  "remove_service",
+  "update_customer_note",
+  "update_marketing_brief",
+  "create_marketing_draft",
+  "decide_marketing_post",
+  "set_agent_enabled",
+  "update_agent_profile",
+]);
+
+export function ownerTurnMutated(actions: OwnerToolResult[]) {
+  return actions.some((action) => action.mutated || (action.ok && action.name && OWNER_MUTATING_TOOLS.has(action.name)));
+}
+
+function annotateOwnerToolResult(name: string, result: OwnerToolResult): OwnerToolResult {
+  return {
+    ...result,
+    name,
+    mutated: Boolean(result.mutated || (result.ok && OWNER_MUTATING_TOOLS.has(name))),
+  };
+}
 
 function clean(value: unknown, max: number) {
   return String(value ?? "").trim().slice(0, max);
@@ -106,7 +152,8 @@ export const OWNER_TOOL_DEFINITIONS = [
     type: "function" as const,
     function: {
       name: "create_appointment",
-      description: "Create a booking. Prefer startsAt from list_free_slots.",
+      description:
+        "Create a booking. Prefer startsAt from list_free_slots. For a hotel stay pass stayDays as 1, 2, 3, 4, 5, 6, or 7 (24 hours each). durationMinutes may be used instead, from 10 up to 10080. Omit both to use the business slot length.",
       parameters: {
         type: "object",
         properties: {
@@ -116,6 +163,9 @@ export const OWNER_TOOL_DEFINITIONS = [
           clientEmail: { type: "string" },
           service: { type: "string" },
           notes: { type: "string" },
+          workerId: { type: "string" },
+          stayDays: { type: "number" },
+          durationMinutes: { type: "number" },
         },
         required: ["startsAt", "clientName"],
         additionalProperties: false,
@@ -126,11 +176,16 @@ export const OWNER_TOOL_DEFINITIONS = [
     type: "function" as const,
     function: {
       name: "set_appointment_status",
-      description: "Set appointment status: booked, cancelled, or completed.",
+      description:
+        "Update appointment workflow status (booked, confirmed, in_progress, completed, cancelled, no_show) and/or paymentStatus (unpaid, paid).",
       parameters: {
         type: "object",
-        properties: { id: { type: "string" }, status: { type: "string" } },
-        required: ["id", "status"],
+        properties: {
+          id: { type: "string" },
+          status: { type: "string" },
+          paymentStatus: { type: "string" },
+        },
+        required: ["id"],
         additionalProperties: false,
       },
     },
@@ -139,10 +194,17 @@ export const OWNER_TOOL_DEFINITIONS = [
     type: "function" as const,
     function: {
       name: "reschedule_appointment",
-      description: "Move an appointment to a new startsAt from free slots.",
+      description:
+        "Move an appointment to a new startsAt and optionally reassign workerId. The current length is kept unless stayDays (1 to 7) or durationMinutes (10 to 10080) is passed.",
       parameters: {
         type: "object",
-        properties: { id: { type: "string" }, startsAt: { type: "string" } },
+        properties: {
+          id: { type: "string" },
+          startsAt: { type: "string" },
+          workerId: { type: "string" },
+          stayDays: { type: "number" },
+          durationMinutes: { type: "number" },
+        },
         required: ["id", "startsAt"],
         additionalProperties: false,
       },
@@ -180,6 +242,7 @@ export const OWNER_TOOL_DEFINITIONS = [
         properties: {
           name: { type: "string" },
           durationMin: { type: "number" },
+          bufferMin: { type: "number" },
           price: { type: "number" },
           currency: { type: "string" },
           note: { type: "string" },
@@ -346,6 +409,14 @@ export async function executeOwnerTool(
   locale: "ro" | "en",
   call: { name: string; arguments: Record<string, unknown> },
 ): Promise<OwnerToolResult> {
+  return annotateOwnerToolResult(call.name, await runOwnerTool(tenantId, locale, call));
+}
+
+async function runOwnerTool(
+  tenantId: string,
+  locale: "ro" | "en",
+  call: { name: string; arguments: Record<string, unknown> },
+): Promise<OwnerToolResult> {
   if (isPremiumServicesOwnerTool(call.name)) {
     const plan = await getTenantPlan(tenantId);
     if (!planAllowsOwnerTool(plan, call.name)) {
@@ -446,17 +517,13 @@ export async function executeOwnerTool(
         const scope = clean(call.arguments.scope, 20) || "upcoming";
         const day = clean(call.arguments.day, 20);
         const now = new Date();
+        const dayStart = scope === "day" && day ? parseDayKey(day, timezone) : null;
         const where =
           scope === "all"
             ? {}
-            : scope === "day" && day
-              ? {
-                  startsAt: {
-                    gte: new Date(`${day}T00:00:00.000Z`),
-                    lt: new Date(`${day}T23:59:59.999Z`),
-                  },
-                }
-              : { startsAt: { gte: now }, status: { not: "cancelled" } };
+            : dayStart
+              ? overlapsRange(dayStart, addZonedDays(dayStart, 1, timezone))
+              : { endsAt: { gt: now }, status: { notIn: [...NON_BLOCKING_APPOINTMENT_STATUSES] } };
         const rows = await db.appointment.findMany({
           where,
           orderBy: { startsAt: "asc" },
@@ -471,8 +538,16 @@ export async function executeOwnerTool(
             clientName: row.clientName,
             service: row.service,
             status: row.status,
+            paymentStatus: normalizePaymentStatus(row.paymentStatus),
+            bufferMinutes: row.bufferMinutes ?? 0,
+            busyUntil: effectiveBusyUntil(row).toISOString(),
+            workerId: row.workerId,
             when: formatWhen(row.startsAt, timezone, locale),
             startsAt: row.startsAt.toISOString(),
+            endsAt: row.endsAt.toISOString(),
+            durationMinutes: listedDurationMinutes(row.startsAt, row.endsAt, timezone),
+            durationLabel: formatDurationLabel(listedDurationMinutes(row.startsAt, row.endsAt, timezone), locale),
+            stayDays: stayDayCount(row.startsAt, row.endsAt, timezone),
           })),
         };
       }
@@ -492,14 +567,17 @@ export async function executeOwnerTool(
           return { ok: false, summary: t(locale, "Data este invalidă.", "Invalid date."), error: "invalid_time" };
         }
         try {
-          const appointment = await bookAvailableSlot(tenantId, {
+          const appointment = await bookRequestedSlot(tenantId, {
             startsAt,
             endsAt: startsAt,
+            durationMinutes: call.arguments.durationMinutes,
+            stayDays: call.arguments.stayDays,
             clientName: clean(call.arguments.clientName, 80),
             clientPhone: clean(call.arguments.clientPhone, 40),
             clientEmail: clean(call.arguments.clientEmail, 120),
             service: clean(call.arguments.service, 80),
             notes: clean(call.arguments.notes, 500),
+            workerId: clean(call.arguments.workerId, 40) || null,
             source: "dashboard",
             allowPast: false,
           });
@@ -507,8 +585,8 @@ export async function executeOwnerTool(
             ok: true,
             summary: t(
               locale,
-              `Programare creată pentru ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}).`,
-              `Appointment created for ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}).`,
+              `Programare creată pentru ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}, ${formatDurationLabel(Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000), locale)}).`,
+              `Appointment created for ${appointment.clientName} (${formatWhen(appointment.startsAt, timezone, locale)}, ${formatDurationLabel(Math.round((appointment.endsAt.getTime() - appointment.startsAt.getTime()) / 60_000), locale)}).`,
             ),
             href: "/dashboard/programari",
             data: { id: appointment.id },
@@ -525,17 +603,62 @@ export async function executeOwnerTool(
       }
       case "set_appointment_status": {
         const id = clean(call.arguments.id, 40);
-        const status = clean(call.arguments.status, 20) as "booked" | "cancelled" | "completed";
-        if (!["booked", "cancelled", "completed"].includes(status)) {
+        const statusRaw = clean(call.arguments.status, 20);
+        const paymentRaw = clean(call.arguments.paymentStatus, 20);
+        if (!statusRaw && !paymentRaw) {
           return { ok: false, summary: t(locale, "Status invalid.", "Invalid status."), error: "invalid_status" };
         }
-        const row = await setAppointmentStatus(tenantId, id, status);
-        if (!row) return { ok: false, summary: t(locale, "Programarea nu există.", "Appointment not found."), error: "missing" };
-        return {
-          ok: true,
-          summary: t(locale, `Programare actualizată: ${status}.`, `Appointment updated: ${status}.`),
-          href: "/dashboard/programari",
-        };
+        if (statusRaw && !isAppointmentStatus(statusRaw)) {
+          return {
+            ok: false,
+            summary: t(
+              locale,
+              `Status invalid. Folosiți: ${APPOINTMENT_STATUSES.join(", ")}.`,
+              `Invalid status. Use: ${APPOINTMENT_STATUSES.join(", ")}.`,
+            ),
+            error: "invalid_status",
+          };
+        }
+        if (paymentRaw && !isAppointmentPaymentStatus(paymentRaw)) {
+          return { ok: false, summary: t(locale, "Stare de plată invalidă.", "Invalid payment status."), error: "invalid_payment_status" };
+        }
+        let wrote = false;
+        try {
+          let row = null;
+          if (statusRaw && isAppointmentStatus(statusRaw)) {
+            row = await setAppointmentStatus(tenantId, id, statusRaw);
+            if (!row) return { ok: false, summary: t(locale, "Programarea nu există sau tranziția nu este permisă.", "Appointment not found or status change not allowed."), error: "missing" };
+            wrote = true;
+          }
+          if (paymentRaw && isAppointmentPaymentStatus(paymentRaw)) {
+            row = await setAppointmentPaymentStatus(tenantId, id, paymentRaw);
+            if (!row) {
+              return {
+                ok: false,
+                summary: t(locale, "Programarea nu există.", "Appointment not found."),
+                error: "missing",
+                mutated: wrote,
+              };
+            }
+            wrote = true;
+          }
+          const changes = [statusRaw, paymentRaw].filter(Boolean).join(" · ");
+          return {
+            ok: true,
+            summary: t(locale, `Programare actualizată: ${changes}.`, `Appointment updated: ${changes}.`),
+            href: "/dashboard/programari",
+          };
+        } catch (error) {
+          if (error instanceof BookingConflictError) {
+            return {
+              ok: false,
+              summary: t(locale, "Intervalul este deja ocupat.", "That slot is already taken."),
+              error: "conflict",
+              mutated: wrote,
+            };
+          }
+          throw error;
+        }
       }
       case "reschedule_appointment": {
         const id = clean(call.arguments.id, 40);
@@ -545,16 +668,21 @@ export async function executeOwnerTool(
         if (Number.isNaN(startsAt.getTime())) {
           return { ok: false, summary: t(locale, "Data este invalidă.", "Invalid date."), error: "invalid_time" };
         }
+        const workerArg = call.arguments.workerId !== undefined ? clean(call.arguments.workerId, 40) || null : current.workerId;
         try {
-          const created = await bookAvailableSlot(tenantId, {
+          const created = await bookRequestedSlot(tenantId, {
             startsAt,
             endsAt: startsAt,
+            durationMinutes: call.arguments.durationMinutes,
+            stayDays: call.arguments.stayDays,
+            preserveMinutes: Math.round((current.endsAt.getTime() - current.startsAt.getTime()) / 60_000),
             clientName: current.clientName,
             clientPhone: current.clientPhone,
             clientEmail: current.clientEmail,
             service: current.service,
             notes: current.notes,
             source: current.source || "dashboard",
+            workerId: workerArg,
             ignoreAppointmentId: id,
           });
           return {
@@ -579,6 +707,8 @@ export async function executeOwnerTool(
         const rows = quoted.services.map((service) => ({
           name: service.name,
           durationMin: service.durationMin,
+          durationLabel: service.durationMin == null ? "" : formatDurationLabel(service.durationMin, locale),
+          bufferMin: service.bufferMin ?? null,
           price: service.price,
           currency: service.currency,
           note: service.note,
@@ -607,6 +737,7 @@ export async function executeOwnerTool(
         const updated = upsertServiceList(quoted.services, {
           name: clean(call.arguments.name, 80),
           durationMin: call.arguments.durationMin,
+          bufferMin: call.arguments.bufferMin,
           price: call.arguments.price,
           currency: call.arguments.currency,
           note: call.arguments.note,
@@ -638,6 +769,7 @@ export async function executeOwnerTool(
             ? {
                 name: saved.name,
                 durationMin: saved.durationMin,
+                bufferMin: saved.bufferMin ?? null,
                 price: saved.price,
                 currency: saved.currency,
                 note: saved.note,
@@ -857,6 +989,8 @@ export async function executeOwnerTool(
             customInstructions: agent.customInstructions,
             enabled: agent.enabled,
             slotMinutes: agent.slotMinutes,
+            slotLength: formatDurationLabel(agent.slotMinutes, locale),
+            defaultBufferMinutes: agent.defaultBufferMinutes,
             timezone: agent.timezone,
           },
         };
@@ -906,6 +1040,7 @@ export async function executeOwnerTool(
       ok: false,
       summary: t(locale, "Acțiunea a eșuat. Încercați din nou.", "The action failed. Try again."),
       error: "failed",
+      mutated: OWNER_MUTATING_TOOLS.has(call.name),
     };
   }
 }

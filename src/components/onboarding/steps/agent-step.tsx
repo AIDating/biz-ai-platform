@@ -1,8 +1,9 @@
 "use client";
 
-import { ErrorLine, Field, TextControl, selectClass } from "@/components/onboarding/fields";
+import { ErrorLine, Field, TextControl, choiceClass, selectClass } from "@/components/onboarding/fields";
 import type { StepProps } from "@/components/onboarding/step-props";
-import { SLOT_LENGTHS, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { BUSINESS_SLOT_PRESETS, TONE_KEYS, type ToneKey } from "@/lib/services";
+import { formatSlotPreset } from "@/lib/stay";
 
 export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
   const agent = data.agent;
@@ -18,7 +19,7 @@ export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
       <Field label={copy.agentStep.tone}>
         <div className="grid gap-2 sm:grid-cols-2">
           {TONE_KEYS.map((tone) => (
-            <label key={tone} className="flex items-center gap-2 border border-[#dedede] p-3 text-sm has-[:checked]:border-[#e10600]">
+            <label key={tone} className={choiceClass}>
               <input
                 type="radio"
                 name="tone"
@@ -35,7 +36,7 @@ export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
         <textarea
           value={agent.customInstructions}
           maxLength={4000}
-          className="min-h-28 w-full rounded-md border border-input bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#e10600]"
+          className="min-h-28 w-full rounded-md border border-input bg-[rgba(5,7,13,0.72)] px-3 py-2 text-sm text-foreground outline-none focus-visible:border-[#e10600]"
           onChange={(event) => patch({ customInstructions: event.target.value })}
         />
         <ErrorLine code={errors.customInstructions} errors={copy.errors} />
@@ -46,12 +47,13 @@ export function AgentStep({ data, errors, copy, dict, onPatch }: StepProps) {
           value={agent.slotMinutes}
           onChange={(event) => patch({ slotMinutes: Number(event.target.value) })}
         >
-          {SLOT_LENGTHS.map((minutes) => (
+          {[...new Set<number>([...BUSINESS_SLOT_PRESETS, agent.slotMinutes])].sort((a, b) => a - b).map((minutes) => (
             <option key={minutes} value={minutes}>
-              {minutes} {dict.agent.minutes}
+              {formatSlotPreset(minutes, dict.appointments.durationDays.includes("zile") ? "ro" : "en")}
             </option>
           ))}
         </select>
+        <p className="text-xs text-muted-foreground">{dict.agent.slotHint}</p>
         <ErrorLine code={errors.slotMinutes} errors={copy.errors} />
       </Field>
       <label className="flex items-center gap-2 text-sm">

@@ -19,7 +19,7 @@ export function BusinessStep({ data, errors, copy, onPatch }: StepProps) {
         <textarea
           value={business.description}
           maxLength={2000}
-          className="min-h-28 w-full rounded-md border border-input bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#e10600]"
+          className="min-h-28 w-full rounded-md border border-input bg-[rgba(5,7,13,0.72)] px-3 py-2 text-sm text-foreground outline-none focus-visible:border-[#e10600]"
           onChange={(event) => patch({ description: event.target.value })}
         />
         <ErrorLine code={errors.description} errors={copy.errors} />

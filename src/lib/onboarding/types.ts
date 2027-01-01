@@ -74,6 +74,8 @@ export type OnboardingActionName = (typeof ONBOARDING_ACTIONS)[keyof typeof ONBO
 export type FieldErrors = Record<string, string>;
 
 export type CatalogDraftItem = {
+  /** Stable row identity. The duration field keeps local state, so this must not be the array index. */
+  id: string;
   name: string;
   durationMin: number | null;
   price: number | null;

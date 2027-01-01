@@ -15,9 +15,14 @@ const GUARDED = new Set([
   "Message",
   "Lead",
   "Appointment",
+  "Client",
+  "Worker",
+  "WorkerHours",
   "Integration",
+  "ChannelEvent",
   "ContentProposal",
   "AiVideoJob",
+  "NotificationLog",
 ]);
 
 const BLOCKED = new Set([

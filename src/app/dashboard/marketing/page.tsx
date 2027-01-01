@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDictionary, getLocale } from "@/i18n";
 import { requireUser } from "@/lib/auth";
-import { cn } from "@/lib/cn";
 import { loadBrief, loadPlatformLinks, parsePayload, type ProposalStatus } from "@/lib/marketing";
 import {
   MARKETING_PLATFORMS,
@@ -164,13 +163,13 @@ async function MarketingContent({
       <p className="max-w-3xl border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{copy.premiumNote}</p>
 
       {flashMessage ? (
-        <p className="max-w-3xl border border-[#e10600] bg-[#fff8f7] px-4 py-3 text-sm text-[#e10600]">{flashMessage}</p>
+        <p className="max-w-3xl border border-[#e10600] bg-card px-4 py-3 text-sm text-[#e10600]">{flashMessage}</p>
       ) : null}
 
       <section className="space-y-3">
         <h2 className="font-display text-2xl">{copy.platformsTitle}</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          {MARKETING_PLATFORMS.map((platform, index) => {
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {MARKETING_PLATFORMS.map((platform) => {
             const meta = copy.platforms[platform];
             const link = links.find((item) => item.channel === platform);
             const hasKeys = Boolean(link?.hasKeys);
@@ -182,22 +181,19 @@ async function MarketingContent({
                   : copy.statusDisconnected
                 : copy.statusNotConfigured;
             return (
-              <Card
-                key={platform}
-                className={cn("flex h-full flex-col", index < 3 ? "xl:col-span-2" : "xl:col-span-3")}
-              >
-                <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <MarketingPlatformMark platform={platform} />
-                    <div className="min-w-0">
+              <Card key={platform} className="flex h-full flex-col">
+                <CardHeader className="gap-3 space-y-0">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <MarketingPlatformMark platform={platform} />
                       <CardTitle className="text-xl">{meta.name}</CardTitle>
-                      <p className="mt-1 text-sm text-muted-foreground">{meta.blurb}</p>
-                      {link?.accountLabel ? <p className="mt-1 text-sm">{link.accountLabel}</p> : null}
                     </div>
+                    <Badge className="shrink-0" tone={link?.connected ? "good" : hasKeys ? "neutral" : "warn"}>
+                      {statusLabel}
+                    </Badge>
                   </div>
-                  <Badge className="shrink-0" tone={link?.connected ? "good" : hasKeys ? "neutral" : "warn"}>
-                    {statusLabel}
-                  </Badge>
+                  <p className="text-sm text-muted-foreground">{meta.blurb}</p>
+                  {link?.accountLabel ? <p className="text-sm">{link.accountLabel}</p> : null}
                 </CardHeader>
                 <CardContent className="flex flex-1 flex-col space-y-4">
                   <MarketingPlatformKeys
@@ -228,7 +224,7 @@ async function MarketingContent({
           <h2 className="font-display text-2xl">{copy.brief.title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{copy.brief.subtitle}</p>
         </div>
-        <div className="rounded-lg border border-border bg-white p-5">
+        <div className="rounded-lg border border-border bg-card p-5">
           <MarketingBriefForm
             dict={copy.brief}
             initialPromote={brief?.promote ?? ""}
@@ -262,7 +258,7 @@ async function MarketingContent({
         <MarketingHistory items={historyItems} dict={copy.history} />
       </section>
 
-      <section className="max-w-3xl rounded-lg border border-border bg-[#fafafa] p-5">
+      <section className="max-w-3xl rounded-lg border border-border bg-card p-5">
         <h2 className="font-display text-2xl">{copy.whatTitle}</h2>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{copy.whatBody}</p>
       </section>

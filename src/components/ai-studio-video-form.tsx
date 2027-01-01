@@ -82,7 +82,7 @@ export function AiStudioVideoForm({
           <select
             id="ai-studio-aspect"
             name="aspectRatio"
-            className="flex h-10 w-full rounded-md border border-border bg-white px-3 text-sm"
+            className="flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
             disabled={disabled || pending || mode === "image_to_video"}
             defaultValue="16:9"
           >
@@ -101,7 +101,7 @@ export function AiStudioVideoForm({
           <select
             id="ai-studio-resolution"
             name="resolution"
-            className="flex h-10 w-full rounded-md border border-border bg-white px-3 text-sm"
+            className="flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
             disabled={disabled || pending}
             defaultValue="720p"
           >
@@ -117,7 +117,7 @@ export function AiStudioVideoForm({
           <select
             id="ai-studio-duration"
             name="durationSec"
-            className="flex h-10 w-full rounded-md border border-border bg-white px-3 text-sm"
+            className="flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
             disabled={disabled || pending}
             defaultValue="5"
           >

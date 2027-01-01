@@ -3,20 +3,41 @@ import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
 export const DAY_INDEX = [0, 1, 2, 3, 4, 5, 6] as const;
 
+export const MINUTES_PER_DAY = 24 * 60;
+
 export function minutesToTime(minutes: number) {
-  const safe = Math.max(0, Math.min(24 * 60, Math.floor(minutes)));
+  const safe = Math.max(0, Math.min(MINUTES_PER_DAY, Math.floor(minutes)));
   const hour = Math.floor(safe / 60);
   const minute = safe % 60;
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+/** `<input type="time">` cannot show 24:00, so end-of-day is edited as 23:59. */
+export function minutesToTimeInput(minutes: number) {
+  if (minutes >= MINUTES_PER_DAY) return "23:59";
+  return minutesToTime(minutes);
+}
+
 export function timeToMinutes(value: string) {
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
+  if (hour === 24) return minute === 0 ? MINUTES_PER_DAY : null;
   if (hour > 23 || minute > 59) return null;
   return hour * 60 + minute;
+}
+
+/**
+ * Closing time from the hours form.
+ * The time control stops at 23:59, and 24:00 is the same local midnight,
+ * so both are stored as the end of the day (1440). A 24-hour slot then fits.
+ */
+export function closingTimeToMinutes(value: string) {
+  const minutes = timeToMinutes(value);
+  if (minutes == null) return null;
+  if (minutes >= MINUTES_PER_DAY - 1) return MINUTES_PER_DAY;
+  return minutes;
 }
 
 export function zonedParts(date: Date, timeZone: string) {

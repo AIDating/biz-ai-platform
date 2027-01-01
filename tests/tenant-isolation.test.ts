@@ -51,6 +51,27 @@ describe("tenant isolation", () => {
     expect(seen[0]?.name).toBe("B");
   });
 
+  it("reads a business's own channel events and hides the other business", async () => {
+    const first = await createTenant("ChannelA");
+    const second = await createTenant("ChannelB");
+    await tenantDb(first.id).channelEvent.create({
+      data: {
+        channel: "whatsapp",
+        externalId: "evt-1",
+        kind: "message",
+        status: "received",
+        tenantId: first.id,
+      },
+    });
+    const seen = await tenantDb(first.id).channelEvent.findFirst({
+      where: { channel: "whatsapp" },
+      orderBy: { createdAt: "desc" },
+      select: { kind: true, status: true, externalId: true },
+    });
+    expect(seen).toEqual({ kind: "message", status: "received", externalId: "evt-1" });
+    expect(await tenantDb(second.id).channelEvent.findMany()).toEqual([]);
+  });
+
   it("isolates AI Studio video jobs between tenants", async () => {
     const first = await createTenant("AiStudioA");
     const second = await createTenant("AiStudioB");

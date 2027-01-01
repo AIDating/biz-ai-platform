@@ -56,7 +56,7 @@ export function OnboardingLogLive({ copy }: { copy: Dictionary["admin"]["logs"] 
         </label>
         <label className="grid gap-1 text-sm">
           {copy.step}
-          <select className="h-11 border border-input bg-white px-2" value={step} onChange={(event) => setStep(event.target.value)}>
+          <select className="h-11 rounded-md border border-input bg-[#05070d]/70 px-2 text-foreground" value={step} onChange={(event) => setStep(event.target.value)}>
             <option value="">{copy.all}</option>
             {ONBOARDING_STEP_IDS.map((id) => (
               <option key={id} value={id}>
@@ -68,7 +68,7 @@ export function OnboardingLogLive({ copy }: { copy: Dictionary["admin"]["logs"] 
         <label className="grid gap-1 text-sm">
           {copy.severity}
           <select
-            className="h-11 border border-input bg-white px-2"
+            className="h-11 rounded-md border border-input bg-[#05070d]/70 px-2 text-foreground"
             value={severity}
             onChange={(event) => setSeverity(event.target.value)}
           >
@@ -85,9 +85,9 @@ export function OnboardingLogLive({ copy }: { copy: Dictionary["admin"]["logs"] 
       </form>
       {payload.storage === "unavailable" ? <p className="text-sm text-muted-foreground">{copy.unavailable}</p> : null}
       {payload.events.length === 0 ? <p className="text-sm text-muted-foreground">{copy.empty}</p> : null}
-      <div className="overflow-x-auto border border-[#ececec]">
+      <div className="rl-glass overflow-x-auto rounded-xl">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-[#fafafa] text-xs uppercase">
+          <thead className="bg-white/[0.04] text-xs text-muted-foreground uppercase">
             <tr>
               <th className="px-3 py-2">{copy.when}</th>
               <th className="px-3 py-2">{copy.severity}</th>
@@ -99,7 +99,7 @@ export function OnboardingLogLive({ copy }: { copy: Dictionary["admin"]["logs"] 
           </thead>
           <tbody>
             {payload.events.map((event) => (
-              <tr key={event.id} className="border-t align-top">
+              <tr key={event.id} className="border-t border-white/10 align-top">
                 <td className="px-3 py-2 whitespace-nowrap">{event.createdAt.slice(11, 19)}</td>
                 <td className="px-3 py-2">
                   <Badge tone={event.severity === "error" ? "bad" : event.severity === "warn" ? "warn" : "neutral"}>
@@ -120,7 +120,7 @@ export function OnboardingLogLive({ copy }: { copy: Dictionary["admin"]["logs"] 
                   </button>
                   {event.componentPath ? <div className="text-xs text-muted-foreground">{event.componentPath}</div> : null}
                   {openId === event.id ? (
-                    <pre className="mt-2 max-w-xl overflow-x-auto bg-[#fafafa] p-2 text-xs">{event.detail}</pre>
+                    <pre className="mt-2 max-w-xl overflow-x-auto rounded-md bg-[#05070d]/80 p-2 text-xs text-[#f4f7fb]">{event.detail}</pre>
                   ) : null}
                 </td>
               </tr>

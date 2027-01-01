@@ -1,3 +1,5 @@
+import { formatDurationLabel } from "@/lib/stay";
+
 export const SERVICE_CURRENCIES = ["RON", "GBP"] as const;
 export type ServiceCurrency = (typeof SERVICE_CURRENCIES)[number];
 
@@ -100,7 +102,7 @@ export function serviceMoney(service: Pick<MoneyService, "price" | "currency">, 
 
 export function formatServiceLine(service: MoneyService, locale: "ro" | "en", ronPerGbp: number) {
   const parts: string[] = [];
-  if (service.durationMin != null) parts.push(`${service.durationMin} min`);
+  if (service.durationMin != null) parts.push(formatDurationLabel(service.durationMin, locale));
   if (service.price != null) {
     const money = serviceMoney(service, locale, ronPerGbp);
     if (money.converted) parts.push(`${money.label} (${formatMoney(service.price, service.currency, locale)})`);

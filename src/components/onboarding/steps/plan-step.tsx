@@ -24,8 +24,8 @@ export function PlanStep({ data, errors, copy, onPatch }: StepProps) {
               aria-pressed={selected}
               onClick={() => onPatch("plan", { planId: plan.id })}
               className={cn(
-                "border p-4 text-left",
-                selected ? "border-[#e10600] bg-[#fff8f7]" : "border-[#dedede] bg-white",
+                "rounded-xl border p-4 text-left text-white",
+                selected ? "border-[#e10600] bg-[rgba(225,6,0,0.14)]" : "border-white/12 bg-white/[0.04]",
               )}
             >
               <span className="block text-sm font-medium">{copy.plan[plan.nameKey]}</span>

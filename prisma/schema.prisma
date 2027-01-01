@@ -30,12 +30,17 @@ model Tenant {
   messages         Message[]
   leads            Lead[]
   appointments     Appointment[]
+  workers          Worker[]
+  workerHours      WorkerHours[]
   integrations     Integration[]
   proposals        ContentProposal[]
   payments         SubscriptionPayment[]
   aiVideoJobs      AiVideoJob[]
   onboardingDraft  OnboardingDraft?
   onboardingLogs   OnboardingLogEvent[]
+  channelEvents    ChannelEvent[]
+  clients          Client[]
+  notificationLogs NotificationLog[]
 
   /// Platform plan: business = RedLine Business Store (£99), premium = RedLine Premium Services (£199).
   /// Legacy "start" (£49) rows are treated as Business Store in code (see normalizePlan).
@@ -85,9 +90,11 @@ model AgentProfile {
   servicesJson       String   @default("[]")
   tone               String   @default("prietenos")
   customInstructions String   @default("")
-  enabled            Boolean  @default(true)
-  slotMinutes        Int      @default(30)
-  timezone           String   @default("Europe/Bucharest")
+  enabled              Boolean  @default(true)
+  slotMinutes          Int      @default(30)
+  /// Post-service buffer in minutes added after standard appointments (0 = disabled).
+  defaultBufferMinutes Int      @default(0)
+  timezone             String   @default("Europe/Bucharest")
   greeting           String   @default("")
   updatedAt          DateTime @updatedAt
   tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -185,17 +192,139 @@ model Appointment {
   clientPhone String   @default("")
   clientEmail String   @default("")
   service     String   @default("")
-  startsAt    DateTime
-  endsAt      DateTime
-  status      String   @default("booked")
-  notes       String   @default("")
+  startsAt      DateTime
+  endsAt        DateTime
+  /// Flexible workflow status (TEXT, no rigid enum): booked | confirmed | in_progress | completed | cancelled | no_show.
+  status        String    @default("booked")
+  /// Flexible payment state (TEXT, no rigid enum): unpaid | paid.
+  paymentStatus String    @default("unpaid")
+  /// Post-service cleanup/prep buffer in minutes applied to this booking.
+  bufferMinutes Int       @default(0)
+  /// End of the blocked window (endsAt + bufferMinutes). Null falls back to endsAt.
+  busyUntil     DateTime?
+  notes         String    @default("")
   source      String   @default("web_widget")
+  /// Set when the visitor booked a specific worker. Null keeps the business-wide slot.
+  workerId    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   visitor     Visitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  worker      Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  notificationLogs NotificationLog[]
 
   @@index([tenantId, startsAt])
+  @@index([tenantId, workerId, startsAt])
+  @@index([workerId])
+}
+
+/// Staff-saved CRM overlay for one grouped client. Rows are created only when
+/// reception saves notes, preferences, or a block — directory grouping of
+/// Appointment / Lead / Visitor happens at query time. Columns stay flexible
+/// TEXT/BOOLEAN so fields and rules can change without a migration.
+model Client {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// `'p:<digits>'` | `'e:<lowercase email>'` | `'v:<visitorId>'`
+  clientKey       String
+  name            String    @default("")
+  phone           String    @default("")
+  email           String    @default("")
+  preferencesJson String    @default("{}")
+  staffNotes      String    @default("")
+  isBlocked       Boolean   @default(false)
+  blockedReason   String    @default("")
+  blockedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, clientKey])
+  @@index([tenantId, isBlocked])
+}
+
+/// One outbound WhatsApp / SMS / email attempt for an appointment event.
+/// event, channel, and status stay flexible TEXT so new values need no migration.
+model NotificationLog {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  appointmentId      String?
+  clientKey          String    @default("")
+  /// created | confirmed | reminder_24h | reminder_2h | cancelled
+  event              String
+  /// whatsapp | sms | email | none
+  channel            String
+  recipient          String
+  /// pending | sent | failed | skipped | opted_out
+  status             String
+  dedupeKey          String
+  providerMessageId  String    @default("")
+  error              String    @default("")
+  scheduledFor       DateTime?
+  sentAt             DateTime?
+  createdAt          DateTime  @default(now())
+  tenant             Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointment        Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, dedupeKey])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, appointmentId])
+}
+
+/// Someone who takes appointments for one business: a doctor, barber, waiter, table, room, or a custom role.
+model Worker {
+  id         String   @id @default(cuid())
+  tenantId   String
+  /// Stable sequence for the localized default label (Worker 1 / Lucrător 1).
+  position   Int
+  /// Empty means the label follows the site language.
+  customName String   @default("")
+  /// Predefined key (doctor, barber, waiter, table, room, other) or a custom label, max 60 characters.
+  role       String   @default("other")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hours      WorkerHours[]
+  appointments Appointment[]
+
+  @@unique([tenantId, position])
+  @@index([tenantId])
+}
+
+/// Weekly hours for one worker. dayOfWeek follows JavaScript: 0 = Sunday … 6 = Saturday.
+model WorkerHours {
+  id        String  @id @default(cuid())
+  tenantId  String
+  workerId  String
+  dayOfWeek Int
+  startMin  Int
+  endMin    Int
+  enabled   Boolean @default(true)
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  worker    Worker  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, dayOfWeek])
+  @@index([tenantId])
+}
+
+/// One inbound event from a messaging or telephony provider.
+/// externalId is the provider id (a WhatsApp message id, a call turn) and keeps
+/// retries from creating the same booking twice.
+model ChannelEvent {
+  id         String   @id @default(cuid())
+  tenantId   String
+  channel    String
+  externalId String
+  /// message | call | status
+  kind       String   @default("message")
+  /// received | replied | ignored | failed
+  status     String   @default("received")
+  detail     String   @default("")
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, channel, externalId])
+  @@index([tenantId, createdAt])
 }
 
 /// Per-channel connection for a later phase. Rows are created disabled.

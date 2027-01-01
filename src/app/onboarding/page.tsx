@@ -2,9 +2,8 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { AuthShell } from "@/components/auth-shell";
 import { RedlineOnboarding } from "@/components/onboarding/redline-onboarding";
-import { LocaleSwitch } from "@/components/locale-switch";
-import { Logo } from "@/components/logo";
 import { getDictionary, getLocale } from "@/i18n";
 import { isPlatformAdmin } from "@/lib/admin-access";
 import { requireUser } from "@/lib/auth";
@@ -15,7 +14,7 @@ export const instant = false;
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#05070d]" />}>
       <OnboardingScreen />
     </Suspense>
   );
@@ -42,21 +41,17 @@ async function OnboardingScreen() {
   const snippet = `<script src="${proto}://${host}/widget.js" data-key="${user.publicKey}" async></script>`;
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-8">
-      <div className="mb-8 flex items-center justify-between gap-3">
-        <Logo href="/dashboard" />
-        <LocaleSwitch locale={locale} label={dict.localeLabel} />
-      </div>
+    <AuthShell locale={locale} localeLabel={dict.localeLabel} logoHref="/dashboard" wide>
       <div className="mb-6">
-        <h1 className="font-display text-4xl">{dict.onboarding.title}</h1>
+        <h1 className="font-display text-4xl text-white">{dict.onboarding.title}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{dict.onboarding.subtitle}</p>
         <p className="mt-3 text-sm">
-          <Link href="/dashboard" className="underline">
+          <Link href="/dashboard" className="text-[#c5cddd] underline">
             {dict.nav.dashboard}
           </Link>
         </p>
       </div>
       <RedlineOnboarding dict={dict} initial={initial} snippet={snippet} />
-    </div>
+    </AuthShell>
   );
 }

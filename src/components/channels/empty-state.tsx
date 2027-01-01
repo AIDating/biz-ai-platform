@@ -12,7 +12,7 @@ export function EmptyState({
   actions?: { href: string; label: string; variant?: "default" | "outline" | "brass" }[];
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-[#dedede] bg-[#fafafa] px-5 py-10 text-center">
+    <div className="rounded-lg border border-dashed border-border bg-card px-5 py-10 text-center">
       <h3 className="font-display text-2xl">{title}</h3>
       <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{body}</p>
       {actions.length > 0 ? (
