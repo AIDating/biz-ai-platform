@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+function read(rel: string) {
+  return readFileSync(path.join(process.cwd(), rel), "utf8");
+}
+
+describe("dashboard owner chat panel and logo colour", () => {
+  it("renders the owner chat as a right-side full-height panel with a compact launcher", () => {
+    const chat = read("src/components/dashboard-owner-chat.tsx");
+    const layout = read("src/app/dashboard/layout.tsx");
+    const topBar = read("src/components/dashboard/top-bar.tsx");
+    const css = read("src/app/globals.css");
+
+    expect(chat).toContain('id="owner-chat-panel"');
+    expect(chat).toContain("fixed top-0 right-0");
+    expect(chat).toContain("sm:w-[400px]");
+    expect(chat).toContain("redline.owner-chat.open");
+    expect(chat).toContain("rl-owner-chat-open");
+    expect(chat).not.toContain("inset-x-0 bottom-0");
+    expect(layout).not.toContain("pb-36");
+    expect(layout).not.toContain("pb-40");
+    expect(layout).not.toContain("100vh-15rem");
+    expect(topBar).not.toContain("pb-28");
+    expect(css).toContain("html.rl-owner-chat-open .dashboard-command-center");
+    expect(css).toContain("padding-right: 400px");
+  });
+
+  it("paints the shared RedLine logo with the homepage red", () => {
+    const logo = read("src/components/logo.tsx");
+    const css = read("src/app/globals.css");
+    const homepage = read("src/app/homepage.css");
+    const nav = read("src/components/homepage/homepage-nav.tsx");
+
+    expect(homepage).toContain(".rl-logo-red");
+    expect(homepage).toContain("color: #e10600");
+    expect(nav).toContain('className="rl-logo-red"');
+    expect(logo).toContain("rl-logo-red");
+    expect(logo).toContain('fill="#e10600"');
+    expect(css).toContain(".rl-logo-red");
+    expect(css).toContain("color: #e10600");
+    expect(css).toContain('.dashboard-command-center a[aria-label="RedLine"] .rl-logo-red');
+  });
+});

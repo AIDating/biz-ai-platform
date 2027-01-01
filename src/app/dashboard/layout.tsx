@@ -78,7 +78,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         adminHref={adminHref}
       />
       <div className="lg:grid lg:grid-cols-[19rem_1fr]">
-        <aside className="hidden border-r border-white/10 lg:sticky lg:top-16 lg:flex lg:h-[calc(100vh-15rem)] lg:flex-col lg:overflow-y-auto">
+        <aside className="hidden border-r border-white/10 lg:sticky lg:top-16 lg:flex lg:h-[calc(100vh-4rem)] lg:flex-col lg:overflow-y-auto">
           <div className="flex flex-col px-3 py-6">
             <DashboardNav
               items={items}
@@ -90,7 +90,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
         <div className="min-w-0">
-          <div className="px-4 py-8 pb-36 sm:px-8 sm:pb-40">
+          <div className="px-4 py-8 pb-20 sm:px-8 sm:pb-16">
             {mode.id === "mock" ? (
               <p className="mb-6 border-l-2 border-[#e10600] px-4 py-1 text-sm text-muted-foreground">{dict.dash.mockBanner}</p>
             ) : (

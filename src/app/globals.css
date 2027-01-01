@@ -612,6 +612,30 @@ html:has(.dashboard-command-center) [data-slot="dialog-content"] [class~="text-[
   color: #ff8a84 !important;
 }
 
+.rl-logo-red {
+  color: #e10600;
+}
+
+.rl-logo-line {
+  color: #ffffff;
+}
+
+.dashboard-command-center a[aria-label="RedLine"] .rl-logo-red,
+.rl-auth-shell a[aria-label="RedLine"] .rl-logo-red,
+.rl-admin-shell a[aria-label="RedLine"] .rl-logo-red {
+  color: #e10600;
+}
+
+.dashboard-command-center {
+  transition: padding-right 200ms ease;
+}
+
+@media (min-width: 1280px) {
+  html.rl-owner-chat-open .dashboard-command-center {
+    padding-right: 400px;
+  }
+}
+
 .dashboard-command-center input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
 .dashboard-command-center textarea,
 .dashboard-command-center select,
