@@ -54,6 +54,13 @@ describe("widget theme", () => {
     const page = readFileSync(path.join(process.cwd(), "src/app/preview/[publicKey]/page.tsx"), "utf8");
     expect(page).toContain("rl-preview");
     expect(page).toContain('theme="dark"');
+    expect(page).toContain("PreviewLocaleSwitch");
     expect(page).not.toContain("bg-white");
+  });
+
+  it("updates the preview lang query when the visitor switches language", () => {
+    const action = readFileSync(path.join(process.cwd(), "src/app/actions/locale.ts"), "utf8");
+    expect(action).toContain("setPreviewLocale");
+    expect(action).toContain("`/preview/${encodeURIComponent(publicKey)}?lang=${next}`");
   });
 });

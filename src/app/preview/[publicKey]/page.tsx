@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { LocaleSwitch } from "@/components/locale-switch";
+import { PreviewLocaleSwitch } from "@/components/preview-locale-switch";
 import { WidgetLoader } from "@/components/widget-loader";
 import { dictionaryFor, getLocale, type Locale } from "@/i18n";
 import { formatFxLine, formatServiceLine } from "@/lib/fx";
@@ -57,7 +57,7 @@ async function Preview({
             <p className="rl-preview-kicker">{dict.preview.kicker}</p>
             <h1>{agent?.businessName ?? tenant.name}</h1>
           </div>
-          <LocaleSwitch locale={locale} label={dict.localeLabel} prominent />
+          <PreviewLocaleSwitch publicKey={publicKey} locale={locale} label={dict.localeLabel} />
         </div>
       </header>
       <main className="rl-preview-main">
