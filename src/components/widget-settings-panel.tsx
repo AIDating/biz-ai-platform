@@ -66,7 +66,7 @@ export function WidgetSettingsPanel({
           src={previewSrc}
           data-theme={theme}
           className={cn(
-            "h-[640px] w-full max-w-sm rounded-[28px] border border-border",
+            "h-[min(560px,calc(100dvh-22rem))] w-full max-w-sm rounded-[28px] border border-border",
             dark ? "bg-[#05070d]" : "cc-keep-light bg-white",
           )}
         />

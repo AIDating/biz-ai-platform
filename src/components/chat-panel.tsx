@@ -274,7 +274,7 @@ export function ChatPanel({
               </select>
             ) : null}
             <p className="text-xs text-muted-foreground">{copy.contactHint}</p>
-            <Button type="submit" disabled={pending} className={cn("w-full", dark && "bg-[#E10600] text-white hover:bg-[#c10500]")}>
+            <Button type="submit" disabled={pending} className={cn("w-full", dark && "bg-[#E10600] text-white hover:bg-[#c10500] disabled:opacity-80")}>
               {copy.confirm}
             </Button>
           </form>
@@ -321,7 +321,7 @@ export function ChatPanel({
         <Button
           type="submit"
           disabled={pending || !text.trim()}
-          className={dark ? "bg-[#E10600] text-white hover:bg-[#c10500]" : undefined}
+          className={dark ? "bg-[#E10600] text-white hover:bg-[#c10500] disabled:opacity-80" : undefined}
         >
           {copy.send}
         </Button>
