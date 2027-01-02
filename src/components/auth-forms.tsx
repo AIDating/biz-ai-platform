@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { loginAction, signupAction, type AuthState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { legalUi } from "@/i18n/legal-copy";
+import type { Locale } from "@/i18n";
 import type { Dictionary } from "@/i18n/ro";
+import { LEGAL_PATHS } from "@/lib/legal";
 
 const empty: AuthState = { error: "" };
 
@@ -28,8 +32,9 @@ export function LoginForm({ dict }: { dict: Dictionary }) {
   );
 }
 
-export function SignupForm({ dict }: { dict: Dictionary }) {
+export function SignupForm({ dict, locale }: { dict: Dictionary; locale: Locale }) {
   const [state, action, pending] = useActionState(signupAction, empty);
+  const legal = legalUi(locale);
   return (
     <form action={action} className="space-y-4">
       <Field label={dict.auth.name}>
@@ -59,6 +64,20 @@ export function SignupForm({ dict }: { dict: Dictionary }) {
           />
         </div>
       </fieldset>
+      <label className="flex cursor-pointer items-start gap-2 text-sm text-[#c5cddd]">
+        <input type="checkbox" name="acceptLegal" value="on" required className="mt-1 accent-[#e10600]" />
+        <span>
+          {legal.signupAcceptBefore}{" "}
+          <Link href={LEGAL_PATHS.terms} className="text-white underline">
+            {legal.terms}
+          </Link>{" "}
+          {legal.signupAcceptAnd}{" "}
+          <Link href={LEGAL_PATHS.privacy} className="text-white underline">
+            {legal.privacy}
+          </Link>
+          {legal.signupAcceptAfter}
+        </span>
+      </label>
       {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
       <Button type="submit" variant="brass" className="w-full" disabled={pending}>
         {pending ? dict.auth.working : dict.auth.submitSignup}

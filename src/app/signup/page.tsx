@@ -22,7 +22,7 @@ async function Signup() {
         <h1 className="text-4xl text-white">{dict.auth.signupTitle}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{dict.auth.signupSubtitle}</p>
         <div className="mt-6">
-          <SignupForm dict={dict} />
+          <SignupForm dict={dict} locale={locale} />
         </div>
         <p className="mt-4 text-sm text-[#c5cddd]">
           {dict.auth.hasAccount}{" "}

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
+import { Suspense } from "react";
+import { CookieBanner } from "@/components/legal/cookie-banner";
 import { getDictionary, getLocale } from "@/i18n";
 import "./globals.css";
 
@@ -25,7 +27,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await getLocale();
   return (
     <html lang={locale} className={`${outfit.variable} h-full`}>
-      <body className="min-h-full bg-white antialiased">{children}</body>
+      <body className="min-h-full bg-white antialiased">
+        {children}
+        <Suspense fallback={null}>
+          <CookieBanner locale={locale} />
+        </Suspense>
+      </body>
     </html>
   );
 }

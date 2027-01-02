@@ -64,6 +64,10 @@ model User {
   /// `owner` (default) is a business account. `admin` is RedLine platform staff.
   role         String    @default("owner")
   createdAt    DateTime  @default(now())
+  /// Set at signup when the owner accepts the Terms of Service. Null for accounts created before this field.
+  termsAcceptedAt   DateTime?
+  /// Set at signup when the owner accepts the Privacy Policy. Null for accounts created before this field.
+  privacyAcceptedAt DateTime?
   tenant       Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions     Session[]
 

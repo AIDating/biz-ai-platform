@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LegalFooter } from "@/components/legal/legal-footer";
 import { PreviewLocaleSwitch } from "@/components/preview-locale-switch";
 import { WidgetLoader } from "@/components/widget-loader";
 import { dictionaryFor, getLocale, type Locale } from "@/i18n";
@@ -85,6 +86,9 @@ async function Preview({
           <pre>{formatOpenings(openings, locale)}</pre>
         </aside>
       </main>
+      <footer className="rl-preview-legal">
+        <LegalFooter locale={locale} compact />
+      </footer>
       <WidgetLoader publicKey={publicKey} locale={locale} theme="dark" />
     </div>
   );

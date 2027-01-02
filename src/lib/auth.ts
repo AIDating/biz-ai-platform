@@ -111,12 +111,14 @@ export async function registerBusiness(input: {
   businessName: string;
   greeting: string;
   businessType: BusinessType;
+  acceptedAt?: Date;
 }) {
   const plan = planForBusinessType(input.businessType);
   const email = input.email.trim().toLowerCase();
   const existing = await basePrisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) return { ok: false as const, error: "email_taken" as const };
   const passwordHash = await hashPassword(input.password);
+  const acceptedAt = input.acceptedAt ?? new Date();
   const slug = await uniqueSlug(input.businessName);
   const publicKey = `pk_${randomBytes(18).toString("base64url")}`;
   const user = await basePrisma.$transaction(async (tx) => {
@@ -138,6 +140,8 @@ export async function registerBusiness(input: {
         name: input.name.trim(),
         passwordHash,
         role: "owner",
+        termsAcceptedAt: acceptedAt,
+        privacyAcceptedAt: acceptedAt,
       },
     });
     await tx.agentProfile.create({

@@ -1,3 +1,4 @@
+import { LegalFooter } from "@/components/legal/legal-footer";
 import { LocaleSwitch } from "@/components/locale-switch";
 import { RedLineSwooshLogo } from "@/components/logo";
 import type { Locale } from "@/i18n";
@@ -26,6 +27,9 @@ export function AuthShell({
         </div>
       </header>
       <div className={`mx-auto flex w-full flex-col px-4 py-8 ${wide ? "max-w-5xl" : "max-w-md"}`}>{children}</div>
+      <div className={`mx-auto w-full px-4 pb-10 ${wide ? "max-w-5xl" : "max-w-md"}`}>
+        <LegalFooter locale={locale} compact />
+      </div>
     </div>
   );
 }

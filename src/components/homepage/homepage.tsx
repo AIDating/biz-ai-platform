@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Locale } from "@/i18n";
 import type { ro } from "@/i18n/ro";
 import type { HomepagePrice } from "@/lib/bnr";
+import { LegalFooter } from "@/components/legal/legal-footer";
 import { EarthGlobe } from "./earth-globe";
 import { HomepageNav } from "./homepage-nav";
 
@@ -195,6 +196,7 @@ export function Homepage({
           <a href="#features">{t.menuFeatures}</a>
           {loggedIn ? <Link href="/dashboard">{t.dashboard}</Link> : <Link href="/login">{t.login}</Link>}
         </nav>
+        <LegalFooter locale={locale} />
         <p>{t.copyright}</p>
       </footer>
     </div>
