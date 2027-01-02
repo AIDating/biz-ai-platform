@@ -232,11 +232,11 @@ export async function handlePhoneWebhook(input: {
       }),
     );
   } catch (error) {
-    await captureException(error, { area: "phone-webhook" });
     await basePrisma.channelEvent.updateMany({
       where: { tenantId: tenant.id, channel: "phone", externalId },
       data: { status: "failed" },
     });
+    await captureException(error, { area: "phone-webhook" });
     return twiml(200, twimlReply("Îmi pare rău, am o problemă tehnică. Vă rog sunați din nou."));
   }
 }

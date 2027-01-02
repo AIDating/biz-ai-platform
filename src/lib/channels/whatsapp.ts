@@ -235,11 +235,11 @@ export async function handleWhatsAppWebhook(input: {
       if (sent.ok) replied += 1;
       else failed += 1;
     } catch (error) {
-      await captureException(error, { area: "whatsapp-webhook" });
       await basePrisma.channelEvent.updateMany({
         where: { tenantId: tenant.id, channel: "whatsapp", externalId: message.id },
         data: { status: "failed" },
       });
+      await captureException(error, { area: "whatsapp-webhook" });
       failed += 1;
     }
   }
