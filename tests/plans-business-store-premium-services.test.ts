@@ -100,9 +100,10 @@ describe("signup business type → plan", () => {
       businessName: "Salon Ana",
     };
     expect(signupSchema.safeParse(base).success).toBe(false);
-    expect(signupSchema.safeParse({ ...base, businessType: "products" }).success).toBe(true);
-    expect(signupSchema.safeParse({ ...base, businessType: "services" }).success).toBe(true);
-    expect(signupSchema.safeParse({ ...base, businessType: "other" }).success).toBe(false);
+    expect(signupSchema.safeParse({ ...base, businessType: "products" }).success).toBe(false);
+    expect(signupSchema.safeParse({ ...base, businessType: "products", acceptLegal: true }).success).toBe(true);
+    expect(signupSchema.safeParse({ ...base, businessType: "services", acceptLegal: true }).success).toBe(true);
+    expect(signupSchema.safeParse({ ...base, businessType: "other", acceptLegal: true }).success).toBe(false);
   });
 });
 

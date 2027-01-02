@@ -184,6 +184,7 @@ export const en: Dictionary = {
     accountDeletedTitle: "Account deleted",
     accountDeletedBody:
       "Your account was deleted and the subscription was cancelled. No future charges will occur.",
+    legalRequired: "Accept the Terms of Service and Privacy Policy to create an account.",
   },
   dash: {
     hello: "Hello, {name}",

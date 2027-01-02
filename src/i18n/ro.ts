@@ -183,6 +183,7 @@ export const ro = {
     accountDeletedTitle: "Cont șters",
     accountDeletedBody:
       "Contul a fost șters și abonamentul a fost anulat. Nu vor mai exista taxe viitoare.",
+    legalRequired: "Acceptați Termenii și Politica de confidențialitate ca să creați un cont.",
   },
   dash: {
     hello: "Bună, {name}",

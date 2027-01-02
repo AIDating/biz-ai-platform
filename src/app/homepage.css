@@ -686,11 +686,16 @@ html:has(.rl-home) body {
 
 .rl-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
   padding: 8px 0 28px;
   color: #9aa6bb;
   font-size: 0.9rem;
+}
+
+.rl-footer .rl-legal-footer {
+  width: 100%;
 }
 
 .rl-footer nav {

@@ -31,6 +31,7 @@ export const signupSchema = z.object({
   businessName: z.string().trim().min(2).max(80),
   /// products → RedLine Business Store, services → RedLine Premium Services.
   businessType: z.enum(BUSINESS_TYPES),
+  acceptLegal: z.literal(true),
 });
 
 export const adminSubscriptionSchema = z.object({

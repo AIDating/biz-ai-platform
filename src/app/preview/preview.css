@@ -219,3 +219,8 @@ html:has(.rl-preview) body {
   text-align: center;
   color: #f7f8fb;
 }
+
+.rl-preview-legal {
+  width: min(1180px, calc(100% - 28px));
+  margin: 0 auto 32px;
+}
