@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { loadOwnerChat, sendOwnerChatMessage } from "@/lib/owner-chat";
+import { captureException } from "@/lib/monitoring/capture";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
@@ -11,7 +12,8 @@ export async function GET(request: Request) {
   try {
     const data = await loadOwnerChat(user.tenantId, user.id);
     return NextResponse.json(data);
-  } catch {
+  } catch (error) {
+    await captureException(error, { area: "owner-chat" });
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
 }
@@ -53,7 +55,8 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(result);
-  } catch {
+  } catch (error) {
+    await captureException(error, { area: "owner-chat" });
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
 }

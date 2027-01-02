@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+// Next.js 16 proxy runs in its own Node isolate; init Sentry here when a DSN is set.
+import "./sentry.server.config";
 
 export function proxy(request: NextRequest) {
   const response = NextResponse.next();

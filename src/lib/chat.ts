@@ -264,6 +264,15 @@ export async function handleInbound(input: HandleInboundInput) {
         workerId: input.workerId || undefined,
       });
       const slots = alternatives.map((slot) => describeSlot(slot, agent.timezone, locale));
+      const expected =
+        error instanceof ClientBlockedError ||
+        isClientBlockedError(error) ||
+        error instanceof BookingConflictError ||
+        error instanceof SlotUnavailableError;
+      if (!expected) {
+        const { captureException } = await import("@/lib/monitoring/capture");
+        await captureException(error, { area: "booking" });
+      }
       const reply =
         error instanceof ClientBlockedError || isClientBlockedError(error)
           ? dict.chat.clientBlocked

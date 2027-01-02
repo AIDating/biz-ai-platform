@@ -1036,6 +1036,8 @@ async function runOwnerTool(
     }
   } catch (error) {
     console.error("owner tool failed", call.name, error);
+    const { captureException } = await import("@/lib/monitoring/capture");
+    await captureException(error, { area: "owner-tool" });
     return {
       ok: false,
       summary: t(locale, "Acțiunea a eșuat. Încercați din nou.", "The action failed. Try again."),

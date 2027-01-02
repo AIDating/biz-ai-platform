@@ -8,6 +8,7 @@ import type { HttpFetcher } from "@/lib/channels/fetch-bounded";
 import { readChannelSecrets } from "@/lib/channels/store";
 import { storeTtsClip } from "@/lib/channels/tts-audio";
 import { ttsPlaybackUrl } from "@/lib/channels/tts-sign";
+import { captureException } from "@/lib/monitoring/capture";
 import { findTenantByPublicKey } from "@/lib/tenants";
 import { publicSiteOrigin } from "@/lib/site-origin";
 
@@ -230,11 +231,12 @@ export async function handlePhoneWebhook(input: {
         fetcher: input.fetcher,
       }),
     );
-  } catch {
+  } catch (error) {
     await basePrisma.channelEvent.updateMany({
       where: { tenantId: tenant.id, channel: "phone", externalId },
       data: { status: "failed" },
     });
+    await captureException(error, { area: "phone-webhook" });
     return twiml(200, twimlReply("Îmi pare rău, am o problemă tehnică. Vă rog sunați din nou."));
   }
 }

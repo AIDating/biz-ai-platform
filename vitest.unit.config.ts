@@ -40,6 +40,8 @@ export default defineConfig({
       "tests/owner-chat.test.ts",
       "tests/widget-theme.test.ts",
       "tests/dashboard-owner-chat-ui.test.ts",
+      "tests/monitoring-scrub.test.ts",
+      "tests/health-route.test.ts",
     ],
   },
   resolve: {
