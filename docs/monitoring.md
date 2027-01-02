@@ -65,6 +65,8 @@ Successful response:
 
 If the database is unreachable the route returns HTTP 503 and `{ "status": "error", "db": "unavailable" }`. The body never includes connection strings, hostnames, or error text.
 
+`DATABASE_URL` is currently set on Vercel **Production** only. A Preview deployment without that variable correctly returns 503 from `/api/health`. Point the uptime monitor at the production URL.
+
 ## Free uptime monitoring
 
 Point a free uptime checker at the production health URL, for example `https://<your-production-host>/api/health`.

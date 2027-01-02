@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const data = await loadOwnerChat(user.tenantId, user.id);
     return NextResponse.json(data);
   } catch (error) {
-    captureException(error, { area: "owner-chat" });
+    await captureException(error, { area: "owner-chat" });
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
 }
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error) {
-    captureException(error, { area: "owner-chat" });
+    await captureException(error, { area: "owner-chat" });
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
 }

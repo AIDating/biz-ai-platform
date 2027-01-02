@@ -271,7 +271,7 @@ export async function handleInbound(input: HandleInboundInput) {
         error instanceof SlotUnavailableError;
       if (!expected) {
         const { captureException } = await import("@/lib/monitoring/capture");
-        captureException(error, { area: "booking" });
+        await captureException(error, { area: "booking" });
       }
       const reply =
         error instanceof ClientBlockedError || isClientBlockedError(error)

@@ -15,7 +15,7 @@ export async function register() {
     console.error("Database constraints were not applied yet.", error);
     if (isSentryServerEnabled()) {
       const { captureException } = await import("./lib/monitoring/capture");
-      captureException(error, { area: "db-constraints" });
+      await captureException(error, { area: "db-constraints" });
     }
   }
 }

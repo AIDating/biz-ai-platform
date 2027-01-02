@@ -23,7 +23,7 @@ async function run(request: Request) {
     const summary = await scanAndDispatchReminders();
     return NextResponse.json(summary);
   } catch (error) {
-    captureException(error, { area: "cron-reminders" });
+    await captureException(error, { area: "cron-reminders" });
     return NextResponse.json({ error: "failed" }, { status: 500 });
   }
 }

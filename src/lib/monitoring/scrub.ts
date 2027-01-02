@@ -43,8 +43,19 @@ export type ScrubbableEvent = {
   }>;
 };
 
+function stripQuery(url: string): string {
+  const q = url.indexOf("?");
+  const hash = url.indexOf("#");
+  const cut = [q, hash].filter((index) => index >= 0).sort((a, b) => a - b)[0];
+  return cut === undefined ? url : url.slice(0, cut);
+}
+
+function stripUrlQueries(value: string): string {
+  return value.replace(/https?:\/\/[^\s"'<>]+/gi, (url) => stripQuery(url));
+}
+
 function redactString(value: string): string {
-  return value
+  return stripUrlQueries(value)
     .replace(EMAIL_RE, "[redacted-email]")
     .replace(BEARER_RE, "Bearer [redacted]")
     .replace(JWT_RE, "[redacted-token]")
@@ -57,7 +68,10 @@ function isSensitiveKey(key: string): boolean {
 
 export function scrubValue(value: unknown, key?: string): unknown {
   if (key && isSensitiveKey(key)) return FILTERED;
-  if (typeof value === "string") return redactString(value);
+  if (typeof value === "string") {
+    const cleaned = key && /^(url|from|to|href)$/i.test(key) ? stripQuery(value) : value;
+    return redactString(cleaned);
+  }
   if (Array.isArray(value)) return value.map((item) => scrubValue(item));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
@@ -67,13 +81,6 @@ export function scrubValue(value: unknown, key?: string): unknown {
     return out;
   }
   return value;
-}
-
-function stripQuery(url: string): string {
-  const q = url.indexOf("?");
-  const hash = url.indexOf("#");
-  const cut = [q, hash].filter((index) => index >= 0).sort((a, b) => a - b)[0];
-  return cut === undefined ? url : url.slice(0, cut);
 }
 
 function scrubHeaders(headers: Record<string, string> | undefined): Record<string, string> | undefined {

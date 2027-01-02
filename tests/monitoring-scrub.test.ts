@@ -89,4 +89,30 @@ describe("scrubSentryEvent", () => {
     });
     expect(crumb.message).toBe("cron Authorization Bearer [redacted]");
   });
+
+  it("strips query secrets from breadcrumb URLs", () => {
+    const event = scrubSentryEvent({
+      breadcrumbs: [
+        {
+          category: "fetch",
+          message: "GET https://redline.example/api/widget/pk_demo?token=super-secret-token",
+          data: {
+            url: "https://redline.example/login?session=abc123",
+            from: "/dashboard?phone=0722123456",
+            to: "https://redline.example/api/channels/whatsapp/pk_demo?hub.verify_token=verify-me",
+          },
+        },
+      ],
+    });
+
+    expect(event.breadcrumbs?.[0]?.message).toBe("GET https://redline.example/api/widget/pk_demo");
+    expect(event.breadcrumbs?.[0]?.data?.url).toBe("https://redline.example/login");
+    expect(event.breadcrumbs?.[0]?.data?.from).toBe("/dashboard");
+    expect(event.breadcrumbs?.[0]?.data?.to).toBe(
+      "https://redline.example/api/channels/whatsapp/pk_demo",
+    );
+    expect(JSON.stringify(event)).not.toContain("super-secret-token");
+    expect(JSON.stringify(event)).not.toContain("verify-me");
+    expect(JSON.stringify(event)).not.toContain("0722123456");
+  });
 });

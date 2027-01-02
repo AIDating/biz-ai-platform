@@ -232,7 +232,7 @@ export async function handlePhoneWebhook(input: {
       }),
     );
   } catch (error) {
-    captureException(error, { area: "phone-webhook" });
+    await captureException(error, { area: "phone-webhook" });
     await basePrisma.channelEvent.updateMany({
       where: { tenantId: tenant.id, channel: "phone", externalId },
       data: { status: "failed" },
