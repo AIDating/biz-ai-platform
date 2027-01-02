@@ -98,14 +98,20 @@ export async function purgeExpiredAppointments(options: {
     batches += 1;
     deleted += count;
     if (count === 0) {
-      const stalled: AppointmentRetentionResult = {
-        deleted,
-        batches,
-        cutoff,
-        truncated: true,
-      };
-      log(stalled);
-      throw new Error("Appointment retention stopped: a batch matched rows but deleted none.");
+      // A concurrent run may have deleted this batch already. That is success.
+      // If the same ids are still expired, the delete is stuck and must stop.
+      const stillExpired = new Set(await options.store.findExpiredIds(cutoff, batchSize));
+      if (ids.some((id) => stillExpired.has(id))) {
+        const stalled: AppointmentRetentionResult = {
+          deleted,
+          batches,
+          cutoff,
+          truncated: true,
+        };
+        log(stalled);
+        throw new Error("Appointment retention stopped: a batch matched rows but deleted none.");
+      }
+      continue;
     }
     if (ids.length < batchSize) break;
   }

@@ -165,6 +165,31 @@ describe("purgeExpiredAppointments", () => {
     expect(store.ids()).toEqual([]);
   });
 
+  it("continues when another run already deleted the matched batch", async () => {
+    const rows = [{ id: "expired", endsAt: new Date("2026-01-01T00:00:00.000Z") }];
+    const store: AppointmentRetentionStore = {
+      async findExpiredIds(cutoff) {
+        return rows
+          .filter((row) => row.endsAt.getTime() < cutoff.getTime())
+          .map((row) => row.id);
+      },
+      async deleteByIds() {
+        rows.length = 0;
+        return 0;
+      },
+    };
+
+    const result = await purgeExpiredAppointments({
+      store,
+      cutoff: new Date("2026-09-10T00:00:00.000Z"),
+      log: () => {},
+    });
+
+    expect(result.deleted).toBe(0);
+    expect(result.truncated).toBe(false);
+    expect(rows).toEqual([]);
+  });
+
   it("stops when a matched batch deletes nothing", async () => {
     const store: AppointmentRetentionStore = {
       async findExpiredIds() {
