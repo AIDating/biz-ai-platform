@@ -6,6 +6,7 @@ import { basePrisma } from "@/lib/db";
 import { readChannelSecrets } from "@/lib/channels/store";
 import { getTenantPlan } from "@/lib/plan-access";
 import { handleWhatsAppOptOutKeyword } from "@/lib/notifications/opt-out";
+import { captureException } from "@/lib/monitoring/capture";
 import { findTenantByPublicKey } from "@/lib/tenants";
 
 /**
@@ -233,7 +234,8 @@ export async function handleWhatsAppWebhook(input: {
       });
       if (sent.ok) replied += 1;
       else failed += 1;
-    } catch {
+    } catch (error) {
+      captureException(error, { area: "whatsapp-webhook" });
       await basePrisma.channelEvent.updateMany({
         where: { tenantId: tenant.id, channel: "whatsapp", externalId: message.id },
         data: { status: "failed" },

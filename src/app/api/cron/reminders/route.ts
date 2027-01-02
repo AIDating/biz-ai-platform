@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { captureException } from "@/lib/monitoring/capture";
 import { scanAndDispatchReminders } from "@/lib/notifications/reminders";
 
 function cronSecret(): string {
@@ -18,8 +19,13 @@ async function run(request: Request) {
   if (!authorized(request, secret)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const summary = await scanAndDispatchReminders();
-  return NextResponse.json(summary);
+  try {
+    const summary = await scanAndDispatchReminders();
+    return NextResponse.json(summary);
+  } catch (error) {
+    captureException(error, { area: "cron-reminders" });
+    return NextResponse.json({ error: "failed" }, { status: 500 });
+  }
 }
 
 export async function GET(request: Request) {
