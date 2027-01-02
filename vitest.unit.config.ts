@@ -23,6 +23,7 @@ export default defineConfig({
       "tests/reception-pr2a.test.ts",
       "tests/clients-crm.test.ts",
       "tests/notifications.test.ts",
+      "tests/notifications-email.test.ts",
       "tests/inbox-unit.test.ts",
       "tests/service-duration.test.ts",
       "tests/stay-duration.test.ts",

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { scanAndDispatchReminders } from "@/lib/notifications/reminders";
+import { scanAndDispatchTrialEmails } from "@/lib/notifications/trial-emails";
 
 function cronSecret(): string {
   return process.env.CRON_SECRET ?? "";
@@ -19,7 +20,8 @@ async function run(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const summary = await scanAndDispatchReminders();
-  return NextResponse.json(summary);
+  const trials = await scanAndDispatchTrialEmails();
+  return NextResponse.json({ ...summary, trials });
 }
 
 export async function GET(request: Request) {

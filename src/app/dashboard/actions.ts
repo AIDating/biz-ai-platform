@@ -198,6 +198,7 @@ export async function saveNotificationSettingsAction(_prev: ActionState, formDat
       smsSender: String(formData.get("smsSender") ?? ""),
       smsMessagingServiceSid: String(formData.get("smsMessagingServiceSid") ?? ""),
       skipRemindersForBlocked: formData.get("skipRemindersForBlocked") === "1",
+      emailEnabled: formData.get("emailEnabled") === "1",
     }),
   );
   revalidatePath("/dashboard/notificari");

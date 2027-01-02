@@ -1,4 +1,5 @@
 import { readChannelSecrets } from "@/lib/channels/store";
+import { emailNotificationsConfigured } from "@/lib/notifications/providers/email";
 import { loadSmsSendConfig } from "@/lib/notifications/providers/sms";
 
 export async function loadNotificationChannelStatus(tenantId: string) {
@@ -9,5 +10,6 @@ export async function loadNotificationChannelStatus(tenantId: string) {
   return {
     whatsappConnected: Boolean(whatsapp.enabled && whatsapp.fields.phoneNumberId && whatsapp.secrets.accessToken),
     smsConnected: sms.ready,
+    emailConfigured: emailNotificationsConfigured(),
   };
 }

@@ -35,10 +35,24 @@ export function NotificationsSettingsForm({
   const preset = channelOrderPreset(settings.channelOrder);
 
   return (
-    <form action={action} className="cc-glass space-y-5 rounded-2xl p-5">
+    <form action={action} className="cc-glass min-w-0 space-y-5 rounded-2xl p-5">
       <label className="flex items-center gap-3 text-sm">
         <input type="checkbox" name="enabled" value="1" defaultChecked={settings.enabled} className="h-4 w-4" />
         {copy.master}
+      </label>
+
+      <label className="flex items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          name="emailEnabled"
+          value="1"
+          defaultChecked={settings.emailEnabled}
+          className="mt-0.5 h-4 w-4 shrink-0"
+        />
+        <span>
+          {copy.emailEnabled}
+          <span className="mt-1 block break-words text-muted-foreground">{copy.emailEnabledHint}</span>
+        </span>
       </label>
 
       <fieldset className="space-y-2">
@@ -62,7 +76,7 @@ export function NotificationsSettingsForm({
           <select
             name="channelOrder"
             defaultValue={preset}
-            className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm"
+            className="h-11 w-full min-w-0 rounded-md border border-border bg-card px-3 text-sm"
           >
             {Object.keys(CHANNEL_ORDER_PRESETS).map((key) => (
               <option key={key} value={key}>
@@ -75,7 +89,7 @@ export function NotificationsSettingsForm({
           <select
             name="language"
             defaultValue={settings.language}
-            className="h-11 w-full rounded-md border border-border bg-card px-3 text-sm"
+            className="h-11 w-full min-w-0 rounded-md border border-border bg-card px-3 text-sm"
           >
             <option value="ro">{copy.languageRo}</option>
             <option value="en">{copy.languageEn}</option>

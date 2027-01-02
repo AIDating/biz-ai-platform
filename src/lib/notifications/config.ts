@@ -54,6 +54,7 @@ export const DEFAULT_REMINDER_CATCHUP_MINUTES = 12 * 60;
 export const MIN_REMINDER_2H_CATCHUP_REMAINING_MINUTES = 45;
 
 export const NOTIFICATION_CLAIM_CHANNEL = "claim";
+export const NOTIFICATION_EMAIL_CLAIM_CHANNEL = "email-claim";
 export const NOTIFICATION_CLAIM_STALE_MS = 2 * 60_000;
 
 export const DEFAULT_QUIET_HOURS = {
@@ -90,6 +91,8 @@ export type TenantNotificationSettings = {
   smsSender: string;
   smsMessagingServiceSid: string;
   skipRemindersForBlocked: boolean;
+  /** When true, appointment emails go to the client in addition to WhatsApp/SMS. */
+  emailEnabled: boolean;
   reminderOffsetsMinutes: {
     reminder_24h: number;
     reminder_2h: number;
@@ -112,6 +115,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: TenantNotificationSettings = {
   smsSender: "",
   smsMessagingServiceSid: "",
   skipRemindersForBlocked: true,
+  emailEnabled: true,
   reminderOffsetsMinutes: { ...DEFAULT_REMINDER_OFFSETS_MINUTES },
 };
 
@@ -201,6 +205,7 @@ export function parseNotificationSettings(raw: unknown): TenantNotificationSetti
     smsSender: clip(source.smsSender, 32),
     smsMessagingServiceSid: clip(source.smsMessagingServiceSid, 40),
     skipRemindersForBlocked: source.skipRemindersForBlocked !== false,
+    emailEnabled: source.emailEnabled !== false,
     reminderOffsetsMinutes: {
       reminder_24h: parseOffset(offsetsRaw.reminder_24h, DEFAULT_REMINDER_OFFSETS_MINUTES.reminder_24h),
       reminder_2h: parseOffset(offsetsRaw.reminder_2h, DEFAULT_REMINDER_OFFSETS_MINUTES.reminder_2h),
