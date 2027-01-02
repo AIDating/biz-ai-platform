@@ -92,6 +92,8 @@ describe("GDPR legal pages and consent", () => {
     expect(read("src/components/auth-shell.tsx")).toContain("LegalFooter");
     expect(read("src/app/preview/[publicKey]/page.tsx")).toContain("LegalFooter");
     expect(read("src/app/not-found.tsx")).toContain("LegalFooter");
+    expect(read("src/app/not-found.tsx")).toContain("rl-not-found");
+    expect(read("src/app/globals.css")).toContain("z-index: 2147483001");
     expect(read("src/app/layout.tsx")).toContain("CookieBanner");
     expect(read("src/components/legal/cookie-banner.tsx")).toContain("allowsNonEssentialCookies");
     expect(read("src/components/legal/cookie-banner.tsx")).toContain("essential");

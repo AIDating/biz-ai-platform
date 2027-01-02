@@ -823,12 +823,19 @@ html:has(.dashboard-command-center) [role="dialog"] {
   font-weight: 600;
 }
 
+html:has(.rl-not-found),
+html:has(.rl-not-found) body {
+  background: #05070d;
+  color: #f4f7fb;
+}
+
 .rl-cookie-banner {
   position: fixed;
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 90;
+  /* Above the chat launcher/iframe (2147483000) so consent stays clickable on preview. */
+  z-index: 2147483001;
   padding: 12px;
   pointer-events: none;
 }
