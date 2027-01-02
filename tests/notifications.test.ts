@@ -83,6 +83,7 @@ function memoryDeps(overrides: Partial<DispatchDeps> = {}): { deps: DispatchDeps
     insideWhatsAppWindow: async () => true,
     sendWhatsApp: async () => ({ ok: false, skipped: true, providerMessageId: "", error: "whatsapp_not_configured" }),
     sendSms: async () => ({ ok: false, skipped: true, providerMessageId: "", error: "sms_not_configured" }),
+    sendEmail: async () => ({ ok: false, skipped: true, providerMessageId: "", error: "email_not_configured" }),
     ...overrides,
   };
   return { deps, logs };

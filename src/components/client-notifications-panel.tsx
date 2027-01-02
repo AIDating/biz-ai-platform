@@ -89,6 +89,8 @@ function eventLabel(event: string, copy: Dictionary["notifications"]) {
   if (event === "reminder_24h") return copy.eventReminder24h;
   if (event === "reminder_2h") return copy.eventReminder2h;
   if (event === "cancelled") return copy.eventCancelled;
+  if (event === "trial_ending") return copy.eventTrialEnding;
+  if (event === "trial_ended") return copy.eventTrialEnded;
   return event;
 }
 

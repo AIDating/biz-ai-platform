@@ -1,6 +1,34 @@
-# WhatsApp and SMS notifications
+# WhatsApp, SMS, and email notifications
 
-Appointment notifications (created, confirmed, 24h/2h reminders, cancelled) are sent by the app after booking changes and by the reminder scanner at `/api/cron/reminders`.
+Appointment notifications (created, confirmed, 24h/2h reminders, cancelled) are sent by the app after booking changes and by the reminder scanner at `/api/cron/reminders`. WhatsApp and SMS stay on the existing fallback order. Email is a separate channel: it is sent in addition to WhatsApp/SMS when the tenant toggle is on and the client has an email address.
+
+The same cron also sends owner emails for trial ending soon (2 days before the 7-day trial ends) and trial ended. Those messages link to `/dashboard/billing`.
+
+## What is sent when
+
+| Event | Who | When |
+| --- | --- | --- |
+| `created` | Client | After a booking is saved, if the client has an email and email notifications are on |
+| `confirmed` | Client | When the appointment status becomes confirmed |
+| `reminder_24h` / `reminder_2h` | Client | Reminder cron, using the same windows, quiet hours, and `NotificationLog` dedupe as WhatsApp/SMS |
+| `cancelled` | Client | When the appointment status becomes cancelled |
+| `trial_ending` | Business owner | Cron, from 2 days before `Tenant.createdAt + 7 days`, while status is still `trial` |
+| `trial_ended` | Business owner | Cron, once `Tenant.createdAt + 7 days` has passed and status is still `trial` |
+
+Client emails use the tenant notification language (RO/EN) and the business name. A reschedule changes `startsAt`, so reminder dedupe keys can send again. Confirmed/cancelled cycles follow the existing WhatsApp/SMS rules.
+
+## Email provider
+
+Sends go through a small provider interface in `src/lib/notifications/providers/email.ts`. The default adapter is Resend (`POST https://api.resend.com/emails`). Both of these environment variables must be set or every email is skipped:
+
+- `RESEND_API_KEY`
+- `EMAIL_FROM`
+
+If either value is missing, the send is skipped, `NotificationLog` records `skipped` with `email_not_configured`, and the Notifications page shows **Email not configured**. The app does not record a fake send.
+
+Owner trial emails use the same env gate. They are not controlled by the per-tenant client-email toggle.
+
+No schema migration is required: `NotificationLog.channel` already accepts `email`, and the tenant toggle is stored in the existing notifications `Integration.configJson`.
 
 ## Cron authentication
 

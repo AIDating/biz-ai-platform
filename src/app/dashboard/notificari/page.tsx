@@ -47,12 +47,17 @@ async function NotificationsSettings() {
           <Badge tone={channels.smsConnected ? "good" : "warn"}>
             {channels.smsConnected ? copy.smsOn : copy.smsOff}
           </Badge>
+          <Badge tone={channels.emailConfigured ? "good" : "warn"}>
+            {channels.emailConfigured ? copy.emailOn : copy.emailOff}
+          </Badge>
         </div>
       </section>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-        <NotificationsSettingsForm settings={settings} dict={dict} />
-        <section className="cc-glass space-y-3 rounded-2xl p-5">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <div className="min-w-0">
+          <NotificationsSettingsForm settings={settings} dict={dict} />
+        </div>
+        <section className="cc-glass min-w-0 space-y-3 rounded-2xl p-5">
           <h2 className="font-display text-2xl">{copy.logTitle}</h2>
           {logs.length === 0 ? (
             <p className="text-sm text-muted-foreground">{copy.logEmpty}</p>
@@ -90,12 +95,25 @@ async function NotificationsSettings() {
   );
 }
 
-function eventLabel(event: string, copy: { eventCreated: string; eventConfirmed: string; eventReminder24h: string; eventReminder2h: string; eventCancelled: string }) {
+function eventLabel(
+  event: string,
+  copy: {
+    eventCreated: string;
+    eventConfirmed: string;
+    eventReminder24h: string;
+    eventReminder2h: string;
+    eventCancelled: string;
+    eventTrialEnding: string;
+    eventTrialEnded: string;
+  },
+) {
   if (event === "created") return copy.eventCreated;
   if (event === "confirmed") return copy.eventConfirmed;
   if (event === "reminder_24h") return copy.eventReminder24h;
   if (event === "reminder_2h") return copy.eventReminder2h;
   if (event === "cancelled") return copy.eventCancelled;
+  if (event === "trial_ending") return copy.eventTrialEnding;
+  if (event === "trial_ended") return copy.eventTrialEnded;
   return event;
 }
 

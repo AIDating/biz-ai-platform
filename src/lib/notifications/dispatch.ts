@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { workerDisplayName } from "@/lib/booking-plan";
-import { deriveClientKey, normalizePhoneDigits } from "@/lib/client-identity";
+import { deriveClientKey, normalizeClientEmail, normalizePhoneDigits } from "@/lib/client-identity";
 import { isClientBlocked } from "@/lib/clients";
 import { basePrisma } from "@/lib/db";
 import {
@@ -11,12 +11,15 @@ import {
   loadTenantNotificationSettings,
   NOTIFICATION_CLAIM_CHANNEL,
   NOTIFICATION_CLAIM_STALE_MS,
+  NOTIFICATION_EMAIL_CLAIM_CHANNEL,
   type NotificationChannel,
   type NotificationEvent,
   type NotificationLanguage,
   type TenantNotificationSettings,
 } from "@/lib/notifications/config";
+import { buildAppointmentEmail } from "@/lib/notifications/email-templates";
 import { findClientOptOut } from "@/lib/notifications/opt-out";
+import { sendEmailNotification, type EmailSendResult } from "@/lib/notifications/providers/email";
 import { sendSmsNotification, type SmsSendResult } from "@/lib/notifications/providers/sms";
 import { sendWhatsAppNotification, type WhatsAppSendResult } from "@/lib/notifications/providers/whatsapp";
 import { isWithinQuietHours } from "@/lib/notifications/quiet-hours";
@@ -91,12 +94,40 @@ export type DispatchDeps = {
     insideSessionWindow: boolean;
   }) => Promise<WhatsAppSendResult>;
   sendSms?: (input: { tenantId: string; to: string; text: string }) => Promise<SmsSendResult>;
+  sendEmail?: (input: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+  }) => Promise<EmailSendResult>;
 };
 
 const TERMINAL_SUCCESS = new Set(["sent", "opted_out"]);
 
 function recipientPhone(appointment: DispatchAppointment): string {
   return normalizePhoneDigits(appointment.clientPhone);
+}
+
+function recipientEmail(appointment: DispatchAppointment): string {
+  return normalizeClientEmail(appointment.clientEmail);
+}
+
+function reachableRecipient(appointment: DispatchAppointment): string {
+  return recipientPhone(appointment) || recipientEmail(appointment);
+}
+
+function combineDispatchResults(phone: DispatchResult | null, email: DispatchResult | null): DispatchResult {
+  if (phone?.status === "sent") return phone;
+  if (email?.status === "sent") return email;
+  if (phone?.status === "failed") return phone;
+  if (email?.status === "failed") return email;
+  if (phone?.status === "opted_out" || email?.status === "opted_out") {
+    return { status: "opted_out", channel: "none", error: "opted_out" };
+  }
+  if (phone?.status === "deferred" || email?.status === "deferred") {
+    return { status: "deferred", channel: "none", error: "quiet_hours" };
+  }
+  return phone ?? email ?? { status: "skipped", channel: "none", error: "no_channel" };
 }
 
 export function notificationWorkerName(
@@ -361,9 +392,6 @@ async function dispatchNotificationInner(
   const existing = (await findLogs(input.tenantId, prefix)).filter((row) =>
     dedupeKeyMatchesCycle(row.dedupeKey, cycle),
   );
-  if (existing.some((row) => TERMINAL_SUCCESS.has(row.status))) {
-    return { status: "skipped", channel: "none", error: "duplicate" };
-  }
 
   const optedOut = deps.isOptedOut
     ? await deps.isOptedOut(input.tenantId, appointment, clientKey)
@@ -374,14 +402,13 @@ async function dispatchNotificationInner(
         clientKey,
       });
   if (optedOut) {
-    const phone = recipientPhone(appointment);
     await writeSafe(deps, {
       tenantId: input.tenantId,
       appointmentId: appointment.id,
       clientKey,
       event: input.event,
       channel: "none",
-      recipient: phone,
+      recipient: reachableRecipient(appointment),
       status: "opted_out",
       dedupeKey: buildDedupeKey({
         appointmentId: appointment.id,
@@ -411,7 +438,7 @@ async function dispatchNotificationInner(
         clientKey,
         event: input.event,
         channel: "none",
-        recipient: recipientPhone(appointment),
+        recipient: reachableRecipient(appointment),
         status: "skipped",
         dedupeKey: buildDedupeKey({
           appointmentId: appointment.id,
@@ -428,7 +455,9 @@ async function dispatchNotificationInner(
   }
 
   const phone = recipientPhone(appointment);
-  if (!phone) {
+  const email = recipientEmail(appointment);
+  const emailWanted = settings.emailEnabled;
+  if (!phone && !(emailWanted && email)) {
     await writeSafe(deps, {
       tenantId: input.tenantId,
       appointmentId: appointment.id,
@@ -450,6 +479,77 @@ async function dispatchNotificationInner(
     return { status: "skipped", channel: "none", error: "missing_recipient" };
   }
 
+  const phoneAlreadySent = existing.some(
+    (row) => TERMINAL_SUCCESS.has(row.status) && (row.dedupeKey.endsWith(":whatsapp") || row.dedupeKey.endsWith(":sms") || /:(whatsapp|sms):c\d+$/.test(row.dedupeKey)),
+  );
+  const emailDedupeKey = buildDedupeKey({
+    appointmentId: appointment.id,
+    event: input.event,
+    startsAt: appointment.startsAt,
+    channel: "email",
+    cycle,
+  });
+  const emailAlreadySent = existing.some(
+    (row) => row.dedupeKey === emailDedupeKey && TERMINAL_SUCCESS.has(row.status),
+  );
+
+  let phoneResult: DispatchResult | null = null;
+  if (phone && !phoneAlreadySent) {
+    phoneResult = await dispatchPhoneChannels({
+      input,
+      deps,
+      settings,
+      appointment,
+      context,
+      clientKey,
+      cycle,
+      existing,
+      phone,
+      now,
+    });
+  } else if (phone && phoneAlreadySent) {
+    phoneResult = { status: "skipped", channel: "none", error: "duplicate" };
+  }
+
+  let emailResult: DispatchResult | null = null;
+  if (emailWanted) {
+    emailResult = await dispatchAppointmentEmail({
+      input,
+      deps,
+      settings,
+      appointment,
+      context,
+      clientKey,
+      cycle,
+      email,
+      emailDedupeKey,
+      emailAlreadySent,
+      now,
+    });
+  }
+
+  if (!phone && emailResult) return emailResult;
+  return combineDispatchResults(phoneResult, emailResult);
+}
+
+async function dispatchPhoneChannels(args: {
+  input: {
+    tenantId: string;
+    appointmentId: string;
+    event: NotificationEvent;
+    scheduledFor?: Date | null;
+  };
+  deps: DispatchDeps;
+  settings: TenantNotificationSettings;
+  appointment: DispatchAppointment;
+  context: { businessName: string; timeZone: string; workerName: string };
+  clientKey: string;
+  cycle: number;
+  existing: ExistingNotificationLog[];
+  phone: string;
+  now: Date;
+}): Promise<DispatchResult> {
+  const { input, deps, settings, appointment, context, clientKey, cycle, existing, phone, now } = args;
   const claimKey = buildDedupeKey({
     appointmentId: appointment.id,
     event: input.event,
@@ -616,6 +716,156 @@ async function dispatchNotificationInner(
     scheduledFor: input.scheduledFor ?? null,
   });
   return { status: "skipped", channel: "none", error: lastError };
+}
+
+async function dispatchAppointmentEmail(args: {
+  input: {
+    tenantId: string;
+    appointmentId: string;
+    event: NotificationEvent;
+    scheduledFor?: Date | null;
+  };
+  deps: DispatchDeps;
+  settings: TenantNotificationSettings;
+  appointment: DispatchAppointment;
+  context: { businessName: string; timeZone: string; workerName: string };
+  clientKey: string;
+  cycle: number;
+  email: string;
+  emailDedupeKey: string;
+  emailAlreadySent: boolean;
+  now: Date;
+}): Promise<DispatchResult> {
+  const { input, deps, settings, appointment, context, clientKey, cycle, email, emailDedupeKey, now } = args;
+  if (args.emailAlreadySent) {
+    return { status: "skipped", channel: "email", error: "duplicate" };
+  }
+  if (!email) {
+    await writeSafe(deps, {
+      tenantId: input.tenantId,
+      appointmentId: appointment.id,
+      clientKey,
+      event: input.event,
+      channel: "email",
+      recipient: "",
+      status: "skipped",
+      dedupeKey: emailDedupeKey,
+      error: "missing_recipient",
+      scheduledFor: input.scheduledFor ?? null,
+    });
+    return { status: "skipped", channel: "email", error: "missing_recipient" };
+  }
+
+  const claimKey = buildDedupeKey({
+    appointmentId: appointment.id,
+    event: input.event,
+    startsAt: appointment.startsAt,
+    channel: NOTIFICATION_EMAIL_CLAIM_CHANNEL,
+    cycle,
+  });
+  let claimed: "claimed" | "duplicate";
+  try {
+    claimed = await claimSafe(
+      deps,
+      {
+        tenantId: input.tenantId,
+        appointmentId: appointment.id,
+        clientKey,
+        event: input.event,
+        channel: NOTIFICATION_CLAIM_CHANNEL,
+        recipient: email,
+        status: "pending",
+        dedupeKey: claimKey,
+        scheduledFor: input.scheduledFor ?? null,
+      },
+      new Date(),
+      crypto.randomUUID(),
+    );
+  } catch {
+    return { status: "failed", channel: "email", error: "claim_failed" };
+  }
+  if (claimed !== "claimed") {
+    return { status: "skipped", channel: "email", error: "duplicate" };
+  }
+
+  const rendered = buildAppointmentEmail({
+    event: input.event,
+    language: settings.language,
+    businessName: context.businessName,
+    service: appointment.service,
+    workerName: context.workerName,
+    startsAt: appointment.startsAt,
+    timeZone: context.timeZone,
+    clientName: appointment.clientName,
+  });
+  const sendEmail = deps.sendEmail ?? sendEmailNotification;
+  const result = await sendEmail({
+    to: email,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+  });
+
+  if (result.ok) {
+    await writeSafe(deps, {
+      tenantId: input.tenantId,
+      appointmentId: appointment.id,
+      clientKey,
+      event: input.event,
+      channel: "email",
+      recipient: email,
+      status: "sent",
+      dedupeKey: emailDedupeKey,
+      providerMessageId: result.providerMessageId,
+      scheduledFor: input.scheduledFor ?? null,
+      sentAt: now,
+    });
+    await writeSafe(deps, {
+      tenantId: input.tenantId,
+      appointmentId: appointment.id,
+      clientKey,
+      event: input.event,
+      channel: NOTIFICATION_CLAIM_CHANNEL,
+      recipient: email,
+      status: "sent",
+      dedupeKey: claimKey,
+      providerMessageId: result.providerMessageId,
+      scheduledFor: input.scheduledFor ?? null,
+      sentAt: now,
+    });
+    return { status: "sent", channel: "email", error: "" };
+  }
+
+  const error = result.error || "email_failed";
+  await writeSafe(deps, {
+    tenantId: input.tenantId,
+    appointmentId: appointment.id,
+    clientKey,
+    event: input.event,
+    channel: "email",
+    recipient: email,
+    status: result.skipped ? "skipped" : "failed",
+    dedupeKey: emailDedupeKey,
+    error,
+    scheduledFor: input.scheduledFor ?? null,
+  });
+  await writeSafe(deps, {
+    tenantId: input.tenantId,
+    appointmentId: appointment.id,
+    clientKey,
+    event: input.event,
+    channel: NOTIFICATION_CLAIM_CHANNEL,
+    recipient: email,
+    status: result.skipped ? "skipped" : "failed",
+    dedupeKey: claimKey,
+    error,
+    scheduledFor: input.scheduledFor ?? null,
+  });
+  return {
+    status: result.skipped ? "skipped" : "failed",
+    channel: "email",
+    error,
+  };
 }
 
 /** Booking-safe wrapper: logs internally and never rejects. */
